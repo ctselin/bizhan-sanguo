@@ -15,6 +15,7 @@ button:focus-visible{outline:3px solid var(--red);outline-offset:2px}
 .cover,.pic,.stage{background-blend-mode:multiply!important}
 .cover{flex:1;min-height:0;overflow-y:auto;display:flex;flex-direction:column;background:var(--paper) center/cover no-repeat}
 .cover h1{margin:max(5vh,28px) 0 0;text-align:center;font-size:clamp(54px,17vw,86px);line-height:1.1;letter-spacing:.04em}
+.cover .foot>p{background:var(--paper);justify-self:center;padding:0 12px;border-radius:4px}
 .cover p{margin:4px 0;text-align:center;font-size:19px}
 .cover .foot{margin-top:auto;display:grid;gap:10px;padding-top:60px}
 .row{display:flex;gap:8px;justify-content:center;flex-wrap:wrap}
