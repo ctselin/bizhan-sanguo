@@ -1,0 +1,74 @@
+// A 關可調參數。調手感只動這個檔。時間：秒（動作鐘），距離：公尺，角度：度，停格：毫秒。
+// 命中時間不寫在這裡：讀 chars/anim.json（以它為準）。
+
+// 模型：檔案一到，改這裡就換上（檔案不在會自動用替代人偶）
+export const MODEL = { hero: 'hero.glb', foot: 'bandit-lod.glb', shield: 'bandit-shield.glb', archer: 'bandit-archer.glb', cape: 'gear/cape_daqin.glb', chest: 'gear/chest_daqin.glb', main: 'gear/main_daqin.glb', mainScale: 1.32, boss: 'chengyuanzhi.glb', bossBlade: 'gear/cyz_dao.glb', guan: 'guanyu.glb', guanBlade: 'gear/gd_dao.glb', zhang: 'zhangfei.glb', zhangBlade: 'gear/zf_mao.glb' };   // 短劍放大一點，手機上才看得清楚刀在哪
+
+// win：[打到人, 揮空] 從第幾秒起可接下一招。free：收招到這裡就能走路或重新起手。side：受力往哪邊（R 往右、L 往左、F 往前、O 往外、U 往上、D 往下）
+// react：small 小硬直｜stun 硬直｜down 擊倒｜launch 挑空｜slam 砸地彈起。push 推幾公尺、up 離地高度。lv 特效等級、fs 音量等級
+export const MOVES = {
+  L1: { clip: 'atk1', win: [.19, .24], free: .30, move: .7, shape: 'fan', r: 1.9, deg: 100, max: 3, dmg: 40, poise: 12, react: 'small', stun: .25, push: .3, side: 'R', stop: 45, shake: '', lv: 1, sw: 1, light: 1, sweep: 1 },
+  L2: { clip: 'atk2', win: [.18, .23], free: .29, move: .6, shape: 'fan', r: 1.9, deg: 100, max: 3, dmg: 45, poise: 12, react: 'small', stun: .25, push: .3, side: 'L', stop: 45, shake: '', lv: 1, sw: 1, light: 1, sweep: 1 },
+  L3: { clip: 'atk3', win: [.22, .28], free: .36, move: .8, shape: 'fan', r: 2.1, deg: 160, max: 5, dmg: 60, poise: 20, react: 'stun', stun: .35, push: .75, back: 1, side: 'R', stop: 65, shake: 's', lv: 2, sw: 2, light: 1, sweep: 1 },
+  L4: { clip: 'atk4', free: .50, move: 5, pierce: 1, shape: 'line', r: 1.9, w: .6, dmg: 110, poise: 40, react: 'down', push: 3, up: .75, side: 'F', stop: 110, cap: 160, shake: 'm', lv: 4, sw: 3, far: { reach: 10, move: 8 } },
+  掃: { clip: 'spin', win: [.30, .36], free: .46, move: .3, shape: 'circle', r: 2.8, dmg: 80, poise: 35, react: 'stun', stun: .4, push: 2, side: 'O', stop: 80, shake: 'm', lv: 2, sw: 3 },
+  千軍: { clip: 'heavy', free: .60, move: 0, armor: [.1, .34], shape: 'ring', r: 4.5, r2: 5.5, dmg: 130, poise: 60, react: 'down', push: 3.5, up: 1.1, side: 'O', stop: 140, cap: 160, shake: 'l', lv: 4, sw: 3, breaks: 1, ground: 1 },
+  兩斷: { clip: 'heavy', speed: 1.15, free: .52, move: .9, armor: [.1, .295], shape: 'fan', r: 2.6, deg: 40, dmg: 170, poise: 80, react: 'slam', up: .4, push: .6, side: 'D', stop: 130, cap: 160, shake: 'l', lv: 4, sw: 3, breaks: 1, ground: 1 },
+  沖天: { clip: 'launch', free: .5, move: .5, shape: 'fan', r: 2.4, deg: 120, dmg: 80, poise: 50, react: 'launch', side: 'U', stop: 90, cap: 160, shake: 'm', lv: 3, sw: 3, chase: [.24, .56] },
+  劈: { clip: 'heavy', free: .60, move: .5, armor: [.1, .34], shape: 'fan', r: 2.2, deg: 60, dmg: 120, poise: 45, react: 'down', push: 1.5, up: .35, side: 'F', stop: 100, shake: 'm', lv: 3, sw: 3, ground: 1 },
+  掄起: { clip: 'launch', free: .5, move: 1, armor: [0, .24], shape: 'fan', r: 2.6, deg: 140, dmg: 150, poise: 70, react: 'launch', side: 'U', stop: 120, shake: 'm', lv: 3, sw: 3, breaks: 1, chase: [.24, .56] },
+  衝鋒: { clip: 'atk1', win: [.19, .24], free: .30, move: 3.5, shape: 'fan', r: 1.9, deg: 100, max: 3, dmg: 70, poise: 25, react: 'stun', stun: .35, push: 1.2, side: 'F', stop: 70, shake: 's', lv: 2, sw: 2, light: 1 },
+  反擊: { clip: 'atk2', free: .28, move: 0, invuln: [0, .28], shape: 'fan', r: 2.3, deg: 120, dmg: 150, poise: 60, react: 'stun', stun: .5, push: .6, side: 'F', stop: 120, shake: 'm', lv: 3, sw: 2, blink: 6 },
+  以牙還牙: { clip: 'heavy', from: .15, free: .60, move: 2.6, invuln: [0, .19], shape: 'fan', r: 2.6, deg: 90, dmg: 120, poise: 100, react: 'down', push: 4, up: .9, side: 'F', stop: 160, cap: 160, shake: 'l', lv: 4, sw: 3, breaks: 1, ground: 1 },
+  從: { clip: 'airAtk', win: [.14, .14], shape: 'ball', r: 1.8, dmg: 35, poise: 10, react: 'air', side: 'L', stop: 40, shake: '', lv: 1, sw: 1 },
+  天: { clip: 'airAtk', win: [.14, .14], shape: 'ball', r: 1.8, dmg: 35, poise: 10, react: 'air', side: 'R', stop: 40, shake: '', lv: 1, sw: 1 },
+  而: { clip: 'airAtk', win: [.14, .14], shape: 'ball', r: 1.8, dmg: 40, poise: 10, react: 'air', side: 'L', stop: 45, shake: 's', lv: 2, sw: 2 },
+  降: { clip: 'airSlam', free: .55, dmg: 160, ring: { r: 3.2, dmg: 100, push: 2.5, up: .6 }, weak: .7, poise: 90, react: 'slam', up: .8, push: 0, side: 'D', stop: 160, cap: 160, shake: 'l', lv: 5, sw: 3, ground: 1 },
+};
+export const RULE = {
+  buffer: { L: .2, H: .2, D: .25, B: .25 }, tail: .12,                 // 緩衝；連段窗口開到總長再加這麼久
+  turn: .08, stopAt: 1.4, snap: 2.5,                                    // 預備前 80 毫秒轉向；停在離目標 1.4；要走的路超過「位移×2.5」就不吸附
+  stopMore: 10, stopKill: 30, stopCap: 120, stopArmor: 30, stopLate: 40, // 停格：多一人、擊殺、一般上限、霸體；同一揮後來才掃到的人
+  charge: { pose: .15, full: .45, max: .9 },
+  dodge: { dist: 3.6, inv: [.04, .30], perfect: [.04, .20], out: .30, dash: .20, lock: .35 },
+  pd: { slow: .25, sec: .5, counter: .6 }, parry: { stop: 140, slow: .3, sec: .35, counter: .6, stun: .9 },
+  guard: { max: 100, regen: 25, wait: 1, front: 75, slide: .4, stop: 60, broken: .9, walk: 2 },
+  hurt: { stun: .32, inv: .4, dodgeAt: .16 }, recoil: .3,
+  air: { fly: .12, hang: 1.2, up: 3, gap: 1.15, vy: 9 }, gravity: 20,
+  target: { stick: 60, far: 6, front: 90, near: 4, lose: 5 },
+  combo: 2, crowd: 4.5, crowdN: 4, wideAt: 6, wide: [1.5, 4],            // 6 公尺內 6 人以上：鏡頭退 1.5、俯角加 4 度
+  rank: { idiom: [25, 10, 4], pd: 30, parry: 35, air: 8, light: 3, weak: 30, decay: 16 },
+};
+export const HERO = { hp: 1000, run: 5.6, accel: .12, turn: 720 };
+export const FOE = {
+  foot: { hp: 150, poise: 12, run: 3.2, walk: 2, cool: [2.5, 4], reach: 2, atk: { tell: .55, rec: .7, dmg: 60, guard: 15, range: 2.05, half: 50 } },
+  shield: { hp: 260, poise: 60, run: 2.6, walk: 1.8, turn: 180, cool: [4, 6], reach: 3.1, shield: 1, front: 60, back: 1.3, atk: { tell: .65, rec: .9, dmg: 80, guard: 30, dash: 2.5, dashT: .22, knock: 2 } },
+  archer: { hp: 85, poise: 10, run: 3.5, walk: 2.4, cool: [1.5, 3], keep: [9, 14], fear: 5, atk: { tell: 1.2, lock: .25, rec: 1.3, dmg: 50, guard: 10, speed: 28 } },
+};
+// ── 敵將程遠志 ──。kind：block 白光可以擋、red 紅光要閃。tell 預備；hit 判定多久；rec 收招；pose 動作停在第幾秒蓄勢；lock 出手前多久不再轉向
+export const BOSS = {
+  hp: 3200, posture: 200, regen: 15, regenWait: 3, scale: 1.1, r: .45, half: .5, keep: 4.4, walk: 2.3, run: 4.6, phase2: 1.15, fake: .35, wait: [[1.6, 2.4], [1, 1.6]], comboP: .25, armorStop: 30, bigStop: 70, breakT: 4, breakDmg: 1.5, backDmg: 1.3, lift: 1.6,
+  cut: { 完美格擋: 50, 以牙還牙: 60, 兩斷: 40, 掄起: 35, 千軍: 30, 降: 45, L4: 20, 沖天: 20, 反擊: 20, 無雙: 20, 劈: 12, 掃: 8, def: 3 },
+  moves: {
+    橫掃: { zh: '橫掃！', en: 'Sweep!', kind: 'block', clip: 'poleAtk3', pose: .12, tell: .8, second: .65, hit: .12, rec: .9, r: 3.4, deg: 240, dmg: 180, guard: 40, push: 2.2, lock: .2, turn: 4 },
+    突刺: { zh: '突刺！', en: 'Thrust!', kind: 'block', clip: 'poleAtk4', pose: .08, tell: .7, hit: .2, rec: 1, dash: 7, w: 1.4, reach: 1.9, dmg: 200, guard: 45, push: 2.6, lock: .2, turn: 7 },
+    跳劈: { zh: '跳劈！', en: 'Leap!', kind: 'red', clip: 'poleHeavy', pose: .2, tell: 1.1, up: .5, aim: .7, hit: .12, rec: 1.3, r: 3.5, h: 1.7, far: 9, dmg: 260, guard: 0, push: 2.4 },
+  },
+  pick: [[3, { 橫掃: 60, 跳劈: 40 }], [7, { 突刺: 45, 跳劈: 30, 橫掃: 25 }], [99, { 突刺: 50, 跳劈: 50 }]],
+  men: 4, more: 2, moreEvery: 20,
+};
+export const RING = { radii: [2.2, 4, 6.5], melee: 2, ranged: 1, gap: .45, breath: .7 };
+export const MAX_FOES = 10;
+// 鏡頭：設計稿是距 6.5、俯 22 度；實際看人太小、敵人被主角擋住，改近一點、高一點
+// side：打鬥時鏡頭偏開幾度（主角在左、敵人在右，看得到他被打）；mid：畫面中心往敵人移幾公尺；word：成詞大字的中心在畫面上方幾成
+export const CAM = { dist: 5, pitch: 21, tall: 7, side: 26, mid: .85, word: .26 };
+CAM.boss = { dist: 6, pitch: 15, tall: 8.2, side: 20, word: .35 };
+export const WORD = { 勢如破竹: 1, 一刀兩斷: 1, 橫掃千軍: 1, 一飛沖天: 1, 從天而降: 1, 以牙還牙: 1, 反擊: 1, 掄起: 1 };
+// 場地：一段 20 公尺，往 −z 走。拒馬在兩段之間
+export const FIELD = { x: 12, start: 27, gates: [7, -13], end: -30 };
+// 每一波分幾組：when＝場上剩幾人時放下一組；list＝[兵種, 幾個, 從哪裡來（每人一個字母：f 前方、l 左、r 右、m 土坡）]
+export const WAVES = {
+  wave1: { zone: 0, sets: [{ when: 0, list: [['lead', 1, 'f'], ['foot', 2, 'f']] }, { when: 0, list: [['foot', 5, 'fflrf']] }] },
+  wave2: { zone: 1, meat: 1, sets: [{ when: 0, list: [['shield', 1, 'f'], ['foot', 2, 'lr'], ['archer', 1, 'm']] }, { when: 2, list: [['foot', 2, 'lr'], ['shield', 1, 'f'], ['archer', 1, 'm']] }] },
+  more: { zone: 1, meat: 1, sets: [{ when: 0, list: [['foot', 4, 'fflr'], ['shield', 2, 'f'], ['archer', 1, 'm']] }, { when: 2, list: [['foot', 4, 'flrf'], ['archer', 1, 'm']] }] },
+};

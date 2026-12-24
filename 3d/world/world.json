@@ -1,0 +1,3514 @@
+{
+ "unit": "公尺，Y 向上，正面 +Z，原點在底部中心",
+ "foot": "碰撞、尋路、放置用的佔地（寬 X、深 Z）；size＝看得到的外形大小（樹冠、屋檐會比佔地大）",
+ "colors": "顏色在頂點色 COLOR_0（線性），材質名稱＝PLAN 的 kind，只有松針、闊葉、蕨類帶 192 像素剪影小圖",
+ "credit": "樹、灌木、蕨、兩種岩石改自 Quaternius「Stylized Nature MegaKit」免費版，CC0 1.0（可商用、免署名）；其餘自製",
+ "nodes": {
+  "body": "正常版本體（一個網格，最多兩種材質）",
+  "damaged": "受損版，和本體同位置，換著顯示",
+  "parts": "另外的節點（樹冠、屋頂、門板…），pivot 是它的轉軸",
+  "text": "可換字平面，uv 0～1，左下是 (0,0)，直接用 THREE.CanvasTexture 預設值即可；mirror=背面，貼圖要 repeat.x=-1、offset.x=1",
+  "shards": "碎片，節點位置就是它在完整物件裡的位置，原點在碎片中心",
+  "flame": "火焰位置，等同 art.fire(size)"
+ },
+ "totals": {
+  "items": 74,
+  "tris": 30365,
+  "bytes": 3062924
+ },
+ "items": [
+  {
+   "id": "zha",
+   "ch": "柵",
+   "name": "柵欄",
+   "en": "palisade",
+   "group": "c",
+   "file": "zha.glb",
+   "foot": [
+    2,
+    1
+   ],
+   "min": [
+    -1.078,
+    0.0,
+    -0.234
+   ],
+   "max": [
+    1.078,
+    2.104,
+    0.145
+   ],
+   "height": 2.1,
+   "tris": 242,
+   "trisDamaged": 294,
+   "trisShards": 474,
+   "kinds": [
+    "wood"
+   ],
+   "nodes": {
+    "body": "zha",
+    "damaged": "zha_dmg",
+    "shards": [
+     "zha_shard_0",
+     "zha_shard_1",
+     "zha_shard_2",
+     "zha_shard_3",
+     "zha_shard_4",
+     "zha_shard_5",
+     "zha_shard_6",
+     "zha_shard_7"
+    ]
+   },
+   "bytes": 73912,
+   "size": [
+    2.16,
+    0.38
+   ]
+  },
+  {
+   "id": "jian",
+   "ch": "尖",
+   "name": "拒馬",
+   "en": "cheval de frise",
+   "group": "c",
+   "file": "jian.glb",
+   "foot": [
+    2,
+    1
+   ],
+   "min": [
+    -1.0,
+    -0.035,
+    -0.516
+   ],
+   "max": [
+    1.0,
+    1.312,
+    0.516
+   ],
+   "height": 1.31,
+   "tris": 220,
+   "trisDamaged": 198,
+   "trisShards": 428,
+   "kinds": [
+    "wood"
+   ],
+   "nodes": {
+    "body": "jian",
+    "damaged": "jian_dmg",
+    "shards": [
+     "jian_shard_0",
+     "jian_shard_1",
+     "jian_shard_2",
+     "jian_shard_3",
+     "jian_shard_4",
+     "jian_shard_5",
+     "jian_shard_6",
+     "jian_shard_7"
+    ]
+   },
+   "bytes": 66388,
+   "size": [
+    2.0,
+    1.03
+   ]
+  },
+  {
+   "id": "keng",
+   "ch": "坑",
+   "name": "陷坑",
+   "en": "pit trap",
+   "group": "c",
+   "file": "keng.glb",
+   "foot": [
+    2,
+    2
+   ],
+   "min": [
+    -0.994,
+    0.012,
+    -1.001
+   ],
+   "max": [
+    1.098,
+    0.182,
+    0.984
+   ],
+   "height": 0.18,
+   "tris": 234,
+   "trisDamaged": 285,
+   "trisShards": 0,
+   "kinds": [
+    "foliage",
+    "stone",
+    "wood"
+   ],
+   "nodes": {
+    "body": "keng",
+    "parts": [
+     {
+      "node": "keng_deep",
+      "pivot": [
+       0.0,
+       0.0,
+       0.0
+      ],
+      "tris": 233
+     }
+    ],
+    "damaged": "keng_dmg"
+   },
+   "bytes": 55864,
+   "note": "正常＝暗坑（蓋著樹枝和草）；受損＝踩破後的明坑。keng_deep 是真的往下 1.5 公尺的坑壁，地面要先挖 2×2 的洞才看得到；不挖洞就用 keng_dmg",
+   "artOpts": {
+    "moss": false,
+    "pattern": "ground"
+   },
+   "size": [
+    2.09,
+    1.99
+   ]
+  },
+  {
+   "id": "you",
+   "ch": "油",
+   "name": "火油",
+   "en": "oil slick",
+   "group": "c",
+   "file": "you.glb",
+   "foot": [
+    3,
+    3
+   ],
+   "min": [
+    -1.402,
+    0.008,
+    -1.343
+   ],
+   "max": [
+    1.34,
+    0.447,
+    1.441
+   ],
+   "height": 0.45,
+   "tris": 257,
+   "trisDamaged": 316,
+   "trisShards": 0,
+   "kinds": [
+    "cloth",
+    "stone"
+   ],
+   "nodes": {
+    "body": "you",
+    "damaged": "you_dmg"
+   },
+   "bytes": 31668,
+   "note": "貼地 2～4 公分；受損＝燒完的焦痕。油面用 cloth 加平滑紋理、反光畫在頂點色，三種美術都是黑亮的油（water 會變成藍灰色的水）",
+   "artOpts": {
+    "moss": false,
+    "pattern": "skin",
+    "realKind": "water"
+   },
+   "size": [
+    2.74,
+    2.78
+   ]
+  },
+  {
+   "id": "yan",
+   "ch": "炎",
+   "name": "火盆",
+   "en": "brazier",
+   "group": "c",
+   "file": "yan.glb",
+   "foot": [
+    1,
+    1
+   ],
+   "min": [
+    -0.363,
+    -0.012,
+    -0.363
+   ],
+   "max": [
+    0.363,
+    1.146,
+    0.363
+   ],
+   "height": 1.15,
+   "tris": 388,
+   "trisDamaged": 356,
+   "trisShards": 0,
+   "kinds": [
+    "cloth",
+    "wood"
+   ],
+   "nodes": {
+    "body": "yan",
+    "flame": [
+     "yan_flame"
+    ],
+    "damaged": "yan_dmg"
+   },
+   "bytes": 47848,
+   "fire": [
+    {
+     "pos": [
+      0.0,
+      0.95,
+      0.0
+     ],
+     "size": 0.75
+    }
+   ],
+   "size": [
+    0.73,
+    0.73
+   ]
+  },
+  {
+   "id": "she",
+   "ch": "射",
+   "name": "箭塔",
+   "en": "archer tower",
+   "group": "c",
+   "file": "she.glb",
+   "foot": [
+    2,
+    2
+   ],
+   "min": [
+    -1.284,
+    -0.01,
+    -1.304
+   ],
+   "max": [
+    1.284,
+    5.659,
+    1.304
+   ],
+   "height": 5.66,
+   "tris": 1028,
+   "trisDamaged": 928,
+   "trisShards": 0,
+   "kinds": [
+    "wood"
+   ],
+   "nodes": {
+    "body": "she",
+    "parts": [
+     {
+      "node": "she_roof",
+      "pivot": [
+       0.0,
+       4.58,
+       0.0
+      ],
+      "tris": 378,
+      "note": "玩家上塔時可以單獨藏起來"
+     }
+    ],
+    "damaged": "she_dmg"
+   },
+   "bytes": 122868,
+   "stand": [
+    0,
+    2.68,
+    0
+   ],
+   "size": [
+    2.57,
+    2.61
+   ]
+  },
+  {
+   "id": "lei",
+   "ch": "磊",
+   "name": "滾石",
+   "en": "boulder pile",
+   "group": "c",
+   "file": "lei.glb",
+   "foot": [
+    2,
+    2
+   ],
+   "min": [
+    -1.148,
+    -0.051,
+    -0.95
+   ],
+   "max": [
+    1.106,
+    1.944,
+    0.9
+   ],
+   "height": 1.94,
+   "tris": 310,
+   "trisDamaged": 469,
+   "trisShards": 188,
+   "kinds": [
+    "stone",
+    "wood"
+   ],
+   "nodes": {
+    "body": "lei",
+    "damaged": "lei_dmg",
+    "shards": [
+     "lei_shard_0",
+     "lei_shard_1",
+     "lei_shard_2"
+    ]
+   },
+   "bytes": 57904,
+   "note": "碎片節點＝三顆石頭，推的時候讓它們各自滾；半徑約 0.55",
+   "artOpts": {
+    "moss": false
+   },
+   "size": [
+    2.25,
+    1.85
+   ]
+  },
+  {
+   "id": "pao",
+   "ch": "砲",
+   "name": "投石機",
+   "en": "traction trebuchet",
+   "group": "c",
+   "file": "pao.glb",
+   "foot": [
+    3,
+    3
+   ],
+   "min": [
+    -0.95,
+    -0.037,
+    -1.463
+   ],
+   "max": [
+    1.471,
+    3.322,
+    1.45
+   ],
+   "height": 3.32,
+   "tris": 848,
+   "trisDamaged": 592,
+   "trisShards": 0,
+   "kinds": [
+    "stone",
+    "wood"
+   ],
+   "nodes": {
+    "body": "pao",
+    "damaged": "pao_dmg"
+   },
+   "bytes": 84660,
+   "note": "靜態外觀；可動版由另一位做。發射方向 +Z",
+   "size": [
+    2.42,
+    2.91
+   ]
+  },
+  {
+   "id": "duan",
+   "ch": "鍛",
+   "name": "鐵匠爐",
+   "en": "forge",
+   "group": "c",
+   "file": "duan.glb",
+   "foot": [
+    2,
+    2
+   ],
+   "min": [
+    -1.054,
+    0.0,
+    -0.98
+   ],
+   "max": [
+    0.987,
+    2.02,
+    0.919
+   ],
+   "height": 2.02,
+   "tris": 1106,
+   "trisDamaged": 958,
+   "trisShards": 0,
+   "kinds": [
+    "stone",
+    "wood"
+   ],
+   "nodes": {
+    "body": "duan",
+    "flame": [
+     "duan_flame"
+    ],
+    "damaged": "duan_dmg"
+   },
+   "bytes": 122880,
+   "note": "爐口的火用 fire 清單；也可當「廢爐」用受損版",
+   "fire": [
+    {
+     "pos": [
+      -0.32,
+      0.2,
+      0.36
+     ],
+     "size": 0.42
+    }
+   ],
+   "artOpts": {
+    "moss": false
+   },
+   "size": [
+    2.04,
+    1.9
+   ]
+  },
+  {
+   "id": "xiu",
+   "ch": "休",
+   "name": "營帳",
+   "en": "tent",
+   "group": "c",
+   "file": "xiu.glb",
+   "foot": [
+    2,
+    2
+   ],
+   "min": [
+    -1.014,
+    -0.019,
+    -1.0
+   ],
+   "max": [
+    1.013,
+    1.876,
+    1.041
+   ],
+   "height": 1.88,
+   "tris": 542,
+   "trisDamaged": 332,
+   "trisShards": 0,
+   "kinds": [
+    "cloth",
+    "wood"
+   ],
+   "nodes": {
+    "body": "xiu",
+    "damaged": "xiu_dmg"
+   },
+   "bytes": 50724,
+   "size": [
+    2.03,
+    2.04
+   ]
+  },
+  {
+   "id": "hang",
+   "ch": "夯",
+   "name": "土牆",
+   "en": "rammed-earth wall",
+   "group": "c",
+   "file": "hang.glb",
+   "foot": [
+    2,
+    1
+   ],
+   "min": [
+    -1.0,
+    0.0,
+    -0.532
+   ],
+   "max": [
+    1.0,
+    1.93,
+    0.532
+   ],
+   "height": 1.93,
+   "tris": 298,
+   "trisDamaged": 259,
+   "trisShards": 0,
+   "kinds": [
+    "stone",
+    "wood"
+   ],
+   "nodes": {
+    "body": "hang",
+    "damaged": "hang_dmg"
+   },
+   "bytes": 36356,
+   "note": "正好 2 公尺寬，可以左右接起來；高 2 公尺，底厚 0.94、頂厚 0.66",
+   "artOpts": {
+    "moss": false,
+    "pattern": "ground"
+   },
+   "size": [
+    2.0,
+    1.06
+   ]
+  },
+  {
+   "id": "ming",
+   "ch": "明",
+   "name": "望火",
+   "en": "beacon lantern",
+   "group": "c",
+   "file": "ming.glb",
+   "foot": [
+    1,
+    1
+   ],
+   "min": [
+    -0.469,
+    0.0,
+    -0.349
+   ],
+   "max": [
+    0.65,
+    2.95,
+    0.349
+   ],
+   "height": 2.95,
+   "tris": 296,
+   "trisDamaged": 254,
+   "trisShards": 0,
+   "kinds": [
+    "cloth",
+    "wood"
+   ],
+   "nodes": {
+    "body": "ming",
+    "damaged": "ming_dmg"
+   },
+   "bytes": 36208,
+   "note": "cloth 那部分是燈罩，晚上請加自發光 #ffc873",
+   "glow": [
+    0.36,
+    2.31,
+    0
+   ],
+   "size": [
+    1.12,
+    0.7
+   ]
+  },
+  {
+   "id": "ban",
+   "ch": "板",
+   "name": "木板",
+   "en": "plank bridge",
+   "group": "c",
+   "file": "ban.glb",
+   "foot": [
+    1,
+    3
+   ],
+   "min": [
+    -0.522,
+    -0.0,
+    -1.498
+   ],
+   "max": [
+    0.522,
+    0.16,
+    1.499
+   ],
+   "height": 0.16,
+   "tris": 244,
+   "trisDamaged": 200,
+   "trisShards": 0,
+   "kinds": [
+    "wood"
+   ],
+   "nodes": {
+    "body": "ban",
+    "damaged": "ban_dmg"
+   },
+   "bytes": 28180,
+   "note": "順著 Z 鋪，板面高 0.13",
+   "size": [
+    1.04,
+    3.0
+   ]
+  },
+  {
+   "id": "lin",
+   "ch": "林",
+   "name": "速生樹（三棵樹苗）",
+   "en": "sapling row",
+   "group": "c",
+   "file": "lin.glb",
+   "foot": [
+    1,
+    3
+   ],
+   "min": [
+    -0.277,
+    -0.001,
+    -1.281
+   ],
+   "max": [
+    0.322,
+    1.073,
+    1.263
+   ],
+   "height": 1.07,
+   "tris": 369,
+   "trisDamaged": 269,
+   "trisShards": 0,
+   "kinds": [
+    "foliage",
+    "wood"
+   ],
+   "nodes": {
+    "body": "lin",
+    "damaged": "lin_dmg"
+   },
+   "bytes": 51036,
+   "note": "10 秒長成後換成 3 個 shu（普通樹）；高度可用縮放漸變",
+   "artOpts": {
+    "wind": 0.12
+   },
+   "size": [
+    0.6,
+    2.54
+   ]
+  },
+  {
+   "id": "shu",
+   "ch": "樹",
+   "name": "普通樹",
+   "en": "pine",
+   "group": "n",
+   "file": "shu.glb",
+   "foot": [
+    1,
+    1
+   ],
+   "min": [
+    -1.876,
+    -0.031,
+    -1.783
+   ],
+   "max": [
+    1.713,
+    6.8,
+    1.976
+   ],
+   "height": 6.8,
+   "tris": 432,
+   "trisDamaged": 0,
+   "trisShards": 0,
+   "kinds": [
+    "foliage",
+    "wood"
+   ],
+   "nodes": {
+    "body": "shu",
+    "parts": [
+     {
+      "node": "shu_crown",
+      "pivot": [
+       0.0,
+       0.0,
+       0.0
+      ],
+      "tris": 324,
+      "artOpts": {
+       "wind": 0.1
+      }
+     }
+    ]
+   },
+   "bytes": 36464,
+   "trunkR": 0.3,
+   "note": "高 7；倒地後換成 daomu（6 公尺）；本體＝樹幹（倒下後留著），shu_crown＝樹冠（同一個原點，倒下時一起轉，落地後藏起來）",
+   "artOpts": {
+    "wind": 0.1
+   },
+   "size": [
+    3.59,
+    3.76
+   ]
+  },
+  {
+   "id": "dashu",
+   "ch": "樹",
+   "name": "大樹",
+   "en": "great tree",
+   "group": "n",
+   "file": "dashu.glb",
+   "foot": [
+    1,
+    1
+   ],
+   "min": [
+    -3.383,
+    -0.434,
+    -3.439
+   ],
+   "max": [
+    3.028,
+    11.345,
+    3.261
+   ],
+   "height": 11.35,
+   "tris": 600,
+   "trisDamaged": 0,
+   "trisShards": 0,
+   "kinds": [
+    "foliage",
+    "wood"
+   ],
+   "nodes": {
+    "body": "dashu",
+    "parts": [
+     {
+      "node": "dashu_crown",
+      "pivot": [
+       0.0,
+       0.0,
+       0.0
+      ],
+      "tris": 430,
+      "artOpts": {
+       "wind": 0.06,
+       "leaf": true
+      },
+      "tex": "broad"
+     }
+    ]
+   },
+   "bytes": 58800,
+   "src": "改自 Quaternius「Stylized Nature MegaKit」（CC0 1.0）：減面、換頂點色、改尺寸",
+   "trunkR": 0.55,
+   "note": "高 11；本體＝樹幹（到 9 公尺高），dashu_crown＝樹冠。倒地後換成 daomu9（9 公尺獨木橋）",
+   "artOpts": {
+    "wind": 0.06
+   },
+   "size": [
+    6.41,
+    6.7
+   ]
+  },
+  {
+   "id": "shu2",
+   "ch": "",
+   "name": "闊葉樹",
+   "en": "broadleaf tree",
+   "group": "n",
+   "file": "shu2.glb",
+   "foot": [
+    1,
+    1
+   ],
+   "min": [
+    -2.354,
+    -0.239,
+    -2.356
+   ],
+   "max": [
+    2.346,
+    6.842,
+    2.482
+   ],
+   "height": 6.84,
+   "tris": 569,
+   "trisDamaged": 0,
+   "trisShards": 0,
+   "kinds": [
+    "foliage",
+    "wood"
+   ],
+   "nodes": {
+    "body": "shu2",
+    "parts": [
+     {
+      "node": "shu2_crown",
+      "pivot": [
+       0.0,
+       0.0,
+       0.0
+      ],
+      "tris": 400,
+      "artOpts": {
+       "wind": 0.08,
+       "leaf": true
+      },
+      "tex": "broad"
+     }
+    ]
+   },
+   "bytes": 56228,
+   "src": "改自 Quaternius「Stylized Nature MegaKit」（CC0 1.0）：減面、換頂點色、改尺寸",
+   "trunkR": 0.4,
+   "note": "普通樹的另一種樣子，一樣可砍；shu2_crown＝樹冠",
+   "artOpts": {
+    "wind": 0.08
+   },
+   "size": [
+    4.7,
+    4.84
+   ]
+  },
+  {
+   "id": "kushu",
+   "ch": "",
+   "name": "枯樹",
+   "en": "dead tree",
+   "group": "n",
+   "file": "kushu.glb",
+   "foot": [
+    1,
+    1
+   ],
+   "min": [
+    -2.008,
+    0.0,
+    -1.844
+   ],
+   "max": [
+    1.962,
+    6.151,
+    1.837
+   ],
+   "height": 6.15,
+   "tris": 369,
+   "trisDamaged": 0,
+   "trisShards": 0,
+   "kinds": [
+    "wood"
+   ],
+   "nodes": {
+    "body": "kushu"
+   },
+   "bytes": 32956,
+   "src": "改自 Quaternius「Stylized Nature MegaKit」（CC0 1.0）：減面、換頂點色、改尺寸",
+   "trunkR": 0.35,
+   "note": "被墨水弄枯的地方、B 關北邊用",
+   "size": [
+    3.97,
+    3.68
+   ]
+  },
+  {
+   "id": "shumiao",
+   "ch": "",
+   "name": "樹苗",
+   "en": "sapling",
+   "group": "n",
+   "file": "shumiao.glb",
+   "foot": [
+    1,
+    1
+   ],
+   "min": [
+    -0.269,
+    0.0,
+    -0.294
+   ],
+   "max": [
+    0.318,
+    1.029,
+    0.262
+   ],
+   "height": 1.03,
+   "tris": 101,
+   "trisDamaged": 0,
+   "trisShards": 0,
+   "kinds": [
+    "foliage",
+    "wood"
+   ],
+   "nodes": {
+    "body": "shumiao"
+   },
+   "bytes": 9800,
+   "artOpts": {
+    "wind": 0.12
+   },
+   "size": [
+    0.59,
+    0.56
+   ]
+  },
+  {
+   "id": "guanmu",
+   "ch": "",
+   "name": "灌木",
+   "en": "bush",
+   "group": "n",
+   "file": "guanmu.glb",
+   "foot": [
+    1.5,
+    1.5
+   ],
+   "min": [
+    -0.781,
+    0.11,
+    -0.665
+   ],
+   "max": [
+    0.7,
+    1.285,
+    0.762
+   ],
+   "height": 1.29,
+   "tris": 136,
+   "trisDamaged": 0,
+   "trisShards": 0,
+   "kinds": [
+    "foliage"
+   ],
+   "nodes": {
+    "body": "guanmu"
+   },
+   "bytes": 20912,
+   "src": "改自 Quaternius「Stylized Nature MegaKit」（CC0 1.0）：減面、換頂點色、改尺寸",
+   "artOpts": {
+    "wind": 0.1,
+    "leaf": true
+   },
+   "size": [
+    1.48,
+    1.43
+   ]
+  },
+  {
+   "id": "jue",
+   "ch": "",
+   "name": "蕨",
+   "en": "fern",
+   "group": "n",
+   "file": "jue.glb",
+   "foot": [
+    1,
+    1
+   ],
+   "min": [
+    -0.589,
+    -0.015,
+    -0.551
+   ],
+   "max": [
+    0.589,
+    0.305,
+    0.397
+   ],
+   "height": 0.3,
+   "tris": 160,
+   "trisDamaged": 0,
+   "trisShards": 0,
+   "kinds": [
+    "foliage"
+   ],
+   "nodes": {
+    "body": "jue"
+   },
+   "bytes": 34428,
+   "src": "改自 Quaternius「Stylized Nature MegaKit」（CC0 1.0）：減面、換頂點色、改尺寸",
+   "note": "大石頭和大樹腳邊用",
+   "artOpts": {
+    "wind": 0.12
+   },
+   "size": [
+    1.18,
+    0.95
+   ]
+  },
+  {
+   "id": "cao",
+   "ch": "",
+   "name": "草叢",
+   "en": "grass tuft",
+   "group": "n",
+   "file": "cao.glb",
+   "foot": [
+    0.9,
+    0.9
+   ],
+   "min": [
+    -0.605,
+    0.0,
+    -0.573
+   ],
+   "max": [
+    0.65,
+    0.619,
+    0.635
+   ],
+   "height": 0.62,
+   "tris": 38,
+   "trisDamaged": 0,
+   "trisShards": 0,
+   "kinds": [
+    "foliage"
+   ],
+   "nodes": {
+    "body": "cao"
+   },
+   "bytes": 5172,
+   "note": "有 uv：y＝0 根、1 尖，美術模組開 blade:true 會隨風、會被人撥開",
+   "artOpts": {
+    "wind": 0.35,
+    "blade": true
+   },
+   "size": [
+    1.26,
+    1.21
+   ]
+  },
+  {
+   "id": "mai",
+   "ch": "",
+   "name": "麥穗",
+   "en": "wheat",
+   "group": "n",
+   "file": "mai.glb",
+   "foot": [
+    1,
+    1
+   ],
+   "min": [
+    -0.6,
+    0.0,
+    -0.483
+   ],
+   "max": [
+    0.684,
+    1.141,
+    0.648
+   ],
+   "height": 1.14,
+   "tris": 234,
+   "trisDamaged": 0,
+   "trisShards": 0,
+   "kinds": [
+    "foliage"
+   ],
+   "nodes": {
+    "body": "mai"
+   },
+   "bytes": 28104,
+   "note": "1×1 公尺一叢，排起來就是麥田；有 uv 可隨風",
+   "artOpts": {
+    "wind": 0.3,
+    "blade": true
+   },
+   "size": [
+    1.28,
+    1.13
+   ]
+  },
+  {
+   "id": "shi1",
+   "ch": "",
+   "name": "圓岩",
+   "en": "rock",
+   "group": "n",
+   "file": "shi1.glb",
+   "foot": [
+    2,
+    1.8
+   ],
+   "min": [
+    -0.868,
+    0.0,
+    -0.871
+   ],
+   "max": [
+    1.18,
+    1.158,
+    0.881
+   ],
+   "height": 1.16,
+   "tris": 189,
+   "trisDamaged": 0,
+   "trisShards": 0,
+   "kinds": [
+    "stone"
+   ],
+   "nodes": {
+    "body": "shi1"
+   },
+   "bytes": 15212,
+   "src": "改自 Quaternius「Stylized Nature MegaKit」（CC0 1.0）：減面、換頂點色、改尺寸",
+   "size": [
+    2.05,
+    1.75
+   ]
+  },
+  {
+   "id": "shi2",
+   "ch": "",
+   "name": "尖岩",
+   "en": "rock",
+   "group": "n",
+   "file": "shi2.glb",
+   "foot": [
+    1.5,
+    1.4
+   ],
+   "min": [
+    -0.864,
+    0.0,
+    -0.702
+   ],
+   "max": [
+    0.916,
+    2.115,
+    0.63
+   ],
+   "height": 2.11,
+   "tris": 127,
+   "trisDamaged": 0,
+   "trisShards": 0,
+   "kinds": [
+    "stone"
+   ],
+   "nodes": {
+    "body": "shi2"
+   },
+   "bytes": 7724,
+   "size": [
+    1.78,
+    1.33
+   ]
+  },
+  {
+   "id": "shi3",
+   "ch": "",
+   "name": "平岩",
+   "en": "rock",
+   "group": "n",
+   "file": "shi3.glb",
+   "foot": [
+    2.8,
+    2
+   ],
+   "min": [
+    -1.427,
+    0.0,
+    -1.057
+   ],
+   "max": [
+    1.291,
+    0.745,
+    1.05
+   ],
+   "height": 0.74,
+   "tris": 162,
+   "trisDamaged": 0,
+   "trisShards": 0,
+   "kinds": [
+    "stone"
+   ],
+   "nodes": {
+    "body": "shi3"
+   },
+   "bytes": 12556,
+   "src": "改自 Quaternius「Stylized Nature MegaKit」（CC0 1.0）：減面、換頂點色、改尺寸",
+   "size": [
+    2.72,
+    2.11
+   ]
+  },
+  {
+   "id": "shi4",
+   "ch": "",
+   "name": "碎石堆",
+   "en": "rock",
+   "group": "n",
+   "file": "shi4.glb",
+   "foot": [
+    2,
+    1.6
+   ],
+   "min": [
+    -1.004,
+    0.0,
+    -0.738
+   ],
+   "max": [
+    0.968,
+    0.691,
+    0.729
+   ],
+   "height": 0.69,
+   "tris": 230,
+   "trisDamaged": 0,
+   "trisShards": 0,
+   "kinds": [
+    "stone"
+   ],
+   "nodes": {
+    "body": "shi4"
+   },
+   "bytes": 13132,
+   "size": [
+    1.97,
+    1.47
+   ]
+  },
+  {
+   "id": "shidui",
+   "ch": "石",
+   "name": "石堆（可採）",
+   "en": "stone node",
+   "group": "n",
+   "file": "shidui.glb",
+   "foot": [
+    1.5,
+    1.5
+   ],
+   "min": [
+    -0.804,
+    -0.12,
+    -0.531
+   ],
+   "max": [
+    0.759,
+    0.95,
+    0.601
+   ],
+   "height": 0.95,
+   "tris": 276,
+   "trisDamaged": 0,
+   "trisShards": 132,
+   "kinds": [
+    "stone"
+   ],
+   "nodes": {
+    "body": "shidui",
+    "shards": [
+     "shidui_shard_0",
+     "shidui_shard_1",
+     "shidui_shard_2"
+    ]
+   },
+   "bytes": 25268,
+   "note": "採石用；碎片節點＝三塊彈出來的石頭",
+   "artOpts": {
+    "moss": false
+   },
+   "size": [
+    1.56,
+    1.13
+   ]
+  },
+  {
+   "id": "tuqiu",
+   "ch": "土",
+   "name": "土丘",
+   "en": "earth mound",
+   "group": "n",
+   "file": "tuqiu.glb",
+   "foot": [
+    2,
+    2
+   ],
+   "min": [
+    -0.93,
+    0.0,
+    -0.867
+   ],
+   "max": [
+    0.887,
+    0.72,
+    0.834
+   ],
+   "height": 0.72,
+   "tris": 271,
+   "trisDamaged": 0,
+   "trisShards": 0,
+   "kinds": [
+    "stone"
+   ],
+   "nodes": {
+    "body": "tuqiu"
+   },
+   "bytes": 16208,
+   "note": "材質是 stone 關掉青苔：用 ground 會被地面的草色蓋掉，看不出是土",
+   "artOpts": {
+    "moss": false,
+    "pattern": "ground"
+   },
+   "size": [
+    1.82,
+    1.7
+   ]
+  },
+  {
+   "id": "tiekuang",
+   "ch": "金",
+   "name": "鐵礦",
+   "en": "iron ore",
+   "group": "n",
+   "file": "tiekuang.glb",
+   "foot": [
+    1.8,
+    1.6
+   ],
+   "min": [
+    -1.056,
+    0.0,
+    -0.869
+   ],
+   "max": [
+    1.012,
+    1.388,
+    0.748
+   ],
+   "height": 1.39,
+   "tris": 247,
+   "trisDamaged": 0,
+   "trisShards": 0,
+   "kinds": [
+    "metal",
+    "stone"
+   ],
+   "nodes": {
+    "body": "tiekuang"
+   },
+   "bytes": 16968,
+   "artOpts": {
+    "moss": false
+   },
+   "size": [
+    2.07,
+    1.62
+   ]
+  },
+  {
+   "id": "duanqiao",
+   "ch": "",
+   "name": "斷橋",
+   "en": "broken bridge",
+   "group": "n",
+   "file": "duanqiao.glb",
+   "foot": [
+    1,
+    5.4
+   ],
+   "min": [
+    -1.156,
+    -1.709,
+    -2.984
+   ],
+   "max": [
+    1.156,
+    0.95,
+    2.984
+   ],
+   "height": 0.95,
+   "tris": 612,
+   "trisDamaged": 0,
+   "trisShards": 0,
+   "kinds": [
+    "stone",
+    "wood"
+   ],
+   "nodes": {
+    "body": "duanqiao"
+   },
+   "bytes": 38256,
+   "below": -1.7,
+   "note": "橋順著 Z、橋面寬 1.2，中間缺口剛好 3 公尺（z −1.5～1.5），橋面高 0.13 跟「板」一樣平；河寬 4 時兩岸各伸出 0.5 公尺、岸上再佔 0.7；橋腳往下到 −1.7",
+   "size": [
+    2.31,
+    5.97
+   ]
+  },
+  {
+   "id": "hean",
+   "ch": "",
+   "name": "河岸",
+   "en": "river bank",
+   "group": "n",
+   "file": "hean.glb",
+   "foot": [
+    4,
+    2
+   ],
+   "min": [
+    -2.113,
+    -1.1,
+    -1.0
+   ],
+   "max": [
+    2.029,
+    0.056,
+    1.0
+   ],
+   "height": 0.06,
+   "tris": 316,
+   "trisDamaged": 0,
+   "trisShards": 0,
+   "kinds": [
+    "ground",
+    "stone"
+   ],
+   "nodes": {
+    "body": "hean"
+   },
+   "bytes": 19136,
+   "below": -1.1,
+   "note": "4 公尺一段可左右接；岸頂在 z=−1、y=0，往 +Z 降到 y=−1.1 的水底；水面放在 y≈−0.45",
+   "artOpts": {
+    "moss": false,
+    "pattern": "ground"
+   },
+   "size": [
+    4.14,
+    2.0
+   ]
+  },
+  {
+   "id": "zhuzi",
+   "ch": "",
+   "name": "竹叢",
+   "en": "bamboo",
+   "group": "n",
+   "file": "zhuzi.glb",
+   "foot": [
+    1.6,
+    1.6
+   ],
+   "min": [
+    -1.334,
+    -0.002,
+    -1.148
+   ],
+   "max": [
+    0.983,
+    5.201,
+    1.122
+   ],
+   "height": 5.2,
+   "tris": 234,
+   "trisDamaged": 0,
+   "trisShards": 0,
+   "kinds": [
+    "foliage"
+   ],
+   "nodes": {
+    "body": "zhuzi"
+   },
+   "bytes": 18700,
+   "note": "東路口用",
+   "artOpts": {
+    "wind": 0.14
+   },
+   "size": [
+    2.32,
+    2.27
+   ]
+  },
+  {
+   "id": "daomu",
+   "ch": "",
+   "name": "倒木",
+   "en": "fallen log",
+   "group": "n",
+   "file": "daomu.glb",
+   "foot": [
+    1,
+    6
+   ],
+   "min": [
+    -0.44,
+    -0.038,
+    -3.009
+   ],
+   "max": [
+    0.664,
+    0.822,
+    3.005
+   ],
+   "height": 0.82,
+   "tris": 172,
+   "trisDamaged": 0,
+   "trisShards": 0,
+   "kinds": [
+    "wood"
+   ],
+   "nodes": {
+    "body": "daomu"
+   },
+   "bytes": 11680,
+   "note": "樹倒了以後的路障，順著 Z 長 6 公尺",
+   "size": [
+    1.1,
+    6.01
+   ]
+  },
+  {
+   "id": "daomu9",
+   "ch": "",
+   "name": "倒下的大樹",
+   "en": "log bridge",
+   "group": "n",
+   "file": "daomu9.glb",
+   "foot": [
+    1,
+    9
+   ],
+   "min": [
+    -0.839,
+    -0.347,
+    -4.763
+   ],
+   "max": [
+    0.886,
+    0.805,
+    4.514
+   ],
+   "height": 0.81,
+   "tris": 298,
+   "trisDamaged": 0,
+   "trisShards": 0,
+   "kinds": [
+    "wood"
+   ],
+   "nodes": {
+    "body": "daomu9"
+   },
+   "bytes": 18316,
+   "deck": 0.62,
+   "note": "大樹倒地後用：順著 Z 長 9 公尺、寬 1；上緣一路都在 y=0.62（deck），可以當獨木橋走。樹根端在 −Z",
+   "size": [
+    1.72,
+    9.28
+   ]
+  },
+  {
+   "id": "shuzhuang",
+   "ch": "",
+   "name": "樹樁",
+   "en": "stump",
+   "group": "n",
+   "file": "shuzhuang.glb",
+   "foot": [
+    1,
+    1
+   ],
+   "min": [
+    -0.542,
+    -0.046,
+    -0.54
+   ],
+   "max": [
+    0.538,
+    0.5,
+    0.54
+   ],
+   "height": 0.5,
+   "tris": 90,
+   "trisDamaged": 0,
+   "trisShards": 0,
+   "kinds": [
+    "wood"
+   ],
+   "nodes": {
+    "body": "shuzhuang"
+   },
+   "bytes": 6264,
+   "size": [
+    1.08,
+    1.08
+   ]
+  },
+  {
+   "id": "yuanshan",
+   "ch": "",
+   "name": "遠山剪影",
+   "en": "mountains",
+   "group": "n",
+   "file": "yuanshan.glb",
+   "foot": [
+    290,
+    290
+   ],
+   "min": [
+    -155.0,
+    -4.0,
+    -155.0
+   ],
+   "max": [
+    155.0,
+    40.505,
+    155.0
+   ],
+   "height": 40.51,
+   "tris": 648,
+   "trisDamaged": 0,
+   "trisShards": 0,
+   "kinds": [
+    "stone"
+   ],
+   "nodes": {
+    "body": "yuanshan"
+   },
+   "bytes": 41416,
+   "note": "三層山環，半徑 95／118／142，套在場地中心；不需要影子，美術模組請開 far:true",
+   "artOpts": {
+    "far": true,
+    "pattern": "ground"
+   },
+   "size": [
+    310.0,
+    310.0
+   ]
+  },
+  {
+   "id": "yuanshu",
+   "ch": "",
+   "name": "遠景松",
+   "en": "far pine",
+   "group": "n",
+   "file": "yuanshu.glb",
+   "foot": [
+    1,
+    1
+   ],
+   "min": [
+    -1.738,
+    0.0,
+    -1.751
+   ],
+   "max": [
+    1.607,
+    6.8,
+    1.784
+   ],
+   "height": 6.8,
+   "tris": 39,
+   "trisDamaged": 0,
+   "trisShards": 0,
+   "kinds": [
+    "foliage"
+   ],
+   "nodes": {
+    "body": "yuanshu"
+   },
+   "bytes": 4772,
+   "noShadow": true,
+   "note": "外圍樹林用，近看會太簡單，離鏡頭 12 公尺以上才放；用 W.treeline() 一次排完",
+   "artOpts": {
+    "wind": 0.05
+   },
+   "size": [
+    3.35,
+    3.54
+   ]
+  },
+  {
+   "id": "yuanshu2",
+   "ch": "",
+   "name": "遠景闊葉樹",
+   "en": "far broadleaf",
+   "group": "n",
+   "file": "yuanshu2.glb",
+   "foot": [
+    1,
+    1
+   ],
+   "min": [
+    -2.644,
+    0.0,
+    -2.387
+   ],
+   "max": [
+    2.329,
+    6.931,
+    2.702
+   ],
+   "height": 6.93,
+   "tris": 63,
+   "trisDamaged": 0,
+   "trisShards": 0,
+   "kinds": [
+    "foliage"
+   ],
+   "nodes": {
+    "body": "yuanshu2"
+   },
+   "bytes": 15312,
+   "src": "改自 Quaternius「Stylized Nature MegaKit」（CC0 1.0）：減面、換頂點色、改尺寸",
+   "noShadow": true,
+   "note": "同上；樹幹的 uv 都指到葉片貼圖正中央（不透明），所以整棵只要一種材質",
+   "artOpts": {
+    "wind": 0.05,
+    "leaf": true
+   },
+   "size": [
+    4.97,
+    5.09
+   ]
+  },
+  {
+   "id": "dai",
+   "ch": "呆",
+   "name": "呆木人",
+   "en": "dummy",
+   "group": "w",
+   "file": "dai.glb",
+   "foot": [
+    1,
+    1
+   ],
+   "min": [
+    -0.802,
+    0.0,
+    -0.364
+   ],
+   "max": [
+    0.802,
+    2.05,
+    0.364
+   ],
+   "height": 2.05,
+   "tris": 396,
+   "trisDamaged": 336,
+   "trisShards": 444,
+   "kinds": [
+    "wood"
+   ],
+   "nodes": {
+    "body": "dai",
+    "damaged": "dai_dmg",
+    "shards": [
+     "dai_shard_0",
+     "dai_shard_1",
+     "dai_shard_2",
+     "dai_shard_3",
+     "dai_shard_4",
+     "dai_shard_5",
+     "dai_shard_6",
+     "dai_shard_7"
+    ]
+   },
+   "bytes": 76028,
+   "note": "張著嘴的木頭假人；嘴就是「口」，身體是「木」",
+   "size": [
+    1.6,
+    0.73
+   ]
+  },
+  {
+   "id": "xing",
+   "ch": "杏",
+   "name": "杏樹",
+   "en": "apricot tree",
+   "group": "w",
+   "file": "xing.glb",
+   "foot": [
+    1,
+    1
+   ],
+   "min": [
+    -1.142,
+    -0.108,
+    -1.237
+   ],
+   "max": [
+    1.157,
+    3.226,
+    1.234
+   ],
+   "height": 3.23,
+   "tris": 399,
+   "trisDamaged": 0,
+   "trisShards": 0,
+   "kinds": [
+    "foliage",
+    "wood"
+   ],
+   "nodes": {
+    "body": "xing",
+    "parts": [
+     {
+      "node": "xing_crown",
+      "pivot": [
+       0.0,
+       0.0,
+       0.0
+      ],
+      "tris": 172,
+      "artOpts": {
+       "wind": 0.1,
+       "leaf": true
+      },
+      "tex": "broad"
+     },
+     {
+      "node": "xing_fruit",
+      "pivot": [
+       0.0,
+       0.0,
+       0.0
+      ],
+      "tris": 34,
+      "note": "單顆果子，放地上給人撿",
+      "optional": 1
+     }
+    ]
+   },
+   "bytes": 42204,
+   "src": "改自 Quaternius「Stylized Nature MegaKit」（CC0 1.0）：減面、換頂點色、改尺寸",
+   "trunkR": 0.25,
+   "artOpts": {
+    "wind": 0.08
+   },
+   "size": [
+    2.3,
+    2.47
+   ]
+  },
+  {
+   "id": "youzi",
+   "ch": "柚",
+   "name": "柚子樹",
+   "en": "pomelo tree",
+   "group": "w",
+   "file": "youzi.glb",
+   "foot": [
+    2.6,
+    2.6
+   ],
+   "min": [
+    -1.141,
+    -0.108,
+    -0.911
+   ],
+   "max": [
+    1.209,
+    3.229,
+    1.212
+   ],
+   "height": 3.23,
+   "tris": 509,
+   "trisDamaged": 0,
+   "trisShards": 0,
+   "kinds": [
+    "foliage",
+    "wood"
+   ],
+   "nodes": {
+    "body": "youzi",
+    "parts": [
+     {
+      "node": "youzi_crown",
+      "pivot": [
+       0.0,
+       0.0,
+       0.0
+      ],
+      "tris": 250,
+      "artOpts": {
+       "wind": 0.1,
+       "leaf": true
+      },
+      "tex": "broad"
+     },
+     {
+      "node": "youzi_fruit",
+      "pivot": [
+       0.0,
+       0.0,
+       0.0
+      ],
+      "tris": 34,
+      "note": "單顆果子，放地上給人撿",
+      "optional": 1
+     }
+    ]
+   },
+   "bytes": 52480,
+   "src": "改自 Quaternius「Stylized Nature MegaKit」（CC0 1.0）：減面、換頂點色、改尺寸",
+   "trunkR": 0.25,
+   "note": "youzi_fruit 可拿來丟",
+   "artOpts": {
+    "wind": 0.08
+   },
+   "size": [
+    2.35,
+    2.12
+   ]
+  },
+  {
+   "id": "bao",
+   "ch": "炮",
+   "name": "一串爆竹",
+   "en": "firecrackers",
+   "group": "w",
+   "file": "bao.glb",
+   "foot": [
+    1,
+    1
+   ],
+   "min": [
+    -0.47,
+    -0.015,
+    -0.336
+   ],
+   "max": [
+    0.401,
+    1.518,
+    0.28
+   ],
+   "height": 1.52,
+   "tris": 390,
+   "trisDamaged": 0,
+   "trisShards": 0,
+   "kinds": [
+    "wood"
+   ],
+   "nodes": {
+    "body": "bao",
+    "flame": [
+     "bao_flame"
+    ]
+   },
+   "bytes": 25468,
+   "note": "漢代的爆竹是真的竹節；掛在樹杈上",
+   "fire": [
+    {
+     "pos": [
+      0.3,
+      0.08,
+      0.22
+     ],
+     "size": 0.18
+    }
+   ],
+   "size": [
+    0.87,
+    0.62
+   ]
+  },
+  {
+   "id": "pao4",
+   "ch": "泡",
+   "name": "大泡泡",
+   "en": "bubbles",
+   "group": "w",
+   "file": "pao4.glb",
+   "foot": [
+    3,
+    3
+   ],
+   "min": [
+    -1.22,
+    0.0,
+    -1.042
+   ],
+   "max": [
+    1.32,
+    1.37,
+    1.295
+   ],
+   "height": 1.37,
+   "tris": 480,
+   "trisDamaged": 0,
+   "trisShards": 0,
+   "kinds": [
+    "water"
+   ],
+   "nodes": {
+    "body": "pao4",
+    "parts": [
+     {
+      "node": "pao4_ball",
+      "pivot": [
+       0.0,
+       1.0,
+       0.0
+      ],
+      "tris": 120,
+      "optional": 1
+     }
+    ]
+   },
+   "bytes": 42580,
+   "note": "water 材質已設半透明 0.5；pao4_ball＝包住小兵的單顆，半徑 1",
+   "size": [
+    2.54,
+    2.34
+   ]
+  },
+  {
+   "id": "mu",
+   "ch": "沐",
+   "name": "小雨雲",
+   "en": "rain cloud",
+   "group": "w",
+   "file": "mu.glb",
+   "foot": [
+    3,
+    2.2
+   ],
+   "min": [
+    -1.411,
+    0.41,
+    -0.96
+   ],
+   "max": [
+    1.424,
+    4.375,
+    0.949
+   ],
+   "height": 4.38,
+   "tris": 264,
+   "trisDamaged": 0,
+   "trisShards": 0,
+   "kinds": [
+    "cloth",
+    "water"
+   ],
+   "nodes": {
+    "body": "mu"
+   },
+   "bytes": 25680,
+   "note": "「一陣雨」用：一朵小雨雲，也可以只用特效；雲底離地 3.2 公尺；雨滴用粒子補",
+   "size": [
+    2.83,
+    1.91
+   ]
+  },
+  {
+   "id": "cun",
+   "ch": "村",
+   "name": "迷你小屋",
+   "en": "tiny hut",
+   "group": "w",
+   "file": "cun.glb",
+   "foot": [
+    2,
+    2
+   ],
+   "min": [
+    -1.074,
+    0.0,
+    -0.919
+   ],
+   "max": [
+    1.074,
+    2.009,
+    0.96
+   ],
+   "height": 2.01,
+   "tris": 648,
+   "trisDamaged": 0,
+   "trisShards": 0,
+   "kinds": [
+    "cloth",
+    "wood"
+   ],
+   "nodes": {
+    "body": "cun",
+    "parts": [
+     {
+      "node": "cun_chicken",
+      "pivot": [
+       0.0,
+       0.0,
+       0.0
+      ],
+      "tris": 150,
+      "optional": 1
+     }
+    ]
+   },
+   "bytes": 51368,
+   "note": "cun_chicken＝跑出來的雞，原點在腳底、臉朝 +Z",
+   "chicken": "cun_chicken",
+   "size": [
+    2.15,
+    1.88
+   ]
+  },
+  {
+   "id": "si",
+   "ch": "寺",
+   "name": "小廟",
+   "en": "little shrine",
+   "group": "w",
+   "file": "si.glb",
+   "foot": [
+    2,
+    2
+   ],
+   "min": [
+    -1.161,
+    0.0,
+    -1.078
+   ],
+   "max": [
+    1.161,
+    2.97,
+    1.11
+   ],
+   "height": 2.97,
+   "tris": 626,
+   "trisDamaged": 0,
+   "trisShards": 0,
+   "kinds": [
+    "metal",
+    "stone",
+    "wood"
+   ],
+   "nodes": {
+    "body": "si",
+    "parts": [
+     {
+      "node": "si_bell",
+      "pivot": [
+       0.0,
+       1.66,
+       0.0
+      ],
+      "tris": 154
+     }
+    ]
+   },
+   "bytes": 42492,
+   "note": "si_bell＝鐘，轉軸在吊點，敲的時候左右擺",
+   "artOpts": {
+    "moss": false
+   },
+   "size": [
+    2.32,
+    2.19
+   ]
+  },
+  {
+   "id": "lv",
+   "ch": "呂",
+   "name": "呂布的影子",
+   "en": "shadow rider",
+   "group": "w",
+   "file": "lv.glb",
+   "foot": [
+    1.4,
+    4.4
+   ],
+   "min": [
+    -0.613,
+    0.205,
+    -1.945
+   ],
+   "max": [
+    0.61,
+    3.434,
+    2.229
+   ],
+   "height": 3.43,
+   "tris": 1170,
+   "trisDamaged": 0,
+   "trisShards": 0,
+   "kinds": [
+    "cloth"
+   ],
+   "nodes": {
+    "body": "lv"
+   },
+   "bytes": 55360,
+   "note": "靜態墨色剪影，朝 +Z 衝；要會動的版本請用 chars/horse.glb 加墨色材質；可加半透明和墨跡拖尾",
+   "size": [
+    1.22,
+    4.17
+   ]
+  },
+  {
+   "id": "pin",
+   "ch": "品",
+   "name": "三個補給箱",
+   "en": "supply crates",
+   "group": "w",
+   "file": "pin.glb",
+   "foot": [
+    2,
+    1.2
+   ],
+   "min": [
+    -0.897,
+    0.0,
+    -0.458
+   ],
+   "max": [
+    0.903,
+    1.56,
+    0.463
+   ],
+   "height": 1.56,
+   "tris": 390,
+   "trisDamaged": 0,
+   "trisShards": 0,
+   "kinds": [
+    "wood"
+   ],
+   "nodes": {
+    "body": "pin"
+   },
+   "bytes": 25344,
+   "note": "箱子疊成「品」字；要單個箱子用 muxiang",
+   "size": [
+    1.8,
+    0.92
+   ]
+  },
+  {
+   "id": "motuan",
+   "ch": "",
+   "name": "墨團",
+   "en": "ink blob",
+   "group": "w",
+   "file": "motuan.glb",
+   "foot": [
+    1.2,
+    1.2
+   ],
+   "min": [
+    -0.706,
+    0.0,
+    -0.704
+   ],
+   "max": [
+    0.771,
+    1.2,
+    0.718
+   ],
+   "height": 1.2,
+   "tris": 348,
+   "trisDamaged": 0,
+   "trisShards": 0,
+   "kinds": [
+    "cloth"
+   ],
+   "nodes": {
+    "body": "motuan"
+   },
+   "bytes": 15748,
+   "note": "組出不存在的字時的墨水怪；整隻壓扁拉長就會跳",
+   "size": [
+    1.48,
+    1.42
+   ]
+  },
+  {
+   "id": "muxiang",
+   "ch": "箱",
+   "name": "木箱",
+   "en": "crate",
+   "group": "ab",
+   "file": "muxiang.glb",
+   "foot": [
+    0.8,
+    0.8
+   ],
+   "min": [
+    -0.41,
+    0.0,
+    -0.41
+   ],
+   "max": [
+    0.41,
+    0.8,
+    0.41
+   ],
+   "height": 0.8,
+   "tris": 154,
+   "trisDamaged": 0,
+   "trisShards": 468,
+   "kinds": [
+    "wood"
+   ],
+   "nodes": {
+    "body": "muxiang",
+    "shards": [
+     "muxiang_shard_0",
+     "muxiang_shard_1",
+     "muxiang_shard_2",
+     "muxiang_shard_3",
+     "muxiang_shard_4",
+     "muxiang_shard_5",
+     "muxiang_shard_6",
+     "muxiang_shard_7"
+    ]
+   },
+   "bytes": 51440,
+   "size": [
+    0.82,
+    0.82
+   ]
+  },
+  {
+   "id": "taoguan",
+   "ch": "罐",
+   "name": "陶罐",
+   "en": "clay jar",
+   "group": "ab",
+   "file": "taoguan.glb",
+   "foot": [
+    0.55,
+    0.55
+   ],
+   "min": [
+    -0.237,
+    0.0,
+    -0.248
+   ],
+   "max": [
+    0.252,
+    0.6,
+    0.248
+   ],
+   "height": 0.6,
+   "tris": 153,
+   "trisDamaged": 0,
+   "trisShards": 256,
+   "kinds": [
+    "stone"
+   ],
+   "nodes": {
+    "body": "taoguan",
+    "shards": [
+     "taoguan_shard_0",
+     "taoguan_shard_1",
+     "taoguan_shard_2",
+     "taoguan_shard_3",
+     "taoguan_shard_4",
+     "taoguan_shard_5",
+     "taoguan_shard_6",
+     "taoguan_shard_7"
+    ]
+   },
+   "bytes": 30596,
+   "artOpts": {
+    "moss": false
+   },
+   "size": [
+    0.49,
+    0.5
+   ]
+  },
+  {
+   "id": "youtong",
+   "ch": "油",
+   "name": "油罈",
+   "en": "oil jar",
+   "group": "ab",
+   "file": "youtong.glb",
+   "foot": [
+    0.9,
+    0.9
+   ],
+   "min": [
+    -0.379,
+    0.0,
+    -0.384
+   ],
+   "max": [
+    0.379,
+    1.0,
+    0.39
+   ],
+   "height": 1.0,
+   "tris": 252,
+   "trisDamaged": 0,
+   "trisShards": 256,
+   "kinds": [
+    "cloth",
+    "stone"
+   ],
+   "nodes": {
+    "body": "youtong",
+    "text": [
+     {
+      "node": "youtong_text",
+      "w": 0.38,
+      "h": 0.36
+     }
+    ],
+    "shards": [
+     "youtong_shard_0",
+     "youtong_shard_1",
+     "youtong_shard_2",
+     "youtong_shard_3",
+     "youtong_shard_4",
+     "youtong_shard_5",
+     "youtong_shard_6",
+     "youtong_shard_7"
+    ]
+   },
+   "bytes": 37404,
+   "note": "B 關的「油桶」。漢代沒有箍桶，用紅布封口的大陶罈，text 可貼「油」",
+   "artOpts": {
+    "moss": false
+   },
+   "size": [
+    0.76,
+    0.77
+   ]
+  },
+  {
+   "id": "juma",
+   "ch": "",
+   "name": "長拒馬（路障）",
+   "en": "road barricade",
+   "group": "ab",
+   "file": "juma.glb",
+   "foot": [
+    4,
+    1.4
+   ],
+   "min": [
+    -2.001,
+    -0.046,
+    -0.677
+   ],
+   "max": [
+    2.002,
+    1.645,
+    0.677
+   ],
+   "height": 1.64,
+   "tris": 438,
+   "trisDamaged": 0,
+   "trisShards": 878,
+   "kinds": [
+    "wood"
+   ],
+   "nodes": {
+    "body": "juma",
+    "shards": [
+     "juma_shard_0",
+     "juma_shard_1",
+     "juma_shard_2",
+     "juma_shard_3",
+     "juma_shard_4",
+     "juma_shard_5",
+     "juma_shard_6",
+     "juma_shard_7",
+     "juma_shard_8",
+     "juma_shard_9"
+    ]
+   },
+   "bytes": 99956,
+   "note": "A 關段與段之間的路障，被關羽一刀劈開",
+   "size": [
+    4.0,
+    1.35
+   ]
+  },
+  {
+   "id": "liangche",
+   "ch": "車",
+   "name": "糧車",
+   "en": "grain cart",
+   "group": "ab",
+   "file": "liangche.glb",
+   "foot": [
+    2.4,
+    4.4
+   ],
+   "min": [
+    -1.14,
+    -0.008,
+    -1.68
+   ],
+   "max": [
+    1.14,
+    1.89,
+    2.195
+   ],
+   "height": 1.89,
+   "tris": 1500,
+   "trisDamaged": 0,
+   "trisShards": 1796,
+   "kinds": [
+    "cloth",
+    "wood"
+   ],
+   "nodes": {
+    "body": "liangche",
+    "shards": [
+     "liangche_shard_0",
+     "liangche_shard_1",
+     "liangche_shard_2",
+     "liangche_shard_3",
+     "liangche_shard_4",
+     "liangche_shard_5",
+     "liangche_shard_6",
+     "liangche_shard_7",
+     "liangche_shard_8",
+     "liangche_shard_9"
+    ]
+   },
+   "bytes": 207816,
+   "note": "漢代雙輪大車，車轅朝 +Z；A 關第三波、B 關補給車",
+   "size": [
+    2.28,
+    3.87
+   ]
+  },
+  {
+   "id": "liangdai",
+   "ch": "糧",
+   "name": "糧袋堆",
+   "en": "grain sacks",
+   "group": "ab",
+   "file": "liangdai.glb",
+   "foot": [
+    1.6,
+    1
+   ],
+   "min": [
+    -0.886,
+    0.0,
+    -0.488
+   ],
+   "max": [
+    0.886,
+    0.96,
+    0.452
+   ],
+   "height": 0.96,
+   "tris": 672,
+   "trisDamaged": 0,
+   "trisShards": 672,
+   "kinds": [
+    "cloth"
+   ],
+   "nodes": {
+    "body": "liangdai",
+    "shards": [
+     "liangdai_shard_0",
+     "liangdai_shard_1",
+     "liangdai_shard_2",
+     "liangdai_shard_3",
+     "liangdai_shard_4",
+     "liangdai_shard_5",
+     "liangdai_shard_6"
+    ]
+   },
+   "bytes": 84160,
+   "note": "半身高掩體；碎片節點＝一袋一袋散開",
+   "size": [
+    1.77,
+    0.94
+   ]
+  },
+  {
+   "id": "caodui",
+   "ch": "草",
+   "name": "草堆",
+   "en": "hay stack",
+   "group": "ab",
+   "file": "caodui.glb",
+   "foot": [
+    1.8,
+    1.8
+   ],
+   "min": [
+    -1.198,
+    -0.237,
+    -1.171
+   ],
+   "max": [
+    1.189,
+    1.753,
+    1.167
+   ],
+   "height": 1.75,
+   "tris": 212,
+   "trisDamaged": 0,
+   "trisShards": 0,
+   "kinds": [
+    "foliage"
+   ],
+   "nodes": {
+    "body": "caodui"
+   },
+   "bytes": 17268,
+   "size": [
+    2.39,
+    2.34
+   ]
+  },
+  {
+   "id": "huopen",
+   "ch": "火",
+   "name": "火盆（高腳）",
+   "en": "fire basket",
+   "group": "ab",
+   "file": "huopen.glb",
+   "foot": [
+    1,
+    1
+   ],
+   "min": [
+    -0.391,
+    -0.008,
+    -0.444
+   ],
+   "max": [
+    0.4,
+    1.467,
+    0.302
+   ],
+   "height": 1.47,
+   "tris": 374,
+   "trisDamaged": 0,
+   "trisShards": 0,
+   "kinds": [
+    "cloth",
+    "metal",
+    "wood"
+   ],
+   "nodes": {
+    "body": "huopen",
+    "flame": [
+     "huopen_flame"
+    ]
+   },
+   "bytes": 26180,
+   "fire": [
+    {
+     "pos": [
+      0.0,
+      1.28,
+      0.0
+     ],
+     "size": 0.95
+    }
+   ],
+   "size": [
+    0.79,
+    0.75
+   ]
+  },
+  {
+   "id": "muqiang",
+   "ch": "",
+   "name": "木牆段",
+   "en": "timber wall",
+   "group": "ab",
+   "file": "muqiang.glb",
+   "foot": [
+    4,
+    1
+   ],
+   "min": [
+    -2.0,
+    -0.008,
+    -0.559
+   ],
+   "max": [
+    2.0,
+    3.126,
+    0.215
+   ],
+   "height": 3.13,
+   "tris": 340,
+   "trisDamaged": 0,
+   "trisShards": 0,
+   "kinds": [
+    "wood"
+   ],
+   "nodes": {
+    "body": "muqiang"
+   },
+   "bytes": 23388,
+   "note": "4 公尺一段左右相接；尖頭朝上，橫木在 −Z 那面",
+   "size": [
+    4.0,
+    0.77
+   ]
+  },
+  {
+   "id": "qiangzhu",
+   "ch": "",
+   "name": "牆角柱",
+   "en": "corner post",
+   "group": "ab",
+   "file": "qiangzhu.glb",
+   "foot": [
+    0.9,
+    0.9
+   ],
+   "min": [
+    -0.355,
+    0.0,
+    -0.453
+   ],
+   "max": [
+    0.483,
+    3.5,
+    0.451
+   ],
+   "height": 3.5,
+   "tris": 188,
+   "trisDamaged": 0,
+   "trisShards": 0,
+   "kinds": [
+    "wood"
+   ],
+   "nodes": {
+    "body": "qiangzhu"
+   },
+   "bytes": 11416,
+   "size": [
+    0.84,
+    0.9
+   ]
+  },
+  {
+   "id": "men",
+   "ch": "門",
+   "name": "寨門",
+   "en": "gate",
+   "group": "ab",
+   "file": "men.glb",
+   "foot": [
+    5.6,
+    2
+   ],
+   "min": [
+    -2.802,
+    0.0,
+    -1.022
+   ],
+   "max": [
+    2.802,
+    5.46,
+    1.022
+   ],
+   "height": 5.46,
+   "tris": 974,
+   "trisDamaged": 0,
+   "trisShards": 632,
+   "kinds": [
+    "metal",
+    "stone",
+    "wood"
+   ],
+   "nodes": {
+    "body": "men",
+    "parts": [
+     {
+      "node": "men_door_l",
+      "pivot": [
+       -2.02,
+       0.0,
+       0.02
+      ],
+      "tris": 200
+     },
+     {
+      "node": "men_door_r",
+      "pivot": [
+       2.02,
+       0.0,
+       0.02
+      ],
+      "tris": 200
+     }
+    ],
+    "shards": [
+     "men_shard_0",
+     "men_shard_1",
+     "men_shard_2",
+     "men_shard_3",
+     "men_shard_4",
+     "men_shard_5",
+     "men_shard_6",
+     "men_shard_7",
+     "men_shard_8",
+     "men_shard_9"
+    ]
+   },
+   "bytes": 130532,
+   "note": "門洞淨寬 4 公尺；men_door_l／men_door_r 是門板，轉軸在門柱邊，可以整片飛出去；碎片是左門板的，右門板左右翻",
+   "hang": [
+    0,
+    3.5,
+    0.62
+   ],
+   "artOpts": {
+    "moss": false
+   },
+   "size": [
+    5.6,
+    2.04
+   ]
+  },
+  {
+   "id": "denglong",
+   "ch": "燈",
+   "name": "門上大燈籠",
+   "en": "gate lantern",
+   "group": "ab",
+   "file": "denglong.glb",
+   "foot": [
+    1.7,
+    1.7
+   ],
+   "min": [
+    -0.85,
+    0.0,
+    -0.85
+   ],
+   "max": [
+    0.849,
+    2.05,
+    0.849
+   ],
+   "height": 2.05,
+   "tris": 234,
+   "trisDamaged": 0,
+   "trisShards": 0,
+   "kinds": [
+    "cloth",
+    "wood"
+   ],
+   "nodes": {
+    "body": "denglong",
+    "text": [
+     {
+      "node": "denglong_text",
+      "w": 1.12,
+      "h": 1.28,
+      "faces": 4
+     }
+    ]
+   },
+   "bytes": 17484,
+   "note": "字高 1.2 公尺，四面都有同一個字；燈面往上斜，俯角 55° 也看得清楚。原點在底部中心，掛鉤在 y=2.05",
+   "hang": [
+    0,
+    2.05,
+    0
+   ],
+   "glow": [
+    0,
+    0.85,
+    0
+   ],
+   "size": [
+    1.7,
+    1.7
+   ]
+  },
+  {
+   "id": "denglongjia",
+   "ch": "燈",
+   "name": "燈籠架",
+   "en": "lantern stand",
+   "group": "ab",
+   "file": "denglongjia.glb",
+   "foot": [
+    1,
+    1
+   ],
+   "min": [
+    -0.404,
+    -0.018,
+    -0.464
+   ],
+   "max": [
+    0.414,
+    2.16,
+    0.3
+   ],
+   "height": 2.16,
+   "tris": 168,
+   "trisDamaged": 0,
+   "trisShards": 168,
+   "kinds": [
+    "cloth",
+    "wood"
+   ],
+   "nodes": {
+    "body": "denglongjia",
+    "shards": [
+     "denglongjia_shard_0",
+     "denglongjia_shard_1",
+     "denglongjia_shard_2",
+     "denglongjia_shard_3",
+     "denglongjia_shard_4",
+     "denglongjia_shard_5"
+    ]
+   },
+   "bytes": 28612,
+   "note": "一箭就倒，掉下來變小火池",
+   "glow": [
+    0,
+    1.75,
+    0
+   ],
+   "size": [
+    0.82,
+    0.76
+   ]
+  },
+  {
+   "id": "zhangpeng",
+   "ch": "帳",
+   "name": "軍帳",
+   "en": "army tent",
+   "group": "ab",
+   "file": "zhangpeng.glb",
+   "foot": [
+    4.4,
+    4.4
+   ],
+   "min": [
+    -2.104,
+    -0.007,
+    -2.104
+   ],
+   "max": [
+    2.102,
+    3.47,
+    2.189
+   ],
+   "height": 3.47,
+   "tris": 713,
+   "trisDamaged": 0,
+   "trisShards": 0,
+   "kinds": [
+    "cloth",
+    "wood"
+   ],
+   "nodes": {
+    "body": "zhangpeng"
+   },
+   "bytes": 38648,
+   "note": "正面 +Z 開口；C 關也可當大營帳",
+   "size": [
+    4.21,
+    4.29
+   ]
+  },
+  {
+   "id": "liangcang",
+   "ch": "倉",
+   "name": "糧倉",
+   "en": "granary",
+   "group": "ab",
+   "file": "liangcang.glb",
+   "foot": [
+    5.6,
+    4.9
+   ],
+   "min": [
+    -2.786,
+    -0.021,
+    -2.23
+   ],
+   "max": [
+    2.786,
+    4.99,
+    2.514
+   ],
+   "height": 4.99,
+   "tris": 1368,
+   "trisDamaged": 0,
+   "trisShards": 0,
+   "kinds": [
+    "stone",
+    "wood"
+   ],
+   "nodes": {
+    "body": "liangcang",
+    "parts": [
+     {
+      "node": "liangcang_roof",
+      "pivot": [
+       0.0,
+       2.85,
+       0.0
+      ],
+      "tris": 510
+     }
+    ],
+    "text": [
+     {
+      "node": "liangcang_text",
+      "w": 0.72,
+      "h": 0.58
+     }
+    ]
+   },
+   "bytes": 90020,
+   "note": "照漢代陶倉樓：架高、小氣窗、門前短梯；屋頂是獨立節點可半透明；text 是門楣上的字牌。地面佔 5×4，屋檐多出 0.3",
+   "artOpts": {
+    "moss": false
+   },
+   "size": [
+    5.57,
+    4.74
+   ]
+  },
+  {
+   "id": "wanglou",
+   "ch": "",
+   "name": "瞭望塔",
+   "en": "watchtower",
+   "group": "ab",
+   "file": "wanglou.glb",
+   "foot": [
+    3.4,
+    3.4
+   ],
+   "min": [
+    -1.727,
+    -0.011,
+    -1.721
+   ],
+   "max": [
+    1.727,
+    7.98,
+    1.721
+   ],
+   "height": 7.98,
+   "tris": 1204,
+   "trisDamaged": 0,
+   "trisShards": 0,
+   "kinds": [
+    "stone",
+    "wood"
+   ],
+   "nodes": {
+    "body": "wanglou",
+    "parts": [
+     {
+      "node": "wanglou_roof",
+      "pivot": [
+       0.0,
+       6.63,
+       0.0
+      ],
+      "tris": 272,
+      "note": "玩家上塔時可以單獨藏起來"
+     }
+    ]
+   },
+   "bytes": 77636,
+   "note": "瓦頂直坡、不翹角；屋頂獨立節點",
+   "stand": [
+    0,
+    4.73,
+    0
+   ],
+   "artOpts": {
+    "moss": false
+   },
+   "size": [
+    3.45,
+    3.44
+   ]
+  },
+  {
+   "id": "daqi",
+   "ch": "旗",
+   "name": "大旗",
+   "en": "war banner",
+   "group": "ab",
+   "file": "daqi.glb",
+   "foot": [
+    2.3,
+    1
+   ],
+   "min": [
+    -1.318,
+    0.0,
+    -0.368
+   ],
+   "max": [
+    1.05,
+    5.77,
+    0.368
+   ],
+   "height": 5.77,
+   "tris": 372,
+   "trisDamaged": 0,
+   "trisShards": 0,
+   "kinds": [
+    "metal",
+    "wood"
+   ],
+   "nodes": {
+    "body": "daqi",
+    "text": [
+     {
+      "node": "daqi_text",
+      "w": 1.95,
+      "h": 1.7,
+      "wave": 0.12
+     },
+     {
+      "node": "daqi_text_back",
+      "w": 1.95,
+      "h": 1.7,
+      "mirror": 1,
+      "wave": 0.12
+     }
+    ]
+   },
+   "bytes": 23092,
+   "note": "旗桿在 x=−0.95；旗面兩片（正、背），背面貼圖要左右翻；uv.x 從旗桿往外 0→1，可直接用美術模組的 wave",
+   "size": [
+    2.37,
+    0.74
+   ]
+  },
+  {
+   "id": "dun",
+   "ch": "盾",
+   "name": "藤牌（圓盾）",
+   "en": "round shield",
+   "group": "ab",
+   "file": "dun.glb",
+   "foot": [
+    0.9,
+    0.3
+   ],
+   "min": [
+    -0.45,
+    -0.45,
+    -0.06
+   ],
+   "max": [
+    0.45,
+    0.45,
+    0.22
+   ],
+   "height": 0.45,
+   "tris": 292,
+   "trisDamaged": 0,
+   "trisShards": 192,
+   "kinds": [
+    "metal",
+    "wood"
+   ],
+   "nodes": {
+    "body": "dun",
+    "shards": [
+     "dun_shard_0",
+     "dun_shard_1",
+     "dun_shard_2",
+     "dun_shard_3",
+     "dun_shard_4",
+     "dun_shard_5",
+     "dun_shard_6",
+     "dun_shard_7"
+    ]
+   },
+   "bytes": 41760,
+   "origin": "center",
+   "below": -0.45,
+   "note": "原點在盾心（掛手上用），正面朝 +Z；碎片跟著同一個位置",
+   "size": [
+    0.9,
+    0.28
+   ]
+  },
+  {
+   "id": "lu",
+   "ch": "",
+   "name": "村口土路",
+   "en": "dirt road",
+   "group": "ab",
+   "file": "lu.glb",
+   "foot": [
+    4.2,
+    8
+   ],
+   "min": [
+    -2.225,
+    0.0,
+    -4.067
+   ],
+   "max": [
+    2.262,
+    0.449,
+    4.0
+   ],
+   "height": 0.45,
+   "tris": 390,
+   "trisDamaged": 0,
+   "trisShards": 0,
+   "kinds": [
+    "foliage",
+    "stone"
+   ],
+   "nodes": {
+    "body": "lu",
+    "parts": [
+     {
+      "node": "lu_grass",
+      "pivot": [
+       0.0,
+       0.0,
+       0.0
+      ],
+      "tris": 76,
+      "note": "路邊的草",
+      "artOpts": {
+       "wind": 0.35,
+       "blade": true
+      }
+     }
+    ]
+   },
+   "bytes": 28020,
+   "noShadow": true,
+   "note": "材質是 stone 關掉青苔（用 ground 會被草色蓋掉）；8 公尺一段，順 Z 相接；貼地 1～5 公分，中間兩道車轍。邊緣的頂點色透明度由 1 降到 0，world.js 用世界座標的雜訊咬出不規則的邊；lu_grass＝兩邊的草",
+   "artOpts": {
+    "moss": false,
+    "pattern": "ground",
+    "edge": true
+   },
+   "size": [
+    4.49,
+    8.07
+   ]
+  },
+  {
+   "id": "jing",
+   "ch": "井",
+   "name": "水井",
+   "en": "well",
+   "group": "m",
+   "file": "jing.glb",
+   "foot": [
+    2,
+    1.6
+   ],
+   "min": [
+    -0.874,
+    -0.002,
+    -0.703
+   ],
+   "max": [
+    1.0,
+    2.299,
+    0.703
+   ],
+   "height": 2.3,
+   "tris": 750,
+   "trisDamaged": 0,
+   "trisShards": 0,
+   "kinds": [
+    "stone",
+    "wood"
+   ],
+   "nodes": {
+    "body": "jing"
+   },
+   "bytes": 44452,
+   "size": [
+    1.87,
+    1.41
+   ]
+  },
+  {
+   "id": "shibei",
+   "ch": "碑",
+   "name": "石碑",
+   "en": "stele",
+   "group": "m",
+   "file": "shibei.glb",
+   "foot": [
+    1.3,
+    0.9
+   ],
+   "min": [
+    -0.7,
+    -0.003,
+    -0.449
+   ],
+   "max": [
+    0.646,
+    1.76,
+    0.481
+   ],
+   "height": 1.76,
+   "tris": 211,
+   "trisDamaged": 0,
+   "trisShards": 0,
+   "kinds": [
+    "stone"
+   ],
+   "nodes": {
+    "body": "shibei",
+    "text": [
+     {
+      "node": "shibei_text",
+      "w": 0.58,
+      "h": 0.8
+     }
+    ]
+   },
+   "bytes": 13744,
+   "note": "text＝碑面，換「反」「亢」等字訣",
+   "artOpts": {
+    "moss": false
+   },
+   "size": [
+    1.35,
+    0.93
+   ]
+  },
+  {
+   "id": "gaoshi",
+   "ch": "",
+   "name": "告示牌",
+   "en": "notice board",
+   "group": "m",
+   "file": "gaoshi.glb",
+   "foot": [
+    2,
+    0.6
+   ],
+   "min": [
+    -0.96,
+    0.0,
+    -0.22
+   ],
+   "max": [
+    0.96,
+    1.919,
+    0.26
+   ],
+   "height": 1.92,
+   "tris": 126,
+   "trisDamaged": 0,
+   "trisShards": 0,
+   "kinds": [
+    "wood"
+   ],
+   "nodes": {
+    "body": "gaoshi",
+    "text": [
+     {
+      "node": "gaoshi_text",
+      "w": 1.0,
+      "h": 0.62
+     }
+    ]
+   },
+   "bytes": 9656,
+   "note": "text＝木牌面；也可拿來當「身、寸」木牌",
+   "size": [
+    1.92,
+    0.48
+   ]
+  },
+  {
+   "id": "yinghuo",
+   "ch": "火",
+   "name": "營火",
+   "en": "campfire",
+   "group": "m",
+   "file": "yinghuo.glb",
+   "foot": [
+    1.6,
+    1.6
+   ],
+   "min": [
+    -0.801,
+    0.0,
+    -0.772
+   ],
+   "max": [
+    0.774,
+    0.475,
+    0.752
+   ],
+   "height": 0.47,
+   "tris": 387,
+   "trisDamaged": 0,
+   "trisShards": 0,
+   "kinds": [
+    "stone",
+    "wood"
+   ],
+   "nodes": {
+    "body": "yinghuo",
+    "flame": [
+     "yinghuo_flame"
+    ]
+   },
+   "bytes": 24260,
+   "fire": [
+    {
+     "pos": [
+      0.0,
+      0.12,
+      0.0
+     ],
+     "size": 1.0
+    }
+   ],
+   "size": [
+    1.58,
+    1.52
+   ]
+  },
+  {
+   "id": "baoxiang",
+   "ch": "寶",
+   "name": "寶箱",
+   "en": "chest",
+   "group": "m",
+   "file": "baoxiang.glb",
+   "foot": [
+    1.1,
+    0.8
+   ],
+   "min": [
+    -0.478,
+    0.0,
+    -0.295
+   ],
+   "max": [
+    0.478,
+    0.654,
+    0.327
+   ],
+   "height": 0.65,
+   "tris": 278,
+   "trisDamaged": 0,
+   "trisShards": 0,
+   "kinds": [
+    "metal",
+    "wood"
+   ],
+   "nodes": {
+    "body": "baoxiang",
+    "parts": [
+     {
+      "node": "baoxiang_lid",
+      "pivot": [
+       0.0,
+       0.45,
+       -0.28
+      ],
+      "tris": 102
+     }
+    ]
+   },
+   "bytes": 20352,
+   "note": "baoxiang_lid＝蓋子，轉軸在後緣",
+   "size": [
+    0.96,
+    0.62
+   ]
+  }
+ ]
+}

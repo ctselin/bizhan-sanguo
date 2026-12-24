@@ -1,0 +1,2133 @@
+{
+ "meta": { "version": 1, "date": "2026-12-23", "note": "改編自《三國演義》，主角是虛構的。chapter 是 design/story.md 的章節。數值是第一版設計值，還沒有試玩調整。", "stats": "atk、def、spd 是整數，直接相加。造成傷害 ×(1+atk/100)。受到傷害 ×100/(100+def)，def 總和最低算 -30。移動速度 ×(1+spd/100)，攻擊速度只吃一半 ×(1+spd/200)，spd 總和限制在 -25 到 +25。", "weapon": "近戰：dmg 是輕擊一下的比例基準、intervalMs 是每下間隔（A 關每一招的實際傷害看 a-slash.md 第 3 節，換武器時乘上 dmg÷20），reachM 是攻擊距離。遠程：dmg 是每一支的傷害，pellets 是一次幾支，intervalMs 是兩發間隔，mag 是彈匣，reloadMs 是換箭時間，reloadPer 是 mag（整匣）、shot（一支一支裝）或 pickup（要自己撿），rangeM 射程、boltSpeed 彈速、spreadDeg 散布、pierce 穿透幾人、knockbackM 擊退。連弩、散射弩、火箭弓、火油罐的數字照 b-survive.md 2.2，那份改了這裡要跟著改。weapon 是 null 代表只加能力、不能單獨攻擊。", "baseline": "每一關的招式數字，都是穿著 loadouts 裡的開場裝備調的，所以開場裝備＝×1.0。實際倍率＝目前裝備的倍率 ÷ 開場裝備的倍率。樣品第一版：開場裝備的特效和套裝加成先不做，只做撿到、拿到的那幾件。", "rarity": "稀有度代表「多特別、多難用」，不代表比較強。同一部位的每一件，總點數都一樣：atk＋def＋1.5×spd＋worth＝budget。worth 是設計者估的特效價值，試玩後要改。", "sets": "每套 8 件。穿 3 件有小加成，穿 6 件有大加成和一個代價（cost6）。可以混搭，例如 3＋3＋2。", "modes": "三關共用同一份數值。某一關沒有對應的動作（例如 B 關沒有格擋），那個特效就不作用，atk、def、spd 照算。C 關白天只用到速度和建造加成，晚上戰鬥跟 A 一樣。", "zi": "zi 是這件裝備代表的字，一定出現在名字裡，A 模式可以放進連段字池。parts 是可以拆成的兩個部件，給 C 模式合字用；空的代表不拆。", "demo": "demo 列出哪個樣品要先做這件的模型。空的是之後的章節才需要。", "look": "colors 是主要顏色。attach 是要掛或綁的骨頭，stow 是收起來時的掛點（back 或 hip）。tris 是三角形上限（成對的部位算兩邊合計）。" },
+ "rarities": {
+  "common": { "zh": "常見", "en": "Common", "color": "#9AA0A6" },
+  "uncommon": { "zh": "少見", "en": "Uncommon", "color": "#4E9F6D" },
+  "rare": { "zh": "稀有", "en": "Rare", "color": "#3F7FC1" },
+  "legendary": { "zh": "傳說", "en": "Legendary", "color": "#C98A2B" }
+ },
+ "slots": {
+  "helmet": { "zh": "頭盔", "en": "Helmet", "budget": 10 },
+  "chest": { "zh": "胸甲", "en": "Chest", "budget": 16 },
+  "shoulder": { "zh": "肩甲", "en": "Shoulders", "budget": 10 },
+  "bracer": { "zh": "護臂", "en": "Bracers", "budget": 10 },
+  "greaves": { "zh": "護腿", "en": "Greaves", "budget": 10 },
+  "cape": { "zh": "披風", "en": "Cape", "budget": 8 },
+  "main": { "zh": "主武器", "en": "Main weapon", "budget": 12 },
+  "offhand": { "zh": "副武器／遠程", "en": "Off-hand / ranged", "budget": 12 },
+  "item": { "zh": "隨身道具", "en": "Belt item", "budget": 6 }
+ },
+ "sets": {
+  "daqin_worn": {
+   "zh": "破舊大秦甲",
+   "en": "Battered Roman Kit",
+   "pinyin": "pò jiù dà qín jiǎ",
+   "zhuyin": "ㄆㄛˋ ㄐㄧㄡˋ ㄉㄚˋ ㄑㄧㄣˊ ㄐㄧㄚˇ",
+   "style": "擋住，再打回去。站著不退，等敵人先出手。",
+   "styleEn": "Block, then punish. Hold your ground and let them swing first.",
+   "bonus": {
+    "3": {
+     "id": "shield_counter",
+     "params": { "damagePercent": 30 },
+     "text": "完美格擋後的反擊，多 {damagePercent}% 傷害。",
+     "textEn": "Counterattacks after a perfect block deal +{damagePercent}%."
+    },
+    "6": {
+     "id": "testudo_wave",
+     "params": { "blocksNeeded": 5, "radiusM": 6, "knockbackM": 4 },
+     "text": "擋滿 {blocksNeeded} 下，下一次重擊放出盾牆，推開 {radiusM} 公尺內所有敵人。",
+     "textEn": "Block {blocksNeeded} hits, then your next heavy blasts everyone within {radiusM} m."
+    }
+   },
+   "cost6": {
+    "id": "short_dodge",
+    "params": { "distancePercent": -40 },
+    "text": "閃避距離少 40%。",
+    "textEn": "Dodge distance is 40% shorter."
+   }
+  },
+  "han_leather": {
+   "zh": "漢軍皮甲",
+   "en": "Han Army Leathers",
+   "pinyin": "hàn jūn pí jiǎ",
+   "zhuyin": "ㄏㄢˋ ㄐㄩㄣ ㄆㄧˊ ㄐㄧㄚˇ",
+   "style": "閃過去，連著打。一直動，不要讓敵人碰到你。",
+   "styleEn": "Dodge and chain hits. Keep moving, never get touched.",
+   "bonus": {
+    "3": {
+     "id": "dodge_slow",
+     "params": { "sec": 0.8, "enemySpeedPercent": 40 },
+     "text": "完美閃避後，敵人變慢 {sec} 秒。",
+     "textEn": "A perfect dodge slows enemies for {sec}s."
+    },
+    "6": {
+     "id": "dodge_shot",
+     "params": { "autoWeakPoint": true, "freeAmmo": 1 },
+     "text": "每次完美閃避，自動補射 {freeAmmo} 箭，打中弱點。沒帶弩就改成飛刀。",
+     "textEn": "Every perfect dodge fires {freeAmmo} free bolt into a weak point. No crossbow? A throwing knife instead."
+    }
+   },
+   "cost6": {
+    "id": "fragile",
+    "params": { "hitstunPercent": 50 },
+    "text": "被打中時，多停 {hitstunPercent}% 的時間。",
+    "textEn": "You are stunned {hitstunPercent}% longer when hit."
+   }
+  },
+  "general_iron": {
+   "zh": "將軍鐵甲",
+   "en": "General's Iron Armour",
+   "pinyin": "jiāng jūn tiě jiǎ",
+   "zhuyin": "ㄐㄧㄤ ㄐㄩㄣ ㄊㄧㄝˇ ㄐㄧㄚˇ",
+   "style": "衝進人群，一下打一排。忍住小傷，換大傷害。",
+   "styleEn": "Crash into the crowd and hit a whole row. Trade small wounds for big damage.",
+   "bonus": {
+    "3": {
+     "id": "unstoppable",
+     "params": { "chargeOnly": true },
+     "text": "重擊蓄力時，不會被打斷。",
+     "textEn": "Charging a heavy attack cannot be interrupted."
+    },
+    "6": {
+     "id": "war_god",
+     "params": { "targetsNeeded": 5, "ragePercent": 30, "shockwaveM": 4 },
+     "text": "一次重擊打中 {targetsNeeded} 人，墨氣加 {ragePercent}%，再震出 {shockwaveM} 公尺的衝擊波。",
+     "textEn": "Hit {targetsNeeded} with one heavy: +{ragePercent}% ink and a {shockwaveM} m shockwave."
+    }
+   },
+   "cost6": {
+    "id": "charge_instead_of_dodge",
+    "params": { "chargeM": 3, "noInvincible": true },
+    "text": "閃避變成往前衝撞 {chargeM} 公尺，衝的時候還是會受傷。",
+    "textEn": "Dodge becomes a {chargeM} m charge with no invincibility."
+   }
+  }
+ },
+ "effects": {
+  "parry_window": {
+   "zh": "準時一擋",
+   "en": "Sharp Guard",
+   "text": "完美格擋的時間多 {addMs} 毫秒。",
+   "textEn": "Perfect-block window +{addMs} ms.",
+   "trigger": "常駐"
+  },
+  "arrow_block": {
+   "zh": "門板擋箭",
+   "en": "Door Guard",
+   "text": "擋箭不扣架勢。被火打中會燒掉，{respawnSec} 秒後才能再用。",
+   "textEn": "Blocks arrows for free. Fire destroys it for {respawnSec}s.",
+   "trigger": "格擋時；B 關改成舉在身前自動擋正面的箭"
+  },
+  "knock_guard": {
+   "zh": "站住",
+   "en": "Stay Up",
+   "text": "被擊倒時改成晃一下。冷卻 {cooldownSec} 秒。",
+   "textEn": "A knockdown becomes a stagger. Cooldown {cooldownSec}s.",
+   "trigger": "受到擊倒類攻擊時"
+  },
+  "ink_gain": {
+   "zh": "墨氣滿滿",
+   "en": "Full of Ink",
+   "text": "用對字的時候，墨氣多 {percent}%。",
+   "textEn": "Using words right gives {percent}% more ink.",
+   "trigger": "A 成詞、秒懂；B 聽懂、合字；C 合字、聽懂軍令"
+  },
+  "tree_feller": {
+   "zh": "砍樹快手",
+   "en": "Lumberjack",
+   "text": "砍樹快 {chopSpeedPercent}%，打舉盾的敵人多 {shieldDamagePercent}% 傷害。",
+   "textEn": "Chops {chopSpeedPercent}% faster, +{shieldDamagePercent}% damage to shields.",
+   "trigger": "砍樹時；打到舉盾的敵人時"
+  },
+  "brace": {
+   "zh": "站穩",
+   "en": "Brace",
+   "text": "站著不動 {sec} 秒，下一次受傷少 {percent}%。",
+   "textEn": "Stand still {sec}s: next hit does {percent}% less.",
+   "trigger": "沒有移動輸入時計時"
+  },
+  "quick_recover": { "zh": "馬上站穩", "en": "Shake It Off", "text": "被打中以後，快 20% 站穩。", "textEn": "Recover from hits 20% faster.", "trigger": "受擊時；hitstunPercent 是負值，代表減少" },
+  "back_cover": {
+   "zh": "顧到背後",
+   "en": "Got Your Back",
+   "text": "從背後被打，傷害少 {rearCutPercent}%。",
+   "textEn": "{rearCutPercent}% less damage from behind.",
+   "trigger": "受擊時算方向（背後 120 度）"
+  },
+  "damage_cut": {
+   "zh": "耐打",
+   "en": "Tough",
+   "text": "受到的傷害少 {percent}%。",
+   "textEn": "Take {percent}% less damage.",
+   "trigger": "受擊時，最後再乘"
+  },
+  "posture_max": {
+   "zh": "手不鬆",
+   "en": "Strong Grip",
+   "text": "架勢上限多 {add}。",
+   "textEn": "Posture bar +{add}.",
+   "trigger": "常駐；架勢上限原本是 100"
+  },
+  "max_hp": {
+   "zh": "撐久一點",
+   "en": "Hang On",
+   "text": "生命上限多 {percent}%。",
+   "textEn": "Max health +{percent}%.",
+   "trigger": "常駐"
+  },
+  "dodge_range": {
+   "zh": "閃得遠",
+   "en": "Long Dodge",
+   "text": "閃避距離多 {addM} 公尺。",
+   "textEn": "Dodge {addM} m farther.",
+   "trigger": "閃避時"
+  },
+  "dash_extend": {
+   "zh": "衝得遠",
+   "en": "Long Charge",
+   "text": "「勢如破竹」多衝 {addM} 公尺。",
+   "textEn": "The 4-hit charge goes {addM} m farther.",
+   "trigger": "勢如破竹收招；其他關沒有這招就不作用"
+  },
+  "quake_radius": {
+   "zh": "震得廣",
+   "en": "Wide Quake",
+   "text": "「橫掃千軍」的震波半徑多 {addM} 公尺。",
+   "textEn": "The sweeping shockwave is {addM} m wider.",
+   "trigger": "橫掃千軍收招；其他關沒有這招就不作用"
+  },
+  "air_hang": {
+   "zh": "停在空中",
+   "en": "Hang Time",
+   "text": "空中連段多停 {addMs} 毫秒。",
+   "textEn": "Stay airborne {addMs} ms longer.",
+   "trigger": "挑空後"
+  },
+  "light_armor": {
+   "zh": "輕巧",
+   "en": "Light Build",
+   "text": "生命上限多 {maxHpPercent}%，閃避冷卻少 0.2 秒。",
+   "textEn": "Max health +{maxHpPercent}%, dodge cooldown 0.2s shorter.",
+   "trigger": "常駐；dodgeCooldownSec 是負值。A 關閃避沒有冷卻，改成第二次閃避後少等 200 毫秒"
+  },
+  "kick_power": {
+   "zh": "大力踢",
+   "en": "Big Kick",
+   "text": "踢擊傷害多 {damagePercent}%，擊退多 {knockbackPercent}%。",
+   "textEn": "Kicks deal +{damagePercent}% damage and +{knockbackPercent}% knockback.",
+   "trigger": "B 關踢擊；A 關沒有踢擊，改套用在「掄起」"
+  },
+  "scatter": {
+   "zh": "貼臉七箭",
+   "en": "Point Blank",
+   "text": "{farFromM} 公尺外傷害少 {farPenaltyPercent}%。開火會往後滑 {selfPushM} 公尺。",
+   "textEn": "{farPenaltyPercent}% less damage beyond {farFromM} m. Firing pushes you back {selfPushM} m.",
+   "trigger": "射擊時"
+  },
+  "fire_pool": {
+   "zh": "一片火海",
+   "en": "Lake of Fire",
+   "text": "地上燒 {poolSec} 秒，每秒 {poolDps} 傷害。自己踩到每秒 {selfDps}。",
+   "textEn": "Burns {poolSec}s for {poolDps} per second. You take {selfDps} if you step in.",
+   "trigger": "落地爆開後"
+  },
+  "shield_bash": {
+   "zh": "肩撞",
+   "en": "Shoulder Ram",
+   "text": "格擋中按輕擊會撞開敵人，推 {knockbackM} 公尺，暈 {stunSec} 秒。",
+   "textEn": "Light attack while guarding rams: {knockbackM} m push, {stunSec}s stun.",
+   "trigger": "格擋中＋輕擊；沒帶盾牌時 knockbackM 減半"
+  },
+  "riposte": {
+   "zh": "刺回去",
+   "en": "Riposte",
+   "text": "反擊的傷害多 {damagePercent}%。",
+   "textEn": "Counterattacks deal +{damagePercent}%.",
+   "trigger": "完美格擋或完美閃避後的反擊"
+  },
+  "guard_walk": {
+   "zh": "盾牌前進",
+   "en": "Shield March",
+   "text": "舉盾走路快 {speedPercent}%。",
+   "textEn": "Move {speedPercent}% faster while guarding.",
+   "trigger": "格擋姿勢中"
+  },
+  "rally": {
+   "zh": "靠過來",
+   "en": "Rally",
+   "text": "{radiusM} 公尺內的同伴防禦加 {allyDefPercent}%，敵人找你的機會加 {aggroPercent}%。",
+   "textEn": "Allies within {radiusM} m get +{allyDefPercent}% defence; enemies target you {aggroPercent}% more.",
+   "trigger": "常駐光環"
+  },
+  "close_thrust": {
+   "zh": "貼身刺",
+   "en": "Close Thrust",
+   "text": "敵人在 {withinM} 公尺內，傷害加 {damagePercent}%。",
+   "textEn": "+{damagePercent}% damage within {withinM} m.",
+   "trigger": "命中時算距離"
+  },
+  "tower_block": { "zh": "一面牆", "en": "Wall", "text": "用盾牌擋，架勢少扣 30%。不能射擊。", "textEn": "Blocking with the shield costs 30% less posture. No shooting.", "trigger": "格擋時；postureCostPercent 是負值。B 關沒有格擋鍵，裝著盾牌進 B 關會先收到背後" },
+  "weak_point_sight": {
+   "zh": "看穿",
+   "en": "See Through",
+   "text": "完美閃避後，弱點亮 {showSec} 秒。冷卻 {cooldownSec} 秒。",
+   "textEn": "After a perfect dodge, weak points glow for {showSec}s. Cooldown {cooldownSec}s.",
+   "trigger": "完美閃避"
+  },
+  "combo_keep": {
+   "zh": "連著打",
+   "en": "Keep It Going",
+   "text": "連擊晚 {addSec} 秒才會斷。",
+   "textEn": "Combo lasts {addSec}s longer.",
+   "trigger": "常駐"
+  },
+  "draw_speed": { "zh": "快手", "en": "Quick Hands", "text": "換箭時間少 20%。", "textEn": "Reload 20% faster.", "trigger": "換箭時；reloadPercent 是負值，代表減少" },
+  "dodge_extra": {
+   "zh": "多一步",
+   "en": "One More Step",
+   "text": "可以多連續閃 {charges} 次。",
+   "textEn": "{charges} extra dodge in a row.",
+   "trigger": "常駐"
+  },
+  "stealth_start": {
+   "zh": "第一刀",
+   "en": "First Strike",
+   "text": "沒被發現時，第一擊多 {firstHitPercent}% 傷害。敵人較晚發現你。",
+   "textEn": "First hit from hiding +{firstHitPercent}%. Enemies notice you later.",
+   "trigger": "敵人未警覺時；noticePercent 是負值，代表偵測距離變短"
+  },
+  "combo_finish": {
+   "zh": "第四刀",
+   "en": "Fourth Cut",
+   "text": "每第 {everyHits} 下多 {damagePercent}% 傷害。",
+   "textEn": "Every {everyHits}th hit deals +{damagePercent}%.",
+   "trigger": "連擊計數"
+  },
+  "mobile_shot": {
+   "zh": "邊跑邊射",
+   "en": "Run and Gun",
+   "text": "射擊時保持 {moveSpeedPercent}% 的跑速。",
+   "textEn": "Keep {moveSpeedPercent}% speed while shooting.",
+   "trigger": "射擊中；其他遠程武器預設是 45%"
+  },
+  "stagger_resist": {
+   "zh": "站得穩",
+   "en": "Steady",
+   "text": "被打中時，{percent}% 的機會不會停下動作。",
+   "textEn": "{percent}% chance not to flinch when hit.",
+   "trigger": "受擊時"
+  },
+  "heavy_armor_frames": {
+   "zh": "鐵身",
+   "en": "Iron Body",
+   "text": "重擊時不會被打斷，受到的傷害少 {damageCutPercent}%。",
+   "textEn": "No flinching during heavy attacks, and {damageCutPercent}% less damage.",
+   "trigger": "重擊的預備到命中"
+  },
+  "charge_break": {
+   "zh": "破防",
+   "en": "Guard Break",
+   "text": "重擊蓄力 {chargeSec} 秒，直接打破格擋。",
+   "textEn": "Charge a heavy {chargeSec}s to smash any guard.",
+   "trigger": "重擊長按"
+  },
+  "guard_crush": {
+   "zh": "打到垮",
+   "en": "Wear Them Down",
+   "text": "對敵人的架勢傷害多 {postureDamagePercent}%。",
+   "textEn": "+{postureDamagePercent}% posture damage.",
+   "trigger": "打在格擋上時"
+  },
+  "stomp": {
+   "zh": "震地",
+   "en": "Stomp",
+   "text": "重擊落地震開 {radiusM} 公尺，暈 {stunSec} 秒。冷卻 {cooldownSec} 秒。",
+   "textEn": "Heavy attacks shake {radiusM} m, {stunSec}s stun. Cooldown {cooldownSec}s.",
+   "trigger": "重擊命中時間點"
+  },
+  "rage_gain": {
+   "zh": "戰意",
+   "en": "Battle Spirit",
+   "text": "墨氣多集 {percent}%。{seenFromM} 公尺內的弓箭手先射你。",
+   "textEn": "Ink fills {percent}% faster. Archers within {seenFromM} m aim at you first.",
+   "trigger": "常駐"
+  },
+  "sweep": {
+   "zh": "橫掃",
+   "en": "Wide Sweep",
+   "text": "揮 {arcDeg} 度，最多打 {maxTargets} 人。{closeWithinM} 公尺內的敵人傷害少 30%。",
+   "textEn": "{arcDeg}° swing, up to {maxTargets} targets. 30% less damage within {closeWithinM} m.",
+   "trigger": "每次揮擊；closePenaltyPercent 是負值，代表減少"
+  },
+  "pierce_shot": {
+   "zh": "一箭穿心",
+   "en": "Straight Through",
+   "text": "穿過 {pierceTargets} 個敵人。射擊時定住 {rootSec} 秒。",
+   "textEn": "Pierces {pierceTargets} enemies. You are rooted {rootSec}s.",
+   "trigger": "射擊時"
+  },
+  "disguise": {
+   "zh": "假扮",
+   "en": "In Disguise",
+   "text": "黃巾兵前 {sec} 秒不會打你，你先出手就失效。同伴不幫你補血。",
+   "textEn": "Yellow Turbans ignore you for {sec}s unless you attack. Allies will not heal you.",
+   "trigger": "每次進入敵人視線"
+  },
+  "fear_aura": {
+   "zh": "嚇人",
+   "en": "Fear",
+   "text": "{radiusM} 公尺內敵人慢 {slowPercent}%。敵人的字晚 {wordDelayMs} 毫秒出現。",
+   "textEn": "Enemies within {radiusM} m are {slowPercent}% slower. Their words show {wordDelayMs} ms late.",
+   "trigger": "常駐光環；只延後字，不延後動作預兆"
+  },
+  "reflect_shot": {
+   "zh": "彈回去",
+   "en": "Return to Sender",
+   "text": "每 {cooldownSec} 秒彈回一次箭。之後 {crackedSec} 秒防禦少 12。",
+   "textEn": "Returns one shot every {cooldownSec}s, then 12 less defence for {crackedSec}s.",
+   "trigger": "被遠程打中胸前 120 度；crackedDef 是負值"
+  },
+  "hit_stack": {
+   "zh": "越打越強",
+   "en": "Snowball",
+   "text": "每打中一下加 {perHitPercent}% 傷害，最多 {maxStacks} 層。被打到歸零。",
+   "textEn": "+{perHitPercent}% damage per hit, up to {maxStacks} stacks. Lost when hit.",
+   "trigger": "命中加層，受傷清空；格擋成功不算受傷"
+  },
+  "word_burst": {
+   "zh": "字的力量",
+   "en": "Word Power",
+   "text": "湊詞時間多 {addSec} 秒，詞的爆發多 {burstPercent}%。",
+   "textEn": "+{addSec}s to finish a word; word bursts hit {burstPercent}% harder.",
+   "trigger": "A 連段成詞、B 打中弱點字、C 合字成功"
+  },
+  "air_kick": {
+   "zh": "流星踢",
+   "en": "Meteor Kick",
+   "text": "空中攻擊變成下踢，多 {damagePercent}% 傷害，落地停 {landStunMs} 毫秒。",
+   "textEn": "Air attack becomes a dive kick, +{damagePercent}%; {landStunMs} ms recovery.",
+   "trigger": "空中＋攻擊；B 模式改成閃避結尾踢一腳"
+  },
+  "arrow_catch": {
+   "zh": "借箭",
+   "en": "Borrowed Arrows",
+   "text": "{catchPercent}% 的機會接住箭，變成你的箭，最多 {maxAmmo} 支。火傷害多 {fireDamagePercent}%。",
+   "textEn": "{catchPercent}% to catch arrows as ammo, up to {maxAmmo}. Take {fireDamagePercent}% more fire damage.",
+   "trigger": "被箭打中時；接到的箭先用，不必換箭"
+  },
+  "flurry": {
+   "zh": "刀不停",
+   "en": "Never Stop",
+   "text": "閃避時也會砍，傷害是平常的 {dodgeSlashPercent}%。不能格擋。",
+   "textEn": "Dodges also cut for {dodgeSlashPercent}% damage. Cannot guard.",
+   "trigger": "閃避中；格擋鍵改成後撤步"
+  },
+  "wall_breaker": {
+   "zh": "拆牆王",
+   "en": "Breaker",
+   "text": "無視 {armorPiercePercent}% 防禦，蓋東西快 {buildSpeedPercent}%。",
+   "textEn": "Ignores {armorPiercePercent}% of defence. Builds {buildSpeedPercent}% faster.",
+   "trigger": "命中時；C 模式建造時"
+  },
+  "rapid_fire": {
+   "zh": "箭雨",
+   "en": "Bolt Rain",
+   "text": "按住一直射，射越久越歪，最多 {maxSpreadDeg} 度。",
+   "textEn": "Hold to keep firing. Spread grows to {maxSpreadDeg}°.",
+   "trigger": "連射 1 秒後；放開 0.3 秒回復"
+  },
+  "burn": {
+   "zh": "燒起來",
+   "en": "Set Alight",
+   "text": "每秒 {dps} 點火傷害，燒 {sec} 秒。",
+   "textEn": "{dps} fire damage per second for {sec}s.",
+   "trigger": "命中時；同一目標只重算時間，不疊加"
+  },
+  "throw_return": {
+   "zh": "丟了再撿",
+   "en": "Throw and Fetch",
+   "text": "插著戟的敵人，近戰多受 {embedBonusPercent}% 傷害。要走過去撿回來。",
+   "textEn": "Enemies with one stuck in them take +{embedBonusPercent}% melee damage. Walk over to pick it up.",
+   "trigger": "命中後掛在敵人身上；敵人倒下就掉在地上"
+  }
+ },
+ "loadouts": {
+  "default": { "helmet": null, "chest": "chest_daqin", "shoulder": null, "bracer": null, "greaves": null, "cape": "cape_daqin", "main": "main_daqin", "offhand": null, "offhand2": null, "item": null },
+  "a": { "chest": "chest_daqin", "cape": "cape_daqin", "main": "main_daqin" },
+  "b": { "chest": "chest_daqin", "cape": "cape_daqin", "main": "main_daqin", "offhand": "off_repeater", "item": "item_oiljar" },
+  "c": { "chest": "chest_daqin", "cape": "cape_daqin", "main": "main_daqin" }
+ },
+ "starterUnlocked": [ "chest_daqin", "cape_daqin", "main_daqin" ],
+ "rewards": {
+  "note": "a、b、c 是三個樣品。byRank 的 1 到 4 是評等，由低到高，高評等也拿得到前面的。aka 是 c-build.md 用過的舊代號對照。",
+  "a": {
+   "firstClear": [ "main_han" ],
+   "pickOneOfThree": [ "helm_bronze", "bracer_leather", "chest_lamellar", "cape_red", "off_flagspear", "off_hammerhead", "shoulder_cheng", "greaves_dragon" ]
+  },
+  "b": {
+   "inRun": ["off_repeater", "off_firebow", "item_oiljar", "bracer_lishi"], "later": ["off_scatter", "chest_han"],
+   "trophy": "dengmao_spearhead"
+  },
+  "c": {
+   "byRank": {
+    "1": [ "off_woodshield" ],
+    "2": [ "bracer_leather" ],
+    "3": [ "helm_iron" ],
+    "4": [ "cape_ink" ]
+   },
+   "inRun": ["main_axe"], "challengeFlags": ["shoulder_scale", "main_han"],
+   "aka": { "shield_wood": "off_woodshield", "axe_iron": "main_axe", "pauldron_scale": "shoulder_scale", "sword_ring": "main_han" }
+  }
+ },
+ "items": [
+  {
+   "id": "helm_daqin",
+   "slot": "helmet",
+   "zh": "斷羽銅盔",
+   "en": "Broken-Crest Helmet",
+   "pinyin": "duàn yǔ tóng kuī",
+   "zhuyin": "ㄉㄨㄢˋ ㄩˇ ㄊㄨㄥˊ ㄎㄨㄟ",
+   "desc": "紅羽毛斷了一半。它被賣掉過，後來我又找回來了。",
+   "descEn": "Half its red crest is gone. It got sold once. I got it back.",
+   "tradeoff": "很重。要是你根本不會被打到，就用不著它。",
+   "tradeoffEn": "Heavy. If you never get hit, you never needed it.",
+   "rarity": "common",
+   "set": "daqin_worn",
+   "stats": { "atk": 0, "def": 8, "spd": -2 },
+   "effect": {
+    "id": "quick_recover",
+    "params": { "hitstunPercent": -20 },
+    "worth": 5
+   },
+   "zi": "盔",
+   "parts": [ "灰", "皿" ],
+   "chapter": 5,
+   "demo": [],
+   "look": {
+    "text": "羅馬步兵盔：半球形盔身，後面有寬護頸，兩側有護頰，額前一道加強橫條。頭頂紅色馬鬃羽冠由前到後，後半段斷掉，斷口參差。銅面有海水侵蝕的青綠斑和三道刀痕。護頰不要遮住嘴巴，說話要看得到。",
+    "colors": [ "#9C6B35", "#4F7A66", "#8E3A30" ],
+    "attach": [ "head" ],
+    "stow": null,
+    "tris": 800
+   }
+  },
+  {
+   "id": "chest_daqin",
+   "slot": "chest",
+   "zh": "鎖環胸甲",
+   "en": "Roman Mail Shirt",
+   "pinyin": "suǒ huán xiōng jiǎ",
+   "zhuyin": "ㄙㄨㄛˇ ㄏㄨㄢˊ ㄒㄩㄥ ㄐㄧㄚˇ",
+   "desc": "幾千個小鐵環扣在一起，連背後都有保護。",
+   "descEn": "Thousands of tiny iron rings. It covers your back too.",
+   "tradeoff": "正面沒有比較硬，跑起來像背著鐵鍋。",
+   "tradeoffEn": "No tougher in front, and it runs like a sack of pans.",
+   "rarity": "common",
+   "set": "daqin_worn",
+   "stats": { "atk": 0, "def": 16, "spd": -4 },
+   "effect": {
+    "id": "back_cover",
+    "params": { "rearCutPercent": 25 },
+    "worth": 6
+   },
+   "zi": "胸",
+   "parts": [ "月", "匈" ],
+   "chapter": 1,
+   "demo": [ "A", "B", "C" ],
+   "look": {
+    "text": "照概念圖：短袖鎖環甲，長度蓋住髖骨，左肩斜到右腰一條皮帶，腰上寬皮帶配方形銅釦。腰下垂 9 條釘銅釘的短皮條，裡面是暗紅短衣到大腿中間。鎖環用平鋪法線貼圖，不要做成一個一個真的環。下緣有兩處環鬆掉的缺口。",
+    "colors": [ "#555967", "#714332", "#9C6B35", "#8F302B" ],
+    "attach": [ "chest", "spine", "hips" ],
+    "stow": null,
+    "tris": 1300
+   }
+  },
+  {
+   "id": "shoulder_daqin",
+   "slot": "shoulder",
+   "zh": "疊鐵肩甲",
+   "en": "Layered Shoulder Plates",
+   "pinyin": "dié tiě jiān jiǎ",
+   "zhuyin": "ㄉㄧㄝˊ ㄊㄧㄝˇ ㄐㄧㄢ ㄐㄧㄚˇ",
+   "desc": "四層鐵片疊在肩上，專門用來撞人。",
+   "descEn": "Four stacked plates per shoulder. Built for ramming.",
+   "tradeoff": "要貼近敵人才撞得到，沒帶盾牌撞擊距離少一半。",
+   "tradeoffEn": "You must be close to ram. Without a shield the knockback is halved.",
+   "rarity": "common",
+   "set": "daqin_worn",
+   "stats": { "atk": 0, "def": 8, "spd": -2 },
+   "effect": {
+    "id": "shield_bash",
+    "params": { "knockbackM": 2.5, "stunSec": 0.6 },
+    "worth": 5
+   },
+   "zi": "肩",
+   "parts": [ "戶", "月" ],
+   "chapter": 5,
+   "demo": [],
+   "look": {
+    "text": "左右各 4 片弧形鐵片，由上往下疊，蓋住肩膀到上臂三分之一。最上面一片有銅鉚釘。右肩有一片邊緣裂開。手臂舉高 90 度時不能插進頭或胸甲。",
+    "colors": [ "#6E6A64", "#8A8F94", "#9C6B35" ],
+    "attach": [ "upperArmL", "upperArmR" ],
+    "stow": null,
+    "tris": 600
+   }
+  },
+  {
+   "id": "bracer_daqin",
+   "slot": "bracer",
+   "zh": "鐵節護臂",
+   "en": "Segmented Arm Guard",
+   "pinyin": "tiě jié hù bì",
+   "zhuyin": "ㄊㄧㄝˇ ㄐㄧㄝˊ ㄏㄨˋ ㄅㄧˋ",
+   "desc": "像蝦殼一樣一節一節，擋完馬上可以刺回去。",
+   "descEn": "Jointed like a shrimp shell. Block, then stab straight back.",
+   "tradeoff": "只有反擊變強。不擋也不閃的人用不到。",
+   "tradeoffEn": "Only counterattacks get stronger. No block or dodge, no bonus.",
+   "rarity": "common",
+   "set": "daqin_worn",
+   "stats": { "atk": 1, "def": 7, "spd": -2 },
+   "effect": {
+    "id": "riposte",
+    "params": { "damagePercent": 60 },
+    "worth": 5
+   },
+   "zi": "節",
+   "parts": [ "竹", "即" ],
+   "chapter": 4,
+   "demo": [],
+   "look": {
+    "text": "右臂從手腕到手肘 7 節鐵片，像蝦殼一節疊一節，內側是皮帶。左臂只有皮護腕，因為左手拿盾。鐵片邊緣磨亮，縫裡有乾掉的鹽白色。",
+    "colors": [ "#6E6A64", "#B9B2A3", "#5A3A26" ],
+    "attach": [ "lowerArmL", "lowerArmR" ],
+    "stow": null,
+    "tris": 500
+   }
+  },
+  {
+   "id": "greaves_daqin",
+   "slot": "greaves",
+   "zh": "青銅護腿",
+   "en": "Bronze Greaves",
+   "pinyin": "qīng tóng hù tuǐ",
+   "zhuyin": "ㄑㄧㄥ ㄊㄨㄥˊ ㄏㄨˋ ㄊㄨㄟˇ",
+   "desc": "舉著盾也能一步一步往前壓。",
+   "descEn": "Keep the shield up and keep walking forward.",
+   "tradeoff": "只有舉盾時走得快，平常跑步比別人慢。",
+   "tradeoffEn": "Faster only while guarding. Slower at a normal run.",
+   "rarity": "common",
+   "set": "daqin_worn",
+   "stats": { "atk": 0, "def": 8, "spd": -2 },
+   "effect": {
+    "id": "guard_walk",
+    "params": { "speedPercent": 40 },
+    "worth": 5
+   },
+   "zi": "銅",
+   "parts": [ "金", "同" ],
+   "chapter": 6,
+   "demo": [],
+   "look": {
+    "text": "小腿正面一片青銅甲，中間有一條凸起的直稜，膝蓋上緣做成波浪形，後面用 3 條皮帶綁住。右腿凹了一塊。腳上是羅馬軍用涼鞋，皮帶交叉，露出腳背。",
+    "colors": [ "#9C6B35", "#4F7A66", "#5A3A26" ],
+    "attach": [ "shinL", "shinR", "footL", "footR" ],
+    "stow": null,
+    "tris": 600
+   }
+  },
+  {
+   "id": "cape_daqin",
+   "slot": "cape",
+   "zh": "舊紅披風",
+   "en": "Faded Red Cloak",
+   "pinyin": "jiù hóng pī fēng",
+   "zhuyin": "ㄐㄧㄡˋ ㄏㄨㄥˊ ㄆㄧ ㄈㄥ",
+   "desc": "顏色退了，站在戰場上還是最顯眼。",
+   "descEn": "Faded, and still the easiest thing to spot on the field.",
+   "tradeoff": "同伴更耐打，敵人也會先來打你。",
+   "tradeoffEn": "Allies get tougher. Enemies come for you first.",
+   "rarity": "common",
+   "set": "daqin_worn",
+   "stats": { "atk": 0, "def": 4, "spd": 0 },
+   "effect": {
+    "id": "rally",
+    "params": { "radiusM": 5, "allyDefPercent": 15, "aggroPercent": 50 },
+    "worth": 4
+   },
+   "zi": "紅",
+   "parts": [ "糸", "工" ],
+   "chapter": 1,
+   "demo": [ "A", "B", "C" ],
+   "look": {
+    "text": "照概念圖：厚羊毛紅披風，長到膝蓋後面，圍過兩肩，用右胸前一個圓銅釦別住。絳紅色，下緣破成不規則的鋸齒。布要厚，跑動時往後飄，擺動慢而大。",
+    "colors": [ "#8F302B", "#AA392B", "#9C6B35" ],
+    "attach": [ "back" ],
+    "stow": null,
+    "tris": 400
+   }
+  },
+  {
+   "id": "main_daqin",
+   "slot": "main",
+   "zh": "大秦短劍",
+   "en": "Roman Short Sword (Gladius)",
+   "pinyin": "dà qín duǎn jiàn",
+   "zhuyin": "ㄉㄚˋ ㄑㄧㄣˊ ㄉㄨㄢˇ ㄐㄧㄢˋ",
+   "desc": "劍很短，所以要站得比敵人更近。",
+   "descEn": "A short blade. So you stand closer than they dare.",
+   "tradeoff": "貼身才痛，遇到長兵器要先想辦法靠近。",
+   "tradeoffEn": "Hurts only up close. Long weapons will keep you out.",
+   "rarity": "common",
+   "set": "daqin_worn",
+   "stats": { "atk": 4, "def": 3, "spd": 0 },
+   "effect": {
+    "id": "close_thrust",
+    "params": { "withinM": 1.2, "damagePercent": 25 },
+    "worth": 5
+   },
+   "weapon": { "type": "sword", "dmg": 20, "intervalMs": 420, "reachM": 1.9, "canGuard": true },
+   "zi": "劍",
+   "parts": [ "僉", "刀" ],
+   "chapter": 1,
+   "demo": [ "A", "B", "C" ],
+   "look": {
+    "text": "照概念圖：雙刃直劍，刃長 0.60 公尺、寬 5 公分，尖端是長三角形。劍首是一個圓環，握把纏深色皮，護手是小銅塊。刃上有兩個小缺口。劍鞘深棕皮，銅口，掛在腰上。",
+    "colors": [ "#A9AEB2", "#714332", "#9C6B35" ],
+    "attach": [ "weaponR" ],
+    "stow": "hip",
+    "tris": 350
+   }
+  },
+  {
+   "id": "off_daqin",
+   "slot": "offhand",
+   "zh": "大圓盾",
+   "en": "Great Round Shield (Scutum)",
+   "pinyin": "dà yuán dùn",
+   "zhuyin": "ㄉㄚˋ ㄩㄢˊ ㄉㄨㄣˋ",
+   "desc": "船沉的時候，我抱著它漂了兩天。後來被人賣掉，我又贏回來。",
+   "descEn": "I floated on it for two days when the ship sank. Someone sold it. I won it back.",
+   "tradeoff": "左手拿了盾，就不能用弩。自己也會變慢。",
+   "tradeoffEn": "Shield hand is full, so no crossbow. It slows you down too.",
+   "rarity": "uncommon",
+   "set": "daqin_worn",
+   "stats": { "atk": 0, "def": 12, "spd": -4 },
+   "effect": {
+    "id": "tower_block",
+    "params": { "postureCostPercent": -30, "noRanged": true },
+    "worth": 6
+   },
+   "weapon": { "type": "shield", "dmg": 14, "intervalMs": 900, "reachM": 1.6, "canGuard": true },
+   "zi": "盾",
+   "parts": [],
+   "chapter": 4,
+   "demo": [],
+   "look": {
+    "text": "照概念圖：微微往外鼓的大圓木盾，稍微拉長成橢圓，高 1.00 公尺、寬 0.82 公尺。直條木板，外圈包鐵邊釘銅釘，中央半球形銅盾心。木板泡過海水發白，邊緣有兩道深刀痕。內側有橫的握把。",
+    "colors": [ "#714332", "#555967", "#9C6B35", "#B9B2A3" ],
+    "attach": [ "weaponL" ],
+    "stow": "back",
+    "tris": 550
+   }
+  },
+  {
+   "id": "helm_han",
+   "slot": "helmet",
+   "zh": "黑皮頭盔",
+   "en": "Black Leather Helmet",
+   "pinyin": "hēi pí tóu kuī",
+   "zhuyin": "ㄏㄟ ㄆㄧˊ ㄊㄡˊ ㄎㄨㄟ",
+   "desc": "很輕，不擋視線。閃得漂亮，就看得出敵人的弱點。",
+   "descEn": "Light, clear view. Dodge clean and weak points show.",
+   "tradeoff": "被打到會很痛，要先閃過才看得到弱點。",
+   "tradeoffEn": "Hits hurt. You see weak points only after a clean dodge.",
+   "rarity": "common",
+   "set": "han_leather",
+   "stats": { "atk": 0, "def": 3, "spd": 2 },
+   "effect": {
+    "id": "weak_point_sight",
+    "params": { "showSec": 1.5, "cooldownSec": 8 },
+    "worth": 4
+   },
+   "zi": "頭",
+   "parts": [ "豆", "頁" ],
+   "chapter": 5,
+   "demo": [],
+   "look": {
+    "text": "用 8 片黑漆皮片縫成的圓頂盔，紅棕皮繩穿孔固定，頂上一小撮紅纓。兩側皮片垂到下巴、後面垂到脖子。皮面有亮漆光澤，邊緣磨出棕色。",
+    "colors": [ "#2C2522", "#714332", "#8F302B" ],
+    "attach": [ "head" ],
+    "stow": null,
+    "tris": 700
+   }
+  },
+  {
+   "id": "chest_han",
+   "slot": "chest",
+   "zh": "輕皮甲",
+   "en": "Light Leather Armour",
+   "pinyin": "qīng pí jiǎ",
+   "zhuyin": "ㄑㄧㄥ ㄆㄧˊ ㄐㄧㄚˇ",
+   "desc": "穿起來很輕，撐得比較久，翻滾也比較快。",
+   "descEn": "Light on the body. You last longer and roll sooner.",
+   "tradeoff": "生命變多，可是每一刀都會更痛。",
+   "tradeoffEn": "More health, but every hit bites deeper.",
+   "rarity": "common",
+   "set": "han_leather",
+   "stats": { "atk": 1, "def": -3, "spd": 2 },
+   "effect": {
+    "id": "light_armor",
+    "params": { "maxHpPercent": 30, "dodgeCooldownSec": -0.2 },
+    "worth": 15
+   },
+   "zi": "輕",
+   "parts": [ "車", "巠" ],
+   "chapter": 2,
+   "demo": [ "B" ],
+   "look": {
+    "text": "照概念圖：紅棕色長方形皮片，一排排用深色皮繩編起來，前後各 7 排，下襬分成 4 片垂到大腿。裡面是深藍交領長袖衣，袖口綁緊，褲子深灰塞進靴子。腰上雙圈皮帶。",
+    "colors": [ "#714332", "#4A2E22", "#2B3347", "#9C6B35" ],
+    "attach": [ "chest", "spine", "hips" ],
+    "stow": null,
+    "tris": 1300
+   }
+  },
+  {
+   "id": "shoulder_han",
+   "slot": "shoulder",
+   "zh": "輕皮肩甲",
+   "en": "Light Leather Shoulders",
+   "pinyin": "qīng pí jiān jiǎ",
+   "zhuyin": "ㄑㄧㄥ ㄆㄧˊ ㄐㄧㄢ ㄐㄧㄚˇ",
+   "desc": "手臂轉得開，連擊比較不會斷。",
+   "descEn": "Free shoulders. Your combo hangs on a little longer.",
+   "tradeoff": "幾乎不擋刀，連擊斷了就沒有好處。",
+   "tradeoffEn": "Barely stops a blade. No combo, no benefit.",
+   "rarity": "common",
+   "set": "han_leather",
+   "stats": { "atk": 2, "def": 2, "spd": 2 },
+   "effect": {
+    "id": "combo_keep",
+    "params": { "addSec": 0.6 },
+    "worth": 3
+   },
+   "zi": "輕",
+   "parts": [ "車", "巠" ],
+   "chapter": 5,
+   "demo": [],
+   "look": {
+    "text": "每邊 3 排紅棕小皮片，用深色皮繩串成軟軟的一片，蓋住肩頭，長 14 公分。跟著手臂垂下來，不要翹起。左肩內側縫一塊補丁。",
+    "colors": [ "#714332", "#4A2E22", "#9C6B35" ],
+    "attach": [ "upperArmL", "upperArmR" ],
+    "stow": null,
+    "tris": 450
+   }
+  },
+  {
+   "id": "bracer_han",
+   "slot": "bracer",
+   "zh": "弓手護臂",
+   "en": "Archer Bracers",
+   "pinyin": "gōng shǒu hù bì",
+   "zhuyin": "ㄍㄨㄥ ㄕㄡˇ ㄏㄨˋ ㄅㄧˋ",
+   "desc": "阿燕送的。上箭變快，手也不會被弦打到。",
+   "descEn": "A gift from Yan. Faster reloads, and no more string burns.",
+   "tradeoff": "對近戰沒有幫助，左手拿盾時完全沒用。",
+   "tradeoffEn": "Does nothing for melee, and nothing at all with a shield.",
+   "rarity": "uncommon",
+   "set": "han_leather",
+   "stats": { "atk": 2, "def": 1, "spd": 2 },
+   "effect": {
+    "id": "draw_speed",
+    "params": { "reloadPercent": -20 },
+    "worth": 4
+   },
+   "zi": "弓",
+   "parts": [],
+   "chapter": 4,
+   "demo": [],
+   "look": {
+    "text": "左前臂內側一片光滑的棕皮，用 4 條細皮繩綁住，外側刻一隻展翅的燕子，線條簡單。右手是兩指皮套，拉弦用。",
+    "colors": [ "#6B4327", "#2C2522", "#B59F7A" ],
+    "attach": [ "lowerArmL", "lowerArmR" ],
+    "stow": null,
+    "tris": 400
+   }
+  },
+  {
+   "id": "greaves_han",
+   "slot": "greaves",
+   "zh": "快步綁腿",
+   "en": "Quickstep Leg Wraps",
+   "pinyin": "kuài bù bǎng tuǐ",
+   "zhuyin": "ㄎㄨㄞˋ ㄅㄨˋ ㄅㄤˇ ㄊㄨㄟˇ",
+   "desc": "只是兩條布，卻能讓你多閃一次。",
+   "descEn": "Just two strips of cloth. And one extra dodge.",
+   "tradeoff": "小腿沒有甲，踩到火和陷阱會更痛。",
+   "tradeoffEn": "Bare shins. Fire and traps hurt more.",
+   "rarity": "common",
+   "set": "han_leather",
+   "stats": { "atk": 0, "def": 1, "spd": 4 },
+   "effect": {
+    "id": "dodge_extra",
+    "params": { "charges": 1 },
+    "worth": 3
+   },
+   "zi": "腿",
+   "parts": [ "月", "退" ],
+   "chapter": 2,
+   "demo": [],
+   "look": {
+    "text": "麻布條從腳踝斜斜往上繞到膝蓋下，一圈壓一圈，共 9 圈，尾端打結塞好。黑布鞋，鞋底是編的麻繩。布邊有泥巴。",
+    "colors": [ "#B59F7A", "#2C2522", "#6E5B45" ],
+    "attach": [ "shinL", "shinR", "footL", "footR" ],
+    "stow": null,
+    "tris": 450
+   }
+  },
+  {
+   "id": "cape_han",
+   "slot": "cape",
+   "zh": "夜行披風",
+   "en": "Night Cloak",
+   "pinyin": "yè xíng pī fēng",
+   "zhuyin": "ㄧㄝˋ ㄒㄧㄥˊ ㄆㄧ ㄈㄥ",
+   "desc": "敵人比較晚發現你，第一刀特別重。",
+   "descEn": "They notice you late, and the first hit lands hard.",
+   "tradeoff": "被發現以後就沒有用了，防禦是零。",
+   "tradeoffEn": "Once they see you it does nothing. Zero defence.",
+   "rarity": "uncommon",
+   "set": "han_leather",
+   "stats": { "atk": 1, "def": 0, "spd": 2 },
+   "effect": {
+    "id": "stealth_start",
+    "params": { "firstHitPercent": 50, "noticePercent": -30 },
+    "worth": 4
+   },
+   "zi": "披",
+   "parts": [ "手", "皮" ],
+   "chapter": 5,
+   "demo": [],
+   "look": {
+    "text": "深藍黑色薄布連帽披風，長到小腿，邊緣沒有花紋。帽子可以戴上，戴上時臉露出下半。布薄，跑起來飄得高，內裡是暗紅色。",
+    "colors": [ "#1E2430", "#3A4152", "#5E2420" ],
+    "attach": [ "back" ],
+    "stow": null,
+    "tris": 450
+   }
+  },
+  {
+   "id": "main_han",
+   "slot": "main",
+   "zh": "環首刀",
+   "en": "Ring-Pommel Sabre",
+   "pinyin": "huán shǒu dāo",
+   "zhuyin": "ㄏㄨㄢˊ ㄕㄡˇ ㄉㄠ",
+   "desc": "漢朝士兵的刀，砍得快，第四下最重。",
+   "descEn": "The Han soldier's blade. Quick cuts, heavy fourth hit.",
+   "tradeoff": "打不滿四下就很普通，擋重擊會被推開。",
+   "tradeoffEn": "Ordinary unless you land all four hits. Heavy blows push you back.",
+   "rarity": "common",
+   "set": "han_leather",
+   "stats": { "atk": 3, "def": 0, "spd": 4 },
+   "effect": {
+    "id": "combo_finish",
+    "params": { "everyHits": 4, "damagePercent": 20 },
+    "worth": 3
+   },
+   "weapon": { "type": "sabre", "dmg": 17, "intervalMs": 350, "reachM": 2.1, "canGuard": true },
+   "zi": "刀",
+   "parts": [],
+   "chapter": 1,
+   "demo": [ "A", "C" ],
+   "look": {
+    "text": "單刃直刀，全長 1.0 公尺，刀背厚、刀尖斜切。刀柄尾端是一個橢圓鐵環，環上綁一段紅布。刀柄纏黑麻繩，沒有大護手。刀身有一條反光的磨刃線。",
+    "colors": [ "#A9AEB2", "#2C2522", "#A23A2A" ],
+    "attach": [ "weaponR" ],
+    "stow": "hip",
+    "tris": 300
+   }
+  },
+  {
+   "id": "off_han",
+   "slot": "offhand",
+   "zh": "漢軍輕弩",
+   "en": "Han Light Crossbow",
+   "pinyin": "hàn jūn qīng nǔ",
+   "zhuyin": "ㄏㄢˋ ㄐㄩㄣ ㄑㄧㄥ ㄋㄨˇ",
+   "desc": "邊跑邊射也不會歪，射完六支要換箭。",
+   "descEn": "Shoots straight on the run. Six bolts, then reload.",
+   "tradeoff": "每一箭不算重，換箭時最危險。",
+   "tradeoffEn": "No single bolt hits hard. Reloading is when you die.",
+   "rarity": "uncommon",
+   "set": "han_leather",
+   "stats": { "atk": 3, "def": 0, "spd": 2 },
+   "effect": {
+    "id": "mobile_shot",
+    "params": { "moveSpeedPercent": 80 },
+    "worth": 6
+   },
+   "weapon": { "type": "crossbow", "dmg": 40, "intervalMs": 500, "mag": 6, "reloadMs": 1800, "reloadPer": "mag", "rangeM": 20, "boltSpeed": 38, "spreadDeg": 1, "pellets": 1, "pierce": 0, "knockbackM": 0.4 },
+   "zi": "弩",
+   "parts": [ "奴", "弓" ],
+   "chapter": 4,
+   "demo": [],
+   "look": {
+    "text": "木弩臂長 0.62 公尺，弓片寬 0.70 公尺，貼角片，兩端微微往前彎。後面是銅製弩機，有望山（瞄準的直片）和扳機。弩臂下掛一個裝 6 支箭的木盒，這是遊戲虛構。",
+    "colors": [ "#6B4327", "#9C6B35", "#2C2522" ],
+    "attach": [ "weaponL" ],
+    "stow": "back",
+    "tris": 500
+   }
+  },
+  {
+   "id": "helm_general",
+   "slot": "helmet",
+   "zh": "虎頭鐵盔",
+   "en": "Tiger-Brow Iron Helmet",
+   "pinyin": "hǔ tóu tiě kuī",
+   "zhuyin": "ㄏㄨˇ ㄊㄡˊ ㄊㄧㄝˇ ㄎㄨㄟ",
+   "desc": "被小兵打中也不會停下來，繼續揮。",
+   "descEn": "Small hits no longer stop your swing.",
+   "tradeoff": "不會停不代表不會痛，血會掉得比你想的快。",
+   "tradeoffEn": "Not flinching is not the same as not bleeding.",
+   "rarity": "rare",
+   "set": "general_iron",
+   "stats": { "atk": 3, "def": 8, "spd": -3 },
+   "effect": {
+    "id": "stagger_resist",
+    "params": { "percent": 25 },
+    "worth": 3.5
+   },
+   "zi": "盔",
+   "parts": [ "灰", "皿" ],
+   "chapter": 7,
+   "demo": [],
+   "look": {
+    "text": "藍灰鐵片編成的圓盔，額頭正中一塊拳頭大的銅虎面，線條簡單，不要整顆虎頭。盔頂有短鐵柱，插深紅長纓，垂到肩膀。兩側護耳到下巴，後面三排鐵片護頸，邊緣滾銅。",
+    "colors": [ "#555967", "#B0863C", "#8F302B" ],
+    "attach": [ "head" ],
+    "stow": null,
+    "tris": 900
+   }
+  },
+  {
+   "id": "chest_general",
+   "slot": "chest",
+   "zh": "魚鱗鐵甲",
+   "en": "Fish-Scale Iron Armour",
+   "pinyin": "yú lín tiě jiǎ",
+   "zhuyin": "ㄩˊ ㄌㄧㄣˊ ㄊㄧㄝˇ ㄐㄧㄚˇ",
+   "desc": "幾百片小鐵片，重擊的時候刀都彈開。",
+   "descEn": "Hundreds of small plates. Blades skid off while you swing heavy.",
+   "tradeoff": "只有重擊時才硬，輕擊和逃跑都會變慢。",
+   "tradeoffEn": "Tough only during heavy attacks. Slow at everything else.",
+   "rarity": "rare",
+   "set": "general_iron",
+   "stats": { "atk": 2, "def": 18, "spd": -6 },
+   "effect": {
+    "id": "heavy_armor_frames",
+    "params": { "damageCutPercent": 30 },
+    "worth": 5
+   },
+   "zi": "鱗",
+   "parts": [ "魚", "粦" ],
+   "chapter": 7,
+   "demo": [],
+   "look": {
+    "text": "照概念圖：藍灰色小鐵片一排壓一排，蓋住胸、腹到膝上，外緣一圈銅色滾邊。裡面深藍長衣，下襬有淡花紋，腰上紅布腰帶打結垂下。甲片用貼圖加輪廓起伏表現，邊緣幾排做真的幾何。",
+    "colors": [ "#555967", "#B0863C", "#2B3347", "#8F302B" ],
+    "attach": [ "chest", "spine", "hips" ],
+    "stow": null,
+    "tris": 1500
+   }
+  },
+  {
+   "id": "shoulder_general",
+   "slot": "shoulder",
+   "zh": "黑虎肩甲",
+   "en": "Black Tiger Pauldrons",
+   "pinyin": "hēi hǔ jiān jiǎ",
+   "zhuyin": "ㄏㄟ ㄏㄨˇ ㄐㄧㄢ ㄐㄧㄚˇ",
+   "desc": "蓄力的時候，敵人舉盾也沒用。",
+   "descEn": "Charge up, and their shield stops mattering.",
+   "tradeoff": "要蓄力 0.8 秒，這段時間你就是靶子。",
+   "tradeoffEn": "0.8 seconds to charge. You are a target the whole time.",
+   "rarity": "rare",
+   "set": "general_iron",
+   "stats": { "atk": 4, "def": 7, "spd": -3 },
+   "effect": {
+    "id": "charge_break",
+    "params": { "chargeSec": 0.8, "guardBreak": true },
+    "worth": 3.5
+   },
+   "zi": "肩",
+   "parts": [ "戶", "月" ],
+   "chapter": 7,
+   "demo": [],
+   "look": {
+    "text": "左右各一塊大鐵肩片，蓋住肩膀到上臂一半，表面淺浮雕一隻趴著的虎，銅色，不要立體虎頭。下面接 3 排藍灰鐵片。整體比肩膀寬 6 公分，不能更寬。",
+    "colors": [ "#323645", "#B0863C", "#555967" ],
+    "attach": [ "upperArmL", "upperArmR" ],
+    "stow": null,
+    "tris": 700
+   }
+  },
+  {
+   "id": "bracer_general",
+   "slot": "bracer",
+   "zh": "鐵拳護臂",
+   "en": "Iron Fist Bracers",
+   "pinyin": "tiě quán hù bì",
+   "zhuyin": "ㄊㄧㄝˇ ㄑㄩㄢˊ ㄏㄨˋ ㄅㄧˋ",
+   "desc": "每一下都很重，專門打垮會格擋的敵人。",
+   "descEn": "Every blow wears down an enemy who loves to block.",
+   "tradeoff": "對付不格擋的小兵，沒有特別厲害。",
+   "tradeoffEn": "Nothing special against grunts who never block.",
+   "rarity": "uncommon",
+   "set": "general_iron",
+   "stats": { "atk": 6, "def": 4, "spd": -2 },
+   "effect": {
+    "id": "guard_crush",
+    "params": { "postureDamagePercent": 35 },
+    "worth": 3
+   },
+   "zi": "臂",
+   "parts": [ "辟", "月" ],
+   "chapter": 7,
+   "demo": [],
+   "look": {
+    "text": "前臂上下兩片黑鐵殼，用銅釦扣緊，手背有一塊蓋到指節的鐵片，指節上 4 顆小圓釘。手指要露出來，才能換握武器。",
+    "colors": [ "#2E3136", "#B0863C", "#5A3A26" ],
+    "attach": [ "lowerArmL", "lowerArmR", "handL", "handR" ],
+    "stow": null,
+    "tris": 600
+   }
+  },
+  {
+   "id": "greaves_general",
+   "slot": "greaves",
+   "zh": "鎮山護腿",
+   "en": "Mountain-Hold Greaves",
+   "pinyin": "zhèn shān hù tuǐ",
+   "zhuyin": "ㄓㄣˋ ㄕㄢ ㄏㄨˋ ㄊㄨㄟˇ",
+   "desc": "重重踩下去，旁邊的敵人都站不穩。",
+   "descEn": "Stomp once and everyone near you loses their footing.",
+   "tradeoff": "跑不快，踩完要等 5 秒才能再踩。",
+   "tradeoffEn": "You will not outrun anyone. 5 seconds between stomps.",
+   "rarity": "rare",
+   "set": "general_iron",
+   "stats": { "atk": 2, "def": 8, "spd": -3 },
+   "effect": {
+    "id": "stomp",
+    "params": { "radiusM": 2.5, "stunSec": 0.4, "cooldownSec": 5 },
+    "worth": 4.5
+   },
+   "zi": "鎮",
+   "parts": [ "金", "真" ],
+   "chapter": 7,
+   "demo": [],
+   "look": {
+    "text": "小腿前後兩片鐵甲，膝蓋一塊圓銅護片，山形凸紋兩道。鐵片下露出黑皮靴，鞋底厚 3 公分，鞋頭包鐵。整體粗壯，但不能粗過大腿。",
+    "colors": [ "#2E3136", "#B0863C", "#1F1A18" ],
+    "attach": [ "shinL", "shinR", "footL", "footR" ],
+    "stow": null,
+    "tris": 650
+   }
+  },
+  {
+   "id": "cape_general",
+   "slot": "cape",
+   "zh": "戰旗披風",
+   "en": "War-Banner Cape",
+   "pinyin": "zhàn qí pī fēng",
+   "zhuyin": "ㄓㄢˋ ㄑㄧˊ ㄆㄧ ㄈㄥ",
+   "desc": "用搶來的戰旗做的，墨氣集得更快。",
+   "descEn": "Cut from a captured banner. Your ink fills faster.",
+   "tradeoff": "三十公尺外就看得到你，弓箭手會先射你。",
+   "tradeoffEn": "Visible from 30 metres. Archers pick you first.",
+   "rarity": "rare",
+   "set": "general_iron",
+   "stats": { "atk": 3, "def": 2, "spd": -1 },
+   "effect": {
+    "id": "rage_gain",
+    "params": { "percent": 25, "seenFromM": 30 },
+    "worth": 4.5
+   },
+   "zi": "戰",
+   "parts": [ "單", "戈" ],
+   "chapter": 7,
+   "demo": [],
+   "look": {
+    "text": "深紅大披風，長到腳踝上方 10 公分，兩肩用銅釦固定。背面有一個被撕掉一半的「華」字，墨色，筆畫粗，看得出是戰旗改的。下緣燒焦。跑動時要有重量感。",
+    "colors": [ "#7C1F1F", "#1F1A18", "#B0863C" ],
+    "attach": [ "back" ],
+    "stow": null,
+    "tris": 600
+   }
+  },
+  {
+   "id": "main_general",
+   "slot": "main",
+   "zh": "大鐵戟",
+   "en": "Great Iron Halberd (Ji)",
+   "pinyin": "dà tiě jǐ",
+   "zhuyin": "ㄉㄚˋ ㄊㄧㄝˇ ㄐㄧˇ",
+   "desc": "一揮掃倒一整排。平常要兩個士兵才抬得動。",
+   "descEn": "One swing drops a whole row. It usually takes two men to carry.",
+   "tradeoff": "敵人貼到身邊就打不痛，揮空了收不回來。",
+   "tradeoffEn": "Weak against anyone hugging you. A miss leaves you wide open.",
+   "rarity": "rare",
+   "set": "general_iron",
+   "stats": { "atk": 9, "def": 0, "spd": -3 },
+   "effect": {
+    "id": "sweep",
+    "params": { "arcDeg": 200, "maxTargets": 8, "closeWithinM": 1.2, "closePenaltyPercent": -30 },
+    "worth": 7.5
+   },
+   "weapon": { "type": "halberd", "dmg": 42, "intervalMs": 870, "reachM": 3, "canGuard": true },
+   "zi": "戟",
+   "parts": [],
+   "chapter": 7,
+   "demo": [],
+   "look": {
+    "text": "全長 2.25 公尺。頂端直刺 30 公分，旁邊伸出一支橫的小枝，像「卜」字形，這是漢代的戟。木桿纏黑繩，握把處磨亮，尾端尖鐵套。不要做成月牙形的方天畫戟，那把留給呂布。",
+    "colors": [ "#8A8F94", "#2E3136", "#6B4327" ],
+    "attach": [ "weaponR" ],
+    "stow": "back",
+    "tris": 450
+   }
+  },
+  {
+   "id": "off_general",
+   "slot": "offhand",
+   "zh": "破城重弩",
+   "en": "Siege Crossbow",
+   "pinyin": "pò chéng zhòng nǔ",
+   "zhuyin": "ㄆㄛˋ ㄔㄥˊ ㄓㄨㄥˋ ㄋㄨˇ",
+   "desc": "一箭可以穿過五個人，連木門都擋不住。",
+   "descEn": "One bolt, five bodies. A wooden door will not save them.",
+   "tradeoff": "射的時候不能動，一次只有一支箭。",
+   "tradeoffEn": "You cannot move while firing. One bolt at a time.",
+   "rarity": "legendary",
+   "set": "general_iron",
+   "stats": { "atk": 7, "def": 0, "spd": -3 },
+   "effect": {
+    "id": "pierce_shot",
+    "params": { "pierceTargets": 5, "rootSec": 0.7 },
+    "worth": 9.5
+   },
+   "weapon": { "type": "crossbow", "dmg": 190, "intervalMs": 1000, "mag": 1, "reloadMs": 2700, "reloadPer": "mag", "rangeM": 30, "boltSpeed": 50, "spreadDeg": 0, "pellets": 1, "pierce": 5, "knockbackM": 2 },
+   "zi": "破",
+   "parts": [ "石", "皮" ],
+   "chapter": 8,
+   "demo": [],
+   "look": {
+    "text": "比輕弩大一倍：弩臂長 0.95 公尺，弓片寬 1.10 公尺，兩層疊起來。前端有腳踏的鐵環，用腳踩住才拉得開。銅弩機大而方。箭像短矛，鐵頭三稜。背著時弓片在肩膀上方露出。",
+    "colors": [ "#3A2A20", "#B0863C", "#2E3136" ],
+    "attach": [ "weaponL" ],
+    "stow": "back",
+    "tris": 650
+   }
+  },
+  {
+   "id": "helm_yellow",
+   "slot": "helmet",
+   "zh": "黃巾",
+   "en": "Yellow Turban",
+   "pinyin": "huáng jīn",
+   "zhuyin": "ㄏㄨㄤˊ ㄐㄧㄣ",
+   "desc": "綁上去，黃巾軍會以為你是自己人。",
+   "descEn": "Tie it on and the Yellow Turbans think you are one of them.",
+   "tradeoff": "一出手就穿幫。同伴也會認錯，不幫你補血。",
+   "tradeoffEn": "Attack once and you are found out. Allies get fooled too and will not heal you.",
+   "rarity": "common",
+   "set": null,
+   "stats": { "atk": 0, "def": -4, "spd": 4 },
+   "effect": {
+    "id": "disguise",
+    "params": { "sec": 3, "breakOnAttack": true, "noAllyHeal": true },
+    "worth": 8
+   },
+   "zi": "巾",
+   "parts": [],
+   "chapter": 5,
+   "demo": [],
+   "look": {
+    "text": "一條土黃色粗布，寬 9 公分，包住額頭，後面打結，兩條尾巴長 25 公分垂在背後，會飄。布上有汗漬，看得到主角的棕色捲髮。",
+    "colors": [ "#C79A2B", "#8F6C1E" ],
+    "attach": [ "head" ],
+    "stow": null,
+    "tris": 250
+   }
+  },
+  {
+   "id": "helm_ghost",
+   "slot": "helmet",
+   "zh": "鬼面頭盔",
+   "en": "Ghost-Face Helmet",
+   "pinyin": "guǐ miàn tóu kuī",
+   "zhuyin": "ㄍㄨㄟˇ ㄇㄧㄢˋ ㄊㄡˊ ㄎㄨㄟ",
+   "desc": "靠近你的敵人會害怕，動作變慢。",
+   "descEn": "Enemies near you get scared and slow down.",
+   "tradeoff": "眼洞很小，敵人的字會晚 0.2 秒才出現。",
+   "tradeoffEn": "Tiny eye holes. Enemy words show up 0.2 seconds late.",
+   "rarity": "rare",
+   "set": null,
+   "stats": { "atk": 4, "def": 3, "spd": 0 },
+   "effect": {
+    "id": "fear_aura",
+    "params": { "radiusM": 4, "slowPercent": 20, "wordDelayMs": 200 },
+    "worth": 3
+   },
+   "zi": "鬼",
+   "parts": [],
+   "chapter": 5,
+   "demo": [],
+   "look": {
+    "text": "黑鐵盔加一片銅面具，遮住鼻子以上，兩個細長眼洞，嘴巴露出來。面具表情是咧嘴的笑，兩支短角 4 公分。左邊一道裂痕從眼睛到臉頰。不要血跡。",
+    "colors": [ "#2E3136", "#7F6A3A", "#A23A2A" ],
+    "attach": [ "head" ],
+    "stow": null,
+    "tris": 800
+   }
+  },
+  {
+   "id": "chest_mirror",
+   "slot": "chest",
+   "zh": "護心銅鏡",
+   "en": "Mirror Breastplate",
+   "pinyin": "hù xīn tóng jìng",
+   "zhuyin": "ㄏㄨˋ ㄒㄧㄣ ㄊㄨㄥˊ ㄐㄧㄥˋ",
+   "desc": "縣裡最老的婆婆給你的。箭射來，會彈回去。",
+   "descEn": "From the oldest woman in the county. Arrows bounce back.",
+   "tradeoff": "彈回一次就要等 6 秒，前 3 秒特別容易受傷。",
+   "tradeoffEn": "After one bounce it needs 6 seconds. For the first 3 you are easier to hurt.",
+   "rarity": "legendary",
+   "set": null,
+   "stats": { "atk": 2, "def": 6, "spd": 0 },
+   "effect": {
+    "id": "reflect_shot",
+    "params": { "cooldownSec": 6, "returnPercent": 100, "crackedSec": 3, "crackedDef": -12 },
+    "worth": 8
+   },
+   "zi": "鏡",
+   "parts": [ "金", "竟" ],
+   "chapter": 6,
+   "demo": [],
+   "look": {
+    "text": "胸口一面圓銅鏡，直徑 22 公分，磨得很亮，會反射天空。邊緣一圈簡單的漢代鏡紋（8 個小凸點加圓環）。用 4 條交叉皮帶綁在粗麻布衣上，肩膀和手臂沒有甲。觸發時鏡面閃白、出現裂光，3 秒後消失。",
+    "colors": [ "#C29A55", "#E7D9B0", "#5A3A26", "#9A8762" ],
+    "attach": [ "chest", "spine", "hips" ],
+    "stow": null,
+    "tris": 900
+   }
+  },
+  {
+   "id": "bracer_wolf",
+   "slot": "bracer",
+   "zh": "狼牙護臂",
+   "en": "Wolf-Fang Bracers",
+   "pinyin": "láng yá hù bì",
+   "zhuyin": "ㄌㄤˊ ㄧㄚˊ ㄏㄨˋ ㄅㄧˋ",
+   "desc": "一直打中就一直變強，被打一下就全部歸零。",
+   "descEn": "Every hit makes you stronger. Get hit once and it all resets.",
+   "tradeoff": "高手才戴得住，擋不了什麼傷害。",
+   "tradeoffEn": "Only for people who do not get hit. Protects almost nothing.",
+   "rarity": "uncommon",
+   "set": null,
+   "stats": { "atk": 4, "def": -4, "spd": 2 },
+   "effect": {
+    "id": "hit_stack",
+    "params": { "perHitPercent": 2, "maxStacks": 12, "lostOnHurt": true },
+    "worth": 7
+   },
+   "zi": "狼",
+   "parts": [ "犬", "良" ],
+   "chapter": 6,
+   "demo": [],
+   "look": {
+    "text": "灰色狼毛皮包住前臂，外側一排 5 顆狼牙，長 3 到 5 公分，尖端朝手肘。皮繩綁緊。疊滿 12 層時牙齒邊緣發出淡淡的光（特效做，不做進貼圖）。",
+    "colors": [ "#77736C", "#E4DCC8", "#4A3425" ],
+    "attach": [ "lowerArmL", "lowerArmR" ],
+    "stow": null,
+    "tris": 550
+   }
+  },
+  {
+   "id": "bracer_scroll",
+   "slot": "bracer",
+   "zh": "竹簡護臂",
+   "en": "Bamboo-Slip Bracers",
+   "pinyin": "zhú jiǎn hù bì",
+   "zhuyin": "ㄓㄨˊ ㄐㄧㄢˇ ㄏㄨˋ ㄅㄧˋ",
+   "desc": "簡雍寫滿字的竹片。湊成詞的時候，威力大很多。",
+   "descEn": "Covered in Jian Yong's handwriting. Completed words hit much harder.",
+   "tradeoff": "自己沒有攻擊也沒有防禦，看不懂字就等於沒戴。",
+   "tradeoffEn": "No attack, no defence. If you cannot read, you are wearing sticks.",
+   "rarity": "legendary",
+   "set": null,
+   "stats": { "atk": -2, "def": 0, "spd": 0 },
+   "effect": {
+    "id": "word_burst",
+    "params": { "addSec": 1.5, "burstPercent": 40 },
+    "worth": 12
+   },
+   "zi": "簡",
+   "parts": [ "竹", "間" ],
+   "chapter": 6,
+   "demo": [],
+   "look": {
+    "text": "每邊 9 片竹片直排，用兩道麻繩編起來，像把一卷竹簡綁在手臂上。竹片寬 1.2 公分、長 20 公分，上面有直寫的墨字（用真的字，不要亂畫符號）。湊成詞時墨字亮起（特效做）。",
+    "colors": [ "#C2A765", "#2A241E", "#8C7446" ],
+    "attach": [ "lowerArmL", "lowerArmR" ],
+    "stow": null,
+    "tris": 500
+   }
+  },
+  {
+   "id": "greaves_meteor",
+   "slot": "greaves",
+   "zh": "流星長靴",
+   "en": "Meteor Boots",
+   "pinyin": "liú xīng cháng xuē",
+   "zhuyin": "ㄌㄧㄡˊ ㄒㄧㄥ ㄔㄤˊ ㄒㄩㄝ",
+   "desc": "跳起來再按攻擊，就會像流星一樣踢下去。",
+   "descEn": "Jump, then attack. Come down like a meteor.",
+   "tradeoff": "落地要停 0.25 秒，沒踢中會被圍起來打。",
+   "tradeoffEn": "You freeze 0.25 seconds on landing. Miss and you get mobbed.",
+   "rarity": "rare",
+   "set": null,
+   "stats": { "atk": 3, "def": -3, "spd": 2 },
+   "effect": {
+    "id": "air_kick",
+    "params": { "damagePercent": 80, "landStunMs": 250 },
+    "worth": 7
+   },
+   "zi": "靴",
+   "parts": [ "革", "化" ],
+   "chapter": 6,
+   "demo": [],
+   "look": {
+    "text": "高到膝下的騎馬皮靴，深棕色，靴筒外側縫一道銅色斜線，像流星尾巴。靴底前端包銅。踢下去時銅線拖出光（特效做）。",
+    "colors": [ "#4A2F20", "#B0863C", "#1F1A18" ],
+    "attach": [ "shinL", "shinR", "footL", "footR" ],
+    "stow": null,
+    "tris": 550
+   }
+  },
+  {
+   "id": "cape_straw",
+   "slot": "cape",
+   "zh": "借箭蓑衣",
+   "en": "Arrow-Catcher Straw Cape",
+   "pinyin": "jiè jiàn suō yī",
+   "zhuyin": "ㄐㄧㄝˋ ㄐㄧㄢˋ ㄙㄨㄛ ㄧ",
+   "desc": "看起來很土。敵人射來的箭會插在上面，變成你的。",
+   "descEn": "Looks ridiculous. Enemy arrows stick in it and become yours.",
+   "tradeoff": "稻草做的，碰到火會燒得很快。",
+   "tradeoffEn": "It is straw. Fire is a very bad day.",
+   "rarity": "legendary",
+   "set": null,
+   "stats": { "atk": 0, "def": 2, "spd": -2 },
+   "effect": {
+    "id": "arrow_catch",
+    "params": { "catchPercent": 50, "maxAmmo": 10, "fireDamagePercent": 50 },
+    "worth": 9
+   },
+   "zi": "箭",
+   "parts": [ "竹", "前" ],
+   "chapter": 4,
+   "demo": [],
+   "look": {
+    "text": "稻草編的蓑衣，3 層草簾，從肩膀到膝蓋，外輪廓蓬鬆但寬度不超過肩膀外 12 公分。要能顯示 0 到 10 支插著的箭（箭是獨立小模型，掛 10 個固定點）。草尖不整齊，下緣沾泥。",
+    "colors": [ "#B99B55", "#8A7038", "#5E4A2A" ],
+    "attach": [ "back" ],
+    "stow": null,
+    "tris": 800
+   }
+  },
+  {
+   "id": "main_twin",
+   "slot": "main",
+   "zh": "雙刀",
+   "en": "Twin Blades",
+   "pinyin": "shuāng dāo",
+   "zhuyin": "ㄕㄨㄤ ㄉㄠ",
+   "desc": "左一刀，右一刀，連閃躲都在砍人。",
+   "descEn": "Left, right, left. Even your dodge cuts people.",
+   "tradeoff": "完全不能格擋，也不能拿盾。只能閃。",
+   "tradeoffEn": "You cannot block at all, and no shield. Dodge or die.",
+   "rarity": "uncommon",
+   "set": null,
+   "stats": { "atk": 6, "def": -6, "spd": 6 },
+   "effect": {
+    "id": "flurry",
+    "params": { "dodgeSlashPercent": 60, "cannotGuard": true },
+    "worth": 3
+   },
+   "weapon": { "type": "dual", "dmg": 11, "intervalMs": 230, "reachM": 1.8, "canGuard": false, "usesOffhandModel": true },
+   "zi": "雙",
+   "parts": [],
+   "chapter": 6,
+   "demo": [],
+   "look": {
+    "text": "兩把一樣的短刀，全長 0.62 公尺，刀身微彎，寬 4.5 公分。刀柄纏布，左手纏藍布、右手纏紅布，方便看出哪一手在動。用這把時左手副武器收到背後。",
+    "colors": [ "#A9AEB2", "#33506B", "#A23A2A" ],
+    "attach": [ "weaponR", "weaponL" ],
+    "stow": "hip",
+    "tris": 500
+   }
+  },
+  {
+   "id": "main_hammer",
+   "slot": "main",
+   "zh": "破牆鐵錘",
+   "en": "Wall-Breaker Hammer",
+   "pinyin": "pò qiáng tiě chuí",
+   "zhuyin": "ㄆㄛˋ ㄑㄧㄤˊ ㄊㄧㄝˇ ㄔㄨㄟˊ",
+   "desc": "白天拿來蓋牆，晚上拿來敲人。",
+   "descEn": "Builds walls by day. Breaks helmets by night.",
+   "tradeoff": "打得非常慢，不能格擋，沒打中會很慘。",
+   "tradeoffEn": "Painfully slow and cannot block. Do not miss.",
+   "rarity": "uncommon",
+   "set": null,
+   "stats": { "atk": 10, "def": 2, "spd": -5 },
+   "effect": {
+    "id": "wall_breaker",
+    "params": { "armorPiercePercent": 50, "buildSpeedPercent": 50 },
+    "worth": 7.5
+   },
+   "weapon": { "type": "hammer", "dmg": 56, "intervalMs": 1150, "reachM": 2.2, "canGuard": false },
+   "zi": "錘",
+   "parts": [ "金", "垂" ],
+   "chapter": 6,
+   "demo": [],
+   "look": {
+    "text": "木柄長 1.15 公尺，鐵錘頭 24×13×13 公分，一頭平、一頭尖。錘頭用鐵箍和木楔固定，邊角都敲圓了。木柄中段纏粗麻繩。看起來是工具，不是武器。",
+    "colors": [ "#4A4D50", "#7A5A38", "#B59F7A" ],
+    "attach": [ "weaponR" ],
+    "stow": "back",
+    "tris": 300
+   }
+  },
+  {
+   "id": "off_repeater",
+   "slot": "offhand",
+   "zh": "連弩",
+   "en": "Repeating Crossbow",
+   "pinyin": "lián nǔ",
+   "zhuyin": "ㄌㄧㄢˊ ㄋㄨˇ",
+   "desc": "按住不放，二十四支箭像下雨一樣。",
+   "descEn": "Hold it down and 24 bolts fall like rain.",
+   "tradeoff": "每一支都很輕，一直按著會越射越歪。",
+   "tradeoffEn": "Weak bolts, and the longer you hold, the wilder it gets.",
+   "rarity": "common",
+   "set": null,
+   "stats": { "atk": 1, "def": 0, "spd": 0 },
+   "effect": {
+    "id": "rapid_fire",
+    "params": { "maxSpreadDeg": 5 },
+    "worth": 11
+   },
+   "weapon": { "type": "crossbow", "dmg": 11, "intervalMs": 154, "mag": 24, "reloadMs": 1300, "reloadPer": "mag", "rangeM": 16, "boltSpeed": 32, "spreadDeg": 2, "maxSpreadDeg": 5, "pellets": 1, "pierce": 0, "knockbackM": 0.12 },
+   "zi": "弩",
+   "parts": [ "奴", "弓" ],
+   "chapter": 2,
+   "demo": [ "B" ],
+   "look": {
+    "text": "弩身上面有一個長方形木箭匣，長 24 公分、高 11 公分，匣側開細縫看得到剩幾支箭。旁邊一支木搖桿，每射一次前後動一下（要能動，獨立零件）。弓片比輕弩短，寬 0.55 公尺。",
+    "colors": [ "#7A5A38", "#9C6B35", "#2C2522" ],
+    "attach": [ "weaponL" ],
+    "stow": "back",
+    "tris": 600, "evolved": {"zh": "十矢連弩", "en": "Ten-Bolt Repeater", "text": "箭匣加寬到 24 公分，正面一排十個箭孔，匣口包銅。其他和連弩一樣。只在 B 關拿到「十矢齊發」後換上，不進裝備欄。", "tris": 700}
+   }
+  },
+  {
+   "id": "off_firebow",
+   "slot": "offhand",
+   "zh": "火箭弓",
+   "en": "Fire-Arrow Bow",
+   "pinyin": "huǒ jiàn gōng",
+   "zhuyin": "ㄏㄨㄛˇ ㄐㄧㄢˋ ㄍㄨㄥ",
+   "desc": "拉滿再放，一箭穿過一排，還會點火。",
+   "descEn": "Draw it full. One arrow through the whole line, all of them on fire.",
+   "tradeoff": "拉滿要 0.8 秒，拉弓的時候走不快。",
+   "tradeoffEn": "0.8 seconds to full draw, and you walk slowly while drawing.",
+   "rarity": "uncommon",
+   "set": null,
+   "stats": { "atk": 4, "def": -2, "spd": 0 },
+   "effect": {
+    "id": "burn",
+    "params": { "dps": 10, "sec": 3 },
+    "worth": 10
+   },
+   "weapon": {
+    "type": "bow",
+    "dmg": 30,
+    "dmgMax": 110,
+    "intervalMs": 150,
+    "chargeMs": [ 150, 800 ],
+    "perfectMs": [ 800, 1000 ],
+    "perfectMult": 1.5,
+    "mag": 6,
+    "reloadMs": 1500,
+    "reloadPer": "mag",
+    "rangeM": 20,
+    "boltSpeed": 26,
+    "boltSpeedMax": 44,
+    "spreadDeg": 0,
+    "pellets": 1,
+    "pierce": 1,
+    "pierceMax": 4,
+    "knockbackM": 0.6,
+    "knockbackMaxM": 1.4
+   },
+   "zi": "火",
+   "parts": [],
+   "chapter": 2,
+   "demo": [ "B" ],
+   "look": {
+    "text": "反曲短弓，高 1.20 公尺，握把包皮，兩端骨片。弓下掛一個小銅火盆，直徑 8 公分，裡面有紅炭。箭頭後面纏一團浸油的布。火焰用特效，不要做成模型。",
+    "colors": [ "#5A3A26", "#D8CDB4", "#9C6B35", "#E0702A" ],
+    "attach": [ "weaponL" ],
+    "stow": "back",
+    "tris": 500
+   }
+  },
+  {
+   "id": "off_handji",
+   "slot": "offhand",
+   "zh": "手戟",
+   "en": "Throwing Halberds",
+   "pinyin": "shǒu jǐ",
+   "zhuyin": "ㄕㄡˇ ㄐㄧˇ",
+   "desc": "短短的戟，用丟的。插在敵人身上，下一刀更痛。",
+   "descEn": "Short halberds, made to throw. Your next cut on that target hurts more.",
+   "tradeoff": "只有兩支。丟出去以後，要自己跑去撿回來。",
+   "tradeoffEn": "You have two. Then you have to go and fetch them.",
+   "rarity": "uncommon",
+   "set": null,
+   "stats": { "atk": 5, "def": 0, "spd": 2 },
+   "effect": {
+    "id": "throw_return",
+    "params": { "embedBonusPercent": 50 },
+    "worth": 4
+   },
+   "weapon": { "type": "thrown", "dmg": 120, "intervalMs": 500, "mag": 2, "reloadMs": null, "reloadPer": "pickup", "estPickupMs": 3600, "rangeM": 14, "boltSpeed": 24, "spreadDeg": 0, "pellets": 1, "pierce": 0, "knockbackM": 1 },
+   "zi": "手",
+   "parts": [],
+   "chapter": 7,
+   "demo": [],
+   "look": {
+    "text": "一對短戟，長 0.55 公尺，頭部是小的「卜」字形，柄上纏紅布，尾端有小鐵環。平常交叉插在後腰。插在地上時紅布要露出來，發一圈淡光讓人找得到。",
+    "colors": [ "#8A8F94", "#A23A2A", "#3A2A20" ],
+    "attach": [ "weaponL" ],
+    "stow": "hip",
+    "tris": 350
+   }
+  },
+  {
+   "id": "helm_bronze",
+   "slot": "helmet",
+   "zh": "青銅頭盔",
+   "en": "Bronze Helmet",
+   "pinyin": "qīng tóng tóu kuī",
+   "zhuyin": "ㄑㄧㄥ ㄊㄨㄥˊ ㄊㄡˊ ㄎㄨㄟ",
+   "desc": "舊舊的，可是很可靠。每一下都少痛一點。",
+   "descEn": "Old but reliable. Every hit hurts a little less.",
+   "tradeoff": "沒有特別的招式，跑起來也慢一點。",
+   "tradeoffEn": "No tricks at all, and a touch slower.",
+   "rarity": "common",
+   "set": null,
+   "stats": { "atk": 2, "def": 2, "spd": -2 },
+   "effect": {
+    "id": "damage_cut",
+    "params": { "percent": 8 },
+    "worth": 9
+   },
+   "zi": "銅",
+   "parts": [ "金", "同" ],
+   "chapter": 1,
+   "demo": [ "A" ],
+   "look": {
+    "text": "一體成形的青銅圓盔，像倒過來的碗，前額往下凹出眉形，兩側蓋住耳朵。頂上一個小圓鈕，綁一條短紅布。銅面暗，凸起的地方磨亮，後面有一塊補丁。",
+    "colors": [ "#9C6B35", "#4F7A66", "#8F302B" ],
+    "attach": [ "head" ],
+    "stow": null,
+    "tris": 500
+   }
+  },
+  {
+   "id": "bracer_leather",
+   "slot": "bracer",
+   "zh": "皮護臂",
+   "en": "Leather Bracers",
+   "pinyin": "pí hù bì",
+   "zhuyin": "ㄆㄧˊ ㄏㄨˋ ㄅㄧˋ",
+   "desc": "綁緊手腕，連續擋很多下也不會鬆手。",
+   "descEn": "Straps your wrists tight, so you can block more hits in a row.",
+   "tradeoff": "只幫你擋，不幫你打。",
+   "tradeoffEn": "Helps you block. Does not help you hit.",
+   "rarity": "common",
+   "set": null,
+   "stats": { "atk": 1, "def": 3, "spd": 0 },
+   "effect": {
+    "id": "posture_max",
+    "params": { "add": 25 },
+    "worth": 6
+   },
+   "zi": "皮",
+   "parts": [],
+   "chapter": 1,
+   "demo": [ "A", "C" ],
+   "look": {
+    "text": "照概念圖：深棕厚皮包住前臂，外側用皮繩交叉綁 5 格，上下兩端各一圈銅釘。手腕處磨得發亮。",
+    "colors": [ "#714332", "#3A241A", "#9C6B35" ],
+    "attach": [ "lowerArmL", "lowerArmR" ],
+    "stow": null,
+    "tris": 400
+   }
+  },
+  {
+   "id": "chest_lamellar",
+   "slot": "chest",
+   "zh": "鐵札胸甲",
+   "en": "Iron Lamellar Cuirass",
+   "pinyin": "tiě zhá xiōng jiǎ",
+   "zhuyin": "ㄊㄧㄝˇ ㄓㄚˊ ㄒㄩㄥ ㄐㄧㄚˇ",
+   "desc": "一片一片的長鐵片，讓你多撐幾下。",
+   "descEn": "Long iron plates laced together. You last a few hits longer.",
+   "tradeoff": "很重，追不上逃走的敵人。",
+   "tradeoffEn": "Heavy. Anyone who runs away will get away.",
+   "rarity": "common",
+   "set": null,
+   "stats": { "atk": 0, "def": 13, "spd": -4 },
+   "effect": {
+    "id": "max_hp",
+    "params": { "percent": 15 },
+    "worth": 9
+   },
+   "zi": "鐵",
+   "parts": [],
+   "chapter": 1,
+   "demo": [ "A" ],
+   "look": {
+    "text": "比魚鱗鐵甲簡單：大片長方形鐵片（寬 4、高 9 公分），用麻繩編成背心，前後各 5 排，只到腰。沒有銅邊。裡面是灰褐布衣，布腰帶。鐵片有幾片顏色不同，是拼起來的。",
+    "colors": [ "#555967", "#6E6A64", "#B59F7A", "#6E5B45" ],
+    "attach": [ "chest", "spine", "hips" ],
+    "stow": null,
+    "tris": 1200
+   }
+  },
+  {
+   "id": "cape_red",
+   "slot": "cape",
+   "zh": "紅披風",
+   "en": "Red Cape",
+   "pinyin": "hóng pī fēng",
+   "zhuyin": "ㄏㄨㄥˊ ㄆㄧ ㄈㄥ",
+   "desc": "跟舊的一樣紅，只是沒有破洞。",
+   "descEn": "Same red as the old one. Minus the holes.",
+   "tradeoff": "閃得比較遠，有時候會閃過頭，反而打不到人。",
+   "tradeoffEn": "You dodge farther. Sometimes too far to hit back.",
+   "rarity": "common",
+   "set": null,
+   "stats": { "atk": 1, "def": -1, "spd": 2 },
+   "effect": {
+    "id": "dodge_range",
+    "params": { "addM": 0.5 },
+    "worth": 5
+   },
+   "zi": "紅",
+   "parts": [ "糸", "工" ],
+   "chapter": 1,
+   "demo": [ "A" ],
+   "look": {
+    "text": "比舊紅披風長 15 公分，到小腿。顏色鮮紅，邊緣整齊，縫一條細黑邊。布比較薄，閃避時會拉成一直線。",
+    "colors": [ "#C63339", "#1F1A18", "#9C6B35" ],
+    "attach": [ "back" ],
+    "stow": null,
+    "tris": 450
+   }
+  },
+  {
+   "id": "off_flagspear",
+   "slot": "offhand",
+   "zh": "黃巾旗槍",
+   "en": "Yellow Turban Banner Spear",
+   "pinyin": "huáng jīn qí qiāng",
+   "zhuyin": "ㄏㄨㄤˊ ㄐㄧㄣ ㄑㄧˊ ㄑㄧㄤ",
+   "desc": "衝鋒的時候往前一指，一口氣衝得更遠。",
+   "descEn": "Point it forward and charge farther in one go.",
+   "tradeoff": "左手被佔住了，不能拿盾，也不能用弩。",
+   "tradeoffEn": "Left hand is taken. No shield, no crossbow.",
+   "rarity": "common",
+   "set": null,
+   "stats": { "atk": 3, "def": -1, "spd": 2 },
+   "effect": {
+    "id": "dash_extend",
+    "params": { "addM": 1.5 },
+    "worth": 7
+   },
+   "weapon": null,
+   "zi": "槍",
+   "parts": [ "木", "倉" ],
+   "chapter": 1,
+   "demo": [ "A" ],
+   "look": {
+    "text": "短槍全長 1.40 公尺，竹桿，小鐵槍頭。槍頭下綁一面三角黃旗，長 45 公分，邊緣燒破。平常斜背在背後，用「勢如破竹」時左手抽出來往前刺。",
+    "colors": [ "#E8AC38", "#8F6C1E", "#8A8F94" ],
+    "attach": [ "weaponL" ],
+    "stow": "back",
+    "tris": 300
+   }
+  },
+  {
+   "id": "off_hammerhead",
+   "slot": "offhand",
+   "zh": "力士的錘頭",
+   "en": "Strongman's Hammerhead",
+   "pinyin": "lì shì de chuí tóu",
+   "zhuyin": "ㄌㄧˋ ㄕˋ ˙ㄉㄜ ㄔㄨㄟˊ ㄊㄡˊ",
+   "desc": "只剩一顆頭，綁上鐵鍊照樣砸得地面裂開。",
+   "descEn": "Just the head on a chain. It still cracks the ground.",
+   "tradeoff": "掛在身上很重，左手也不能拿別的東西。",
+   "tradeoffEn": "A dead weight on your belt, and your left hand is taken.",
+   "rarity": "rare",
+   "set": null,
+   "stats": { "atk": 7, "def": 0, "spd": -2 },
+   "effect": {
+    "id": "quake_radius",
+    "params": { "addM": 0.8 },
+    "worth": 8
+   },
+   "weapon": null,
+   "zi": "錘",
+   "parts": [ "金", "垂" ],
+   "chapter": 1,
+   "demo": [ "A" ],
+   "look": {
+    "text": "斷掉的大鐵錘頭，20×14×14 公分，留著一截裂開的木柄，接 60 公分粗鐵鍊。平常掛在左腰。用「橫掃千軍」時左手甩一圈砸地。",
+    "colors": [ "#3A3D42", "#6B4327", "#8A8F94" ],
+    "attach": [ "weaponL" ],
+    "stow": "hip",
+    "tris": 400
+   }
+  },
+  {
+   "id": "shoulder_cheng",
+   "slot": "shoulder",
+   "zh": "程遠志的肩甲",
+   "en": "Cheng Yuanzhi's Pauldron",
+   "pinyin": "chéng yuǎn zhì de jiān jiǎ",
+   "zhuyin": "ㄔㄥˊ ㄩㄢˇ ㄓˋ ˙ㄉㄜ ㄐㄧㄢ ㄐㄧㄚˇ",
+   "desc": "黃巾大將留下的，只有左肩。記得把左肩朝前。",
+   "descEn": "Left behind by the rebel general. Left side only, so lead with your left.",
+   "tradeoff": "擋得準才有用。右肩什麼都沒有。",
+   "tradeoffEn": "Only helps if your timing is good. Nothing on the right shoulder.",
+   "rarity": "rare",
+   "set": null,
+   "stats": { "atk": 3, "def": 5, "spd": -2 },
+   "effect": {
+    "id": "parry_window",
+    "params": { "addMs": 30 },
+    "worth": 5
+   },
+   "zi": "肩",
+   "parts": [ "戶", "月" ],
+   "chapter": 1,
+   "demo": [ "A" ],
+   "look": {
+    "text": "只有左肩：3 層厚鐵片加一塊立起來的護頸片，高 7 公分，邊緣纏黃布。用寬皮帶從左肩斜到右腰綁住。鐵片上有黃巾軍用白土寫的「甲子」兩個字，有一半磨掉。要跟程遠志身上那一塊長得一樣。",
+    "colors": [ "#4A4D50", "#E8AC38", "#714332", "#D8D2C4" ],
+    "attach": [ "upperArmL", "chest" ],
+    "stow": null,
+    "tris": 500
+   }
+  },
+  {
+   "id": "greaves_dragon",
+   "slot": "greaves",
+   "zh": "青龍紋護腿",
+   "en": "Azure Dragon Greaves",
+   "pinyin": "qīng lóng wén hù tuǐ",
+   "zhuyin": "ㄑㄧㄥ ㄌㄨㄥˊ ㄨㄣˊ ㄏㄨˋ ㄊㄨㄟˇ",
+   "desc": "關羽送的。在空中可以多停一下，多砍一刀。",
+   "descEn": "A gift from Guan Yu. Hang in the air long enough for one more cut.",
+   "tradeoff": "你在空中停得越久，弓兵就瞄得越準。",
+   "tradeoffEn": "The longer you hang up there, the better the archers aim.",
+   "rarity": "rare",
+   "set": null,
+   "stats": { "atk": 3, "def": 3, "spd": -2 },
+   "effect": {
+    "id": "air_hang",
+    "params": { "addMs": 300 },
+    "worth": 7
+   },
+   "zi": "龍",
+   "parts": [],
+   "chapter": 1,
+   "demo": [ "A" ],
+   "look": {
+    "text": "小腿外側一片深綠漆皮甲，刻一條往上爬的龍，線條簡單，填淡青色。邊緣銅色。用黑皮帶綁 3 道，下面是黑布靴。空中連段時龍紋發淡青光（特效做）。",
+    "colors": [ "#25493C", "#6FB8A0", "#B0863C", "#1F1A18" ],
+    "attach": [ "shinL", "shinR", "footL", "footR" ],
+    "stow": null,
+    "tris": 600
+   }
+  },
+  {
+   "id": "off_scatter",
+   "slot": "offhand",
+   "zh": "散射弩",
+   "en": "Scatter Crossbow",
+   "pinyin": "sǎn shè nǔ",
+   "zhuyin": "ㄙㄢˇ ㄕㄜˋ ㄋㄨˇ",
+   "desc": "一次噴出七支箭，貼著臉射最痛。",
+   "descEn": "Seven bolts at once. Best served point-blank.",
+   "tradeoff": "六公尺外只剩一半威力，開火還會把自己往後推。",
+   "tradeoffEn": "Half power beyond 6 metres, and it shoves you backwards.",
+   "rarity": "uncommon",
+   "set": null,
+   "stats": { "atk": 2, "def": 0, "spd": 0 },
+   "effect": {
+    "id": "scatter",
+    "params": { "farFromM": 6, "farPenaltyPercent": 50, "selfPushM": 0.5 },
+    "worth": 10
+   },
+   "weapon": { "type": "crossbow", "dmg": 9, "intervalMs": 800, "mag": 4, "reloadMs": 450, "reloadPer": "shot", "rangeM": 9, "boltSpeed": 28, "spreadDeg": 28, "pellets": 7, "pierce": 0, "knockbackM": 1.6 },
+   "zi": "弩",
+   "parts": [ "奴", "弓" ],
+   "chapter": 2,
+   "demo": [ "B" ],
+   "look": {
+    "text": "短而寬：弩身長 0.50 公尺，前端是扇形木匣，開 7 個箭槽排成弧形，箭尖露出 2 公分。弓片粗短，寬 0.60 公尺，三層疊起。後面有一塊墊肩的皮。整體看起來像一個很兇的漏斗。",
+    "colors": [ "#5A3A26", "#555967", "#9C6B35" ],
+    "attach": [ "weaponL" ],
+    "stow": "back",
+    "tris": 600
+   }
+  },
+  {
+   "id": "item_oiljar",
+   "slot": "item",
+   "zh": "火油罐",
+   "en": "Fire-Oil Jar",
+   "pinyin": "huǒ yóu guàn",
+   "zhuyin": "ㄏㄨㄛˇ ㄧㄡˊ ㄍㄨㄢˋ",
+   "desc": "丟出去，地上會變成一片火海。",
+   "descEn": "Throw it and the ground turns into a lake of fire.",
+   "tradeoff": "火不認人，你踩到一樣會燒。",
+   "tradeoffEn": "Fire does not take sides. Step in it and you burn too.",
+   "rarity": "common",
+   "set": null,
+   "stats": { "atk": 0, "def": 0, "spd": -2 },
+   "effect": {
+    "id": "fire_pool",
+    "params": { "poolSec": 4, "poolDps": 14, "selfDps": 6 },
+    "worth": 9
+   },
+   "weapon": { "type": "jar", "dmg": 60, "intervalMs": 1000, "mag": 3, "startCount": 2, "reloadMs": null, "reloadPer": "pickup", "minRangeM": 3, "rangeM": 11, "flightMs": 600, "radiusM": 2.6, "pellets": 1, "pierce": 0, "knockbackM": 1.5 },
+   "zi": "油",
+   "parts": [],
+   "chapter": 2,
+   "demo": [ "B" ],
+   "look": {
+    "text": "圓肚陶罐，高 16 公分，深棕釉，罐口塞布條，布條點火。肚子上用紅色寫一個「火」字。腰上掛幾個就看得到幾個，最多 3 個。",
+    "colors": [ "#5A3A26", "#D8CDB4", "#C63339" ],
+    "attach": [ "weaponL" ],
+    "stow": "hip",
+    "tris": 200
+   }
+  },
+  {
+   "id": "bracer_lishi",
+   "slot": "bracer",
+   "zh": "力士護臂",
+   "en": "Strongman's Bracers",
+   "pinyin": "lì shì hù bì",
+   "zhuyin": "ㄌㄧˋ ㄕˋ ㄏㄨˋ ㄅㄧˋ",
+   "desc": "踢人的力氣變兩倍，可以把人踢進火裡。",
+   "descEn": "Kicks hit twice as hard. Boot them into the fire.",
+   "tradeoff": "要衝到敵人面前才用得到，跑得也比較慢。",
+   "tradeoffEn": "You have to get in their faces, and you run slower.",
+   "rarity": "rare",
+   "set": null,
+   "stats": { "atk": 2, "def": 2, "spd": -2 },
+   "effect": {
+    "id": "kick_power",
+    "params": { "damagePercent": 100, "knockbackPercent": 50 },
+    "worth": 9
+   },
+   "zi": "力",
+   "parts": [],
+   "chapter": 2,
+   "demo": [ "B" ],
+   "look": {
+    "text": "粗大的黑鐵護臂，從手腕包到手肘，比一般護臂粗 3 公分，外側 3 道凸起的鐵箍。兩端塞著灰色獸毛。手背露出來。左右都有。",
+    "colors": [ "#323645", "#8A8F94", "#77736C" ],
+    "attach": [ "lowerArmL", "lowerArmR" ],
+    "stow": null,
+    "tris": 600
+   }
+  },
+  {
+   "id": "off_woodshield",
+   "slot": "offhand",
+   "zh": "木盾",
+   "en": "Wooden Shield",
+   "pinyin": "mù dùn",
+   "zhuyin": "ㄇㄨˋ ㄉㄨㄣˋ",
+   "desc": "兩塊門板釘起來的。擋箭很好用。",
+   "descEn": "Two door planks nailed together. Great against arrows.",
+   "tradeoff": "木頭會燒。被火箭射中，你就只剩一個把手。",
+   "tradeoffEn": "Wood burns. One fire arrow and all you hold is a handle.",
+   "rarity": "common",
+   "set": null,
+   "stats": { "atk": 0, "def": 5, "spd": -1 },
+   "effect": {
+    "id": "arrow_block",
+    "params": { "respawnSec": 20 },
+    "worth": 8.5
+   },
+   "weapon": { "type": "shield", "dmg": 10, "intervalMs": 800, "reachM": 1.5, "canGuard": true },
+   "zi": "盾",
+   "parts": [],
+   "chapter": 3,
+   "demo": [ "C" ],
+   "look": {
+    "text": "長方形木盾，高 0.85、寬 0.50 公尺，兩片直木板用 3 條橫木釘住，看得到門板留下的銅環孔。邊緣纏麻繩。正面用墨寫一個大大的「守」字。燒掉時換成焦黑的把手（獨立小模型）。",
+    "colors": [ "#895637", "#5A3A26", "#B59F7A" ],
+    "attach": [ "weaponL" ],
+    "stow": "back",
+    "tris": 350
+   }
+  },
+  {
+   "id": "helm_iron",
+   "slot": "helmet",
+   "zh": "鐵盔",
+   "en": "Iron Helmet",
+   "pinyin": "tiě kuī",
+   "zhuyin": "ㄊㄧㄝˇ ㄎㄨㄟ",
+   "desc": "自己打的鐵盔。第一次被撞倒，只會晃一下。",
+   "descEn": "You forged it yourself. The first knockdown only makes you wobble.",
+   "tradeoff": "重得脖子痠，擋過一次要等 20 秒。",
+   "tradeoffEn": "Heavy on the neck, and it needs 20 seconds after each save.",
+   "rarity": "uncommon",
+   "set": null,
+   "stats": { "atk": 0, "def": 7, "spd": -3 },
+   "effect": {
+    "id": "knock_guard",
+    "params": { "cooldownSec": 20 },
+    "worth": 7.5
+   },
+   "zi": "盔",
+   "parts": [ "灰", "皿" ],
+   "chapter": 3,
+   "demo": [ "C" ],
+   "look": {
+    "text": "一片一片鐵片直著鉚起來的圓盔，頂上一根短鐵管插 3 根黑羽毛。鐵面有錘打的凹痕，看得出是自己做的。後面垂 2 排小鐵片護住脖子。",
+    "colors": [ "#323645", "#8A8F94", "#1F1A18" ],
+    "attach": [ "head" ],
+    "stow": null,
+    "tris": 650
+   }
+  },
+  {
+   "id": "cape_ink",
+   "slot": "cape",
+   "zh": "墨染披風",
+   "en": "Ink-Dyed Cape",
+   "pinyin": "mò rǎn pī fēng",
+   "zhuyin": "ㄇㄛˋ ㄖㄢˇ ㄆㄧ ㄈㄥ",
+   "desc": "字用得越好，披風越黑，墨氣也來得越快。",
+   "descEn": "The better you use your words, the darker it gets and the faster your ink fills.",
+   "tradeoff": "布很薄。字用不好，它就只是一塊髒布。",
+   "tradeoffEn": "Thin cloth. Without the words it is just a stained rag.",
+   "rarity": "legendary",
+   "set": null,
+   "stats": { "atk": 0, "def": -3, "spd": 2 },
+   "effect": {
+    "id": "ink_gain",
+    "params": { "percent": 40 },
+    "worth": 8
+   },
+   "zi": "墨",
+   "parts": [ "黑", "土" ],
+   "chapter": 3,
+   "demo": [ "C" ],
+   "look": {
+    "text": "灰白麻布披風，長到小腿，從下緣往上暈染黑墨，像水墨畫的山。墨的高度跟著墨氣條上下變（用材質參數做，下緣到肩膀）。邊緣不縫，自然毛邊。",
+    "colors": [ "#D8D2C4", "#1B1B1F", "#5C6068" ],
+    "attach": [ "back" ],
+    "stow": null,
+    "tris": 450
+   }
+  },
+  {
+   "id": "main_axe",
+   "slot": "main",
+   "zh": "鐵斧",
+   "en": "Iron Axe",
+   "pinyin": "tiě fǔ",
+   "zhuyin": "ㄊㄧㄝˇ ㄈㄨˇ",
+   "desc": "砍樹快，砍盾牌也快。",
+   "descEn": "Quick through trees. Quick through shields.",
+   "tradeoff": "揮出去收不回來，對付靈活的敵人很吃虧。",
+   "tradeoffEn": "Hard to pull back once you swing. Fast enemies love that.",
+   "rarity": "uncommon",
+   "set": null,
+   "stats": { "atk": 8, "def": 0, "spd": -2 },
+   "effect": {
+    "id": "tree_feller",
+    "params": { "chopSpeedPercent": 40, "shieldDamagePercent": 50 },
+    "worth": 7
+   },
+   "weapon": { "type": "axe", "dmg": 34, "intervalMs": 700, "reachM": 1.9, "canGuard": true },
+   "zi": "斧",
+   "parts": [ "父", "斤" ],
+   "chapter": 3,
+   "demo": [ "C" ],
+   "look": {
+    "text": "照概念圖：木柄長 0.95 公尺，微彎，尾端加粗。單刃鐵斧頭高 18 公分，刃口磨亮成一條寬亮邊，背面平。斧頭和木柄用皮繩交叉綁緊。",
+    "colors": [ "#7A5A38", "#555967", "#C9CDD1" ],
+    "attach": [ "weaponR" ],
+    "stow": "back",
+    "tris": 300
+   }
+  },
+  {
+   "id": "shoulder_scale",
+   "slot": "shoulder",
+   "zh": "札甲護肩",
+   "en": "Lamellar Shoulder Guards",
+   "pinyin": "zhá jiǎ hù jiān",
+   "zhuyin": "ㄓㄚˊ ㄐㄧㄚˇ ㄏㄨˋ ㄐㄧㄢ",
+   "desc": "站穩一秒鐘，下一刀就沒那麼痛。",
+   "descEn": "Plant your feet for one second and the next hit hurts less.",
+   "tradeoff": "一直跑來跑去的人，完全用不到。",
+   "tradeoffEn": "Worthless if you never stop running.",
+   "rarity": "uncommon",
+   "set": null,
+   "stats": { "atk": 1, "def": 7, "spd": -2 },
+   "effect": {
+    "id": "brace",
+    "params": { "sec": 1, "percent": 40 },
+    "worth": 5
+   },
+   "zi": "肩",
+   "parts": [ "戶", "月" ],
+   "chapter": 3,
+   "demo": [ "C" ],
+   "look": {
+    "text": "每邊 4 排長方形鐵片（寬 3、高 6 公分），用麻繩編成一片，蓋住肩頭到上臂一半，下緣一排紅線。跟鐵札胸甲是同一種做法，放在一起要像一套。",
+    "colors": [ "#555967", "#6E6A64", "#8F302B" ],
+    "attach": [ "upperArmL", "upperArmR" ],
+    "stow": null,
+    "tris": 550
+   }
+  }
+ ]
+}
