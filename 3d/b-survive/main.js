@@ -23,7 +23,7 @@ import { Cry } from './cry.js';
 import { End } from './end.js';
 import { repeater, mergeRigid } from './models.js';
 
-const E = await createEngine({ title: '守糧寨', art: 'real', time: 'night', shadowHalf: 13 }), S = { engine: E, zh, run: 0, stat: {}, night: E.q.get('time') || 'night' };
+const E = await createEngine({ title: '守糧寨', art: 'comic', time: 'night', shadowHalf: 13 }), S = { engine: E, zh, run: 0, stat: {}, night: E.q.get('time') || 'night' };
 // 排好的事和補間都認這一局：重來以後，上一局的不會跑進來
 S.after = (sec, fn, clock) => { const r = S.run; return E.after(sec, () => S.run === r && fn(), clock); };
 S.tween = (sec, fn, o = {}) => { const r = S.run, off = E.tween(sec, k => { if (S.run === r) fn(k); else off?.(); }, { ...o, done: () => S.run === r && o.done?.() }); return off; };

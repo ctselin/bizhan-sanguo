@@ -94,7 +94,7 @@ export class CharLib {
       const c = this.chars[i]; c._place(dt, alpha); const p = c.root.position; _sp.center.set(p.x, p.y + c.scale, p.z); _sp.radius = 1.7 * c.scale; c.visible = !c.hidden && this._fr.intersectsSphere(_sp); c.camD = Math.hypot(p.x - cam.position.x, p.y + .9 * c.scale - cam.position.y, p.z - cam.position.z); if (c.type.crowd && c.camD < 1.7) c.visible = false;      // 貼到鏡頭前的小兵不畫，才不會擋住主角
       const dx = p.x - f.x, dz = p.z - f.z, d2 = dx * dx + dz * dz;
       // 畫面外不更新骨架；超過 20 人時，離主角 14 公尺外的每 2 格更新一次（奇偶錯開）
-      if (!c.visible) { c._stale = true; continue; } if (near && d2 > 196 && !c._stale && !c._now && (E.frameNo + c.uid) % 2) continue; c._stale = c._now = false; c._pose(alpha); this.stat.posed++;
+      if (!c.visible) { c._stale = true; continue; } if (near && d2 > 196 && !c._stale && !c._now && (E.frameNo + c.uid) % 2) continue; c._stale = c._now = false; c._pose(alpha); if (!c.type.crowd) c._mood(dt); this.stat.posed++;
     }
     for (const T of this.types.values()) T.crowd?.update(E); if (this.useBlob) this._blobs();
   }
@@ -221,6 +221,15 @@ export class Char extends Emitter {
     }
     const L = this.list; for (let i = 0; i < NB; i++) { const o = i * 4, x = AQ[o], y = AQ[o + 1], z = AQ[o + 2], w = AQ[o + 3], l = Math.sqrt(x * x + y * y + z * z + w * w) || 1; L[i].quaternion.set(x / l, y / l, z / l, w / l); } L[0].position.set(AP[0], AP[1], AP[2]);
   }
+  // 表情：臉有變形的人（angry shout shock pain smile blink）照現在的動作自動換，平常會眨眼、說話會動嘴。
+  // 要指定就 c.mood = 'shock'（或 { shock: .6 }），設回 null 交還自動
+  _mood(dt) {
+    const F = this._fm ||= (() => { const a = []; this.rig.traverse(o => { if (o.morphTargetDictionary?.blink !== undefined && o.morphTargetInfluences) a.push(o); }); return a; })(); if (!F.length || this.camD > 16) return;
+    const M = this._md ||= { v: Object.fromEntries(MOODS.map(k => [k, 0])), t: 0, n: 1 + Math.random() * 3 }, p = this.over && this.over.data !== 'guard' ? this.over : this.base, a = p?.name || '', w = {}; M.t += dt;
+    if (this.mood) { if (typeof this.mood === 'string') w[this.mood] = 1; else Object.assign(w, this.mood); } else if (a === 'talk') w.shout = Math.max(0, .22 + .22 * Math.sin(M.t * 17) * Math.sin(M.t * 6.1 + 1)); else for (const [re, k, x] of MOOD) if (re.test(a)) { w[k] = x; break; }
+    if (a === 'death' && !this.mood) w.blink = 1; else if ((M.n -= dt) < .15) { w.blink = 1; if (M.n <= 0) M.n = 1.8 + Math.random() * 3.4; }
+    for (const k of MOODS) { const to = w[k] || 0; M.v[k] += (to - M.v[k]) * Math.min(1, dt * (k === 'blink' ? 38 : a === 'talk' ? 24 : 14)); } for (const o of F) for (const k of MOODS) { const i = o.morphTargetDictionary[k]; if (i !== undefined) o.morphTargetInfluences[i] = M.v[k] < .004 ? 0 : M.v[k]; }
+  }
   _pose(alpha) {
     if (!this.type.crowd) this._hold();
     const B = this.bones, R = this.raw, sp = B.spine, ch = B.chest, hp = B.hips; sp.quaternion.copy(R[0]); ch.quaternion.copy(R[1]); hp.quaternion.copy(R[2]);
@@ -232,6 +241,7 @@ export class Char extends Emitter {
   }
   remove() { this.lib.remove(this); }
 }
+const MOODS = ['angry', 'shout', 'shock', 'pain', 'smile', 'blink'], MOOD = [[/^(hit|knockdown|death|blockHit)/, 'pain', 1], [/^(poleAtk4|poleHeavy|atk4|special|airSlam|hammer)/, 'shout', 1], [/^(cheer|laugh|pickup)/, 'smile', 1], [/^(fall|crawl)/, 'shock', .7], [/^(atk|poleAtk|airAtk|spin|heavy|block|parry|chop|kick|throw|push|aim|shoot|bow|boss)/, 'angry', .85]];
 // SkeletonUtils.clone 會讓每個網格各有一副 Skeleton；同一副的併回來，骨頭貼圖只上傳一次
 function cloneShared(src) { const c = skClone(src), A = [], B = [], map = new Map(); src.traverse(o => { if (o.isSkinnedMesh) A.push(o); }); c.traverse(o => { if (o.isSkinnedMesh) B.push(o); }); A.forEach((a, i) => { const b = B[i]; if (!b) return; const s = map.get(a.skeleton); if (s) b.skeleton = s; else map.set(a.skeleton, b.skeleton); b.castShadow = a.castShadow; b.receiveShadow = a.receiveShadow; b.frustumCulled = false; }); return c; }
 

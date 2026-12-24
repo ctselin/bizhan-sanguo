@@ -32,7 +32,7 @@ import * as SAVE from '../core/save.js';
 import { wantsOpen, loadOpen, playOpen, flagOf } from './open.js';
 
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
-const engine = await createEngine({ title: '一夜築城', art: 'paint', time: 'day', shadowHalf: 16 }); await zh.load();
+const engine = await createEngine({ title: '一夜築城', art: 'comic', time: 'day', shadowHalf: 16 }); await zh.load();
 const physics = new Physics(engine, { ground: height, bounds: { x0: -29, x1: 29, z0: -29.5, z1: 29 } }), input = new Input(engine, { buttons: BUTTONS, holdTime: .15 }); zh.bindInput(input);
 // 走路和打鬥：低一點、近一點，看得到臉和動作（CAM 白天、CAMN 夜裡、CAMN.wide 守旗時兩個人都要入鏡）；放東西：從高處看，位置才選得準（CAMP）。?cam=old＝舊的高度，拿來對照
 const OLD = new URLSearchParams(location.search).get('cam') === 'old', cam = (dist, pitch, pd, pp, o) => ({ fov: 45, lead: 2, look: .9, minPitch: 24, maxPitch: 70, zoomMin: 7.5, zoomMax: 18, dist, pitch, ...o, portrait: { fov: 52, dist: pd, pitch: pp } });

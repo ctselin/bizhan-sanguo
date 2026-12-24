@@ -31,7 +31,7 @@ import { writeLetter } from './letter.js';
 import { G as IC, FX_FONT, ico, loadIcons } from './icon.js';
 const _bp = new THREE.Vector3();
 
-const engine = await createEngine({ title: '筆戰三國', art: 'real', time: 'dusk', shadowHalf: 13 }), nozh = engine.nozh;
+const engine = await createEngine({ title: '筆戰三國', art: 'comic', time: 'dusk', shadowHalf: 13 }), nozh = engine.nozh;
 await zh.load(); await loadIcons(); await loadNames(); const T = c => zh.show(c);
 const physics = new Physics(engine, { gravity: RULE.gravity, ground, bounds: { x0: -FIELD.x, x1: FIELD.x, z0: FIELD.end, z1: FIELD.start + 1 } });
 // 按鈕：閃和擋比設計稿多往外 14，才放得下兩顆攻擊鈕上方的招名預覽
