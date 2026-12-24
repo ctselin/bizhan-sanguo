@@ -3,38 +3,31 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#15110e"><meta name="robots" content="noindex">
 <style>
-:root{--ink:#15110e;--paper:#f3e9d2;--red:#b8321f;--gold:#f0b45a;--kai:"BiauKaiTC","BiauKai","DFKai-SB","Kaiti TC","STKaiti","KaiTi","TW-Kai",serif}
-*{box-sizing:border-box}html,body{margin:0;height:100%}
-body{background:var(--ink);color:var(--paper);font:16px/1.4 system-ui,"Noto Sans TC","PingFang TC","Microsoft JhengHei",sans-serif;padding:max(14px,env(safe-area-inset-top)) max(18px,env(safe-area-inset-right)) max(12px,env(safe-area-inset-bottom)) max(18px,env(safe-area-inset-left));min-height:100%;display:flex;flex-direction:column;gap:12px}
-header{display:flex;align-items:center;gap:8px 18px;flex-wrap:wrap}
-h1{font:900 34px/1 var(--kai);margin:0;letter-spacing:.06em}h1 small{font:700 13px system-ui,sans-serif;color:var(--gold);letter-spacing:0;margin-left:6px;vertical-align:middle}
-.art{margin-left:auto;display:flex;border:2px solid #ffffff3a;border-radius:10px;overflow:hidden}
-.art button{appearance:none;border:0;background:none;color:inherit;font:inherit;font-weight:700;min-height:56px;padding:4px 16px;line-height:1.15;cursor:pointer}
-.art button small{display:block;font-weight:500;font-size:11px;opacity:.8}.art button+button{border-left:1px solid #ffffff2a}
-.art button[aria-pressed=true]{background:var(--red);color:#fff}
-main{flex:1;display:grid;grid-template-columns:repeat(3,1fr);gap:12px;min-height:230px}
-main a{position:relative;display:flex;flex-direction:column;justify-content:flex-end;min-height:180px;border-radius:12px;overflow:hidden;color:#fff;text-decoration:none;background:#2a231d center/cover no-repeat border-box;border:2px solid #ffffff26;padding:14px}
-main a::before{content:"";position:absolute;inset:0;background:linear-gradient(#0000 28%,#0b0806e8 82%)}
-main a>*{position:relative}main a:active{transform:scale(.985)}main a:focus-visible,.art button:focus-visible{outline:3px solid var(--gold);outline-offset:2px}
-main b{font:900 40px/1.05 var(--kai);text-shadow:0 2px 10px #000}main i{font-style:normal;font-weight:700;color:var(--gold)}main p{margin:2px 0 0;font-size:13.5px;line-height:1.35}
-footer{font-size:12px;opacity:.72}
-@media (max-width:640px){main{grid-template-columns:1fr;grid-auto-rows:minmax(170px,1fr)}.art{margin-left:0;width:100%}.art button{flex:1;padding:4px 6px}}
-@media (max-height:420px) and (min-width:641px){h1{font-size:28px}main b{font-size:32px}main p{font-size:12.5px}body{gap:8px}}
+:root{--ink:#15110e;--paper:#f4e8cc;--red:#c8321f;--cap:#ffd23c;--kai:"BiauKaiTC","BiauKai","DFKai-SB","Kaiti TC","STKaiti","KaiTi","TW-Kai",serif}
+*{box-sizing:border-box}html,body{margin:0}
+body{background:var(--paper);color:var(--ink);font:16px/1.4 system-ui,"Noto Sans TC","PingFang TC","Microsoft JhengHei",sans-serif;padding:max(12px,env(safe-area-inset-top)) max(14px,env(safe-area-inset-right)) max(10px,env(safe-area-inset-bottom)) max(14px,env(safe-area-inset-left));min-height:100vh;min-height:100dvh;display:flex;flex-direction:column;gap:10px}
+header{display:flex;align-items:flex-end;gap:4px 14px;flex-wrap:wrap}
+h1{font:900 38px/1 var(--kai);margin:0;letter-spacing:.04em}
+header p{margin:0 0 2px;font-weight:700;font-size:14px;line-height:1.25}header i{font-style:normal}header span{margin-left:auto;background:var(--red);color:#fff;font-weight:700;font-size:13px;padding:4px 10px;border:2px solid var(--ink)}
+main{flex:1 0 auto;display:grid;grid-template-columns:repeat(3,1fr);gap:10px;min-height:230px}
+main a{position:relative;display:flex;flex-direction:column;justify-content:flex-end;align-items:flex-start;min-height:190px;overflow:hidden;color:var(--ink);text-decoration:none;background:#2a231d var(--x,50%) 40%/cover no-repeat;border:4px solid var(--ink);padding:8px}
+main a:active{transform:translate(2px,2px)}main a:focus-visible{outline:4px solid var(--red);outline-offset:2px}
+main h2{display:flex;align-items:baseline;gap:8px;margin:0 0 -3px;background:var(--cap);border:3px solid var(--ink);padding:1px 12px 2px 9px;font:900 38px/1.05 var(--kai);position:relative}
+main h2 small{font:800 17px/1 system-ui,sans-serif}
+main p{margin:0;background:#fffdf5;border:3px solid var(--ink);padding:5px 9px;font-size:13.5px;line-height:1.35;font-weight:600}main p span{display:block;font-weight:500}
+footer{font-size:12px;line-height:1.35;opacity:.8}
+@media (max-width:640px){header{flex-wrap:nowrap;gap:10px}header p{font-size:12.5px}header i{display:none}h1{font-size:34px;white-space:nowrap}header span{white-space:nowrap;padding:3px 7px}main{grid-template-columns:1fr;grid-auto-rows:minmax(210px,1fr)}main a{background-position:50% 25%}}
+@media (max-height:420px) and (min-width:641px){h1{font-size:30px}main h2{font-size:30px}main p{font-size:12.5px;padding:4px 7px}body{gap:7px}}
 </style></head><body>
-<header><h1>筆戰三國<small>試玩版 Playtest</small></h1>
-<div class="art" role="group" aria-label="美術 Art style">
-<button data-art="" aria-pressed="true">各關推薦<small>Best pick</small></button><button data-art="real" aria-pressed="false">寫實<small>Realistic</small></button><button data-art="cel" aria-pressed="false">動漫<small>Anime</small></button><button data-art="paint" aria-pressed="false">厚塗<small>Painted</small></button>
-</div></header>
+<header><h1>筆戰三國</h1><p>字就是你的武器。<br>Words are your weapons.</p><span>試玩版<i> Playtest</i></span></header>
 <main>
-<a data-go="a-slash/index.html" data-best="real" style="background-image:url(home/a.jpg)"><b>砍</b><i>Slash</i><p>四刀連成一句成語，打飛一整圈敵人。<br>Chain four strikes into an idiom.</p></a>
-<a data-go="b-survive/index.html" data-best="real" style="background-image:url(home/b.jpg)"><b>射</b><i>Shoot</i><p>半夜守糧倉，聽張飛喊哪一邊有敵人。<br>Hold the granary. Listen for the side.</p></a>
-<a data-go="c-build/index.html" data-best="paint" style="background-image:url(home/c.jpg)"><b>建</b><i>Build</i><p>把字拼起來，就能變出柵欄、油和陷阱。<br>Join characters to build walls and traps.</p></a>
+<a data-go="a-slash/index.html" style="background-image:url(home/a.jpg);--x:47%"><h2>砍<small>Slash</small></h2><p>四刀連成一句成語，打飛一整圈敵人。<span>Chain four strikes into an idiom.</span></p></a>
+<a data-go="b-survive/index.html" style="background-image:url(home/b.jpg);--x:52%"><h2>射<small>Shoot</small></h2><p>半夜守糧倉，聽張飛喊哪一邊有敵人。<span>Hold the granary. Listen for the side.</span></p></a>
+<a data-go="c-build/index.html" style="background-image:url(home/c.jpg);--x:51%"><h2>建<small>Build</small></h2><p>把字拼起來，變出柵欄和陷阱。<span>Join characters. Build traps.</span></p></a>
 </main>
 <footer>改編自《三國演義》，主角是虛構的，戰役順序與人物相遇經過改編。部分動作和樹石素材：Quaternius（CC0）。</footer>
 <script type="module">
-const K='bz3-art',btn=[...document.querySelectorAll('.art button')],go=[...document.querySelectorAll('main a')];let art='';
-try{art=localStorage.getItem(K)||''}catch{}
-const q=new URLSearchParams(location.search);if(q.has('art'))art=q.get('art');
-function set(v){art=btn.some(b=>b.dataset.art===v)?v:'';btn.forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.art===art)));go.forEach(a=>a.href=a.dataset.go+'?art='+(art||a.dataset.best));try{localStorage.setItem(K,art)}catch{}}
-btn.forEach(b=>b.onclick=()=>set(b.dataset.art));set(art);
+// 美術定案是美漫；測試時網址加 ?art=real、cel、paint 可以看舊的
+const q=new URLSearchParams(location.search).get('art'),art=['real','cel','paint'].includes(q)?q:'comic';
+for(const a of document.querySelectorAll('main a'))a.href=a.dataset.go+'?art='+art;
 </script></body></html>

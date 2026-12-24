@@ -14,7 +14,7 @@ export class Ally {
   }
   shout() { const c = this.c; if (c.base.loop) c.play('cheer', { part: 'upper', fade: .1, loop: false }); this.S.after(.7, () => c.stopUpper(.2)); }
   toss() { const c = this.c, h = this.S.hero.pos; c.face(h.x - c.pos.x, h.z - c.pos.z); c.play('throw', { fade: .08 }); }
-  tick() {
+  tick() { if (this.S.posing) return;
     const { foes, hero } = this.S, c = this.c, dt = c.clock.dt, b = c.body, K = T.ally, h = hero.pos; if (!dt) return; this.cd -= dt; if (!c.base.loop) { b.vel.x = b.vel.z = 0; return; }
     let t = foes.nearest(c.pos.x, c.pos.z, K.see); if (t && Math.hypot(t.c.pos.x - h.x, t.c.pos.z - h.z) > 11 && Math.hypot(c.pos.x - h.x, c.pos.z - h.z) > 6) t = null;
     let gx, gz; if (t) { gx = t.c.pos.x; gz = t.c.pos.z; } else { const back = hero.c.yaw + 2.6; gx = h.x + Math.sin(back) * 2.8; gz = h.z + Math.cos(back) * 2.8; }

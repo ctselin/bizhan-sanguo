@@ -36,7 +36,10 @@ export function zhuyin(py) {
 const isHan = c => /\p{Script=Han}/u.test(c), HAN = /\p{Script=Han}/gu;
 /** 一句話每個字的讀音：[{c, py, zy}]，標點的 py 是空的。查不到回 '待查'。 */
 export function read(text) {
-  const cs = [...String(text)]; if (!D) return cs.map(c => ({ c, py: '', zy: '' })); const fix = D.ov[text] ? Object.fromEntries(D.ov[text].split(' ').map(x => x.split(':'))) : {};
+  const cs = [...String(text)]; if (!D) return cs.map(c => ({ c, py: '', zy: '' })); const fix = {}; text = String(text);
+  // 先照詞（睡覺、寶藏），再照整句的特例
+  for (const m of text.matchAll(D.wr ||= new RegExp(Object.keys(D.wd || { '\0': 0 }).join('|'), 'g'))) { const [k, p] = D.wd[m[0]].split(':'); fix[[...text.slice(0, m.index)].length + +k] = p; }
+  if (D.ov[text]) for (const x of D.ov[text].split(' ')) { const [k, p] = x.split(':'); fix[k] = p; }
   return cs.map((c, i) => { if (!isHan(c)) return { c, py: '', zy: '' }; const p = fix[i] || PY.get(c); return p ? { c, py: toneMark(p), zy: zhuyin(toneMark(p)) } : { c, py: '待查', zy: '待查' }; });
 }
 const pinyinOf = t => read(t).filter(x => x.py).map(x => x.py).join(' '), zhuyinOf = t => read(t).filter(x => x.py).map(x => x.zy).join(' ');
@@ -344,8 +347,9 @@ export function resolve(input, pick = 0) {
 export function choose(r, i) { const n = r.names[i] || r.names[0]; return n ? { ...r, name: n.name, pinyin: n.pinyin, zhuyin: n.zhuyin, why: n.why, whyEn: n.whyEn, flag: n.flag, cry: n.cry, cryEn: n.cryEn, pick: r.names.indexOf(n) } : r; }
 
 // ───────── 存檔：只走 save.js 的 player 那一格 ─────────
+// 讀音和意思也存，沒載入取名字庫的關卡才不會唸錯
 export function savePlayer(r) {
-  SAVE.update(o => { o.player = { en: r.en, name: r.name, heard: r.heard, flag: r.flag, cry: r.cry, src: r.src }; if (!o.story.seen.includes('naming')) o.story.seen.push('naming'); }); tell(r); return r;
+  SAVE.update(o => { o.player = { en: r.en, name: r.name, heard: r.heard, flag: r.flag, cry: r.cry, src: r.src }; for (const k of ['pinyin', 'zhuyin', 'why', 'whyEn', 'heardEn', 'retort', 'retortEn', 'cryEn']) if (typeof r[k] === 'string' && r[k]) o.player[k] = r[k]; if (!o.story.seen.includes('naming')) o.story.seen.push('naming'); }); tell(r); return r;
 }
 /** 告訴 zh.js 現在的名字（zh.js 還沒載入就算了，它載入時自己會讀存檔） */
 export function tell(r) { if (ZH.data() && D) { ZH.setPlayer(r); ZH.addChars(Object.fromEntries([...r.name].filter(c => !ZH.data().chars[c]).map(c => { const p = toneMark(PY.get(c) || ''); return [c, [p, p ? zhuyin(p) : '', D.c[c]?.[1] || '']]; }))); } }

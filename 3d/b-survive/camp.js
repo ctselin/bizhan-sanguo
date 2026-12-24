@@ -1,8 +1,9 @@
 // 糧寨場地：木牆、四門、大燈籠、糧倉、火盆、油罈、糧袋、木箱。零件來自 world/。
-import { THREE, Instances, mergeStatic } from '../core/engine.js';
+import { THREE, Instances, mergeStatic, clamp } from '../core/engine.js';
 import { loadWorld } from '../world/world.js';
 import { T } from './tune.js';
-import { Cull } from './models.js';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { Cull, Bits, mergeRigid } from './models.js';
 
 const D = Math.PI / 180, G4 = ['east', 'west', 'south', 'north'], v3 = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
 const IDS = ['muqiang', 'qiangzhu', 'men', 'denglong', 'liangcang', 'huopen', 'youtong', 'liangdai', 'muxiang', 'zhangpeng', 'wanglou', 'daqi', 'caodui', 'yuanshu', 'yuanshu2', 'cao', 'lu', 'taoguan', 'juma', 'liangche'];
@@ -22,7 +23,7 @@ export class Camp {
     for (const k of G4) {
       const g = T.gates[k], m = W.mesh('men', 'all'); m.position.set(g.x, 0, g.z); m.rotation.y = g.nx ? Math.PI / 2 : 0; if (k === 'south') m.scale.y = .8;
       m.traverse(q => { if (q.name === 'men_door_l') q.rotation.y = (g.nx + g.nz > 0 ? 1 : -1) * -1.75; if (q.name === 'men_door_r') q.rotation.y = (g.nx + g.nz > 0 ? 1 : -1) * 1.75; });
-      if (k === 'south') { this.fade(m); st.add(m); } else fixed.add(m);
+      if (k === 'south') { this.south = m; for (const c of [...m.children]) mergeRigid(c); this.fade(m); st.add(m); } else fixed.add(m);
       for (const s of [-1, 1]) { const px = g.x + (g.nz ? s * 2.45 : 0), pz = g.z + (g.nx ? s * 2.45 : 0); this.S.physics.box({ x: px, z: pz, w: g.nx ? 1.6 : .8, d: g.nx ? .8 : 1.6, h: 4 }); }
       // 燈籠掛在門裡面，字永遠看得到
       const L = new THREE.Group().add(W.mesh('denglong', 'denglong_text')), tex = this.signTex(g.ch, '#ffe9b8', '#3a1408'), hot = this.signTex(g.ch, '#ff3a1c', '#fff4dc'); L.position.set(g.x - g.nx * 1.1, k === 'south' ? 2.6 : 3.3, g.z - g.nz * 1.1); L.scale.setScalar(k === 'south' ? .7 : .95); W.setText(L, tex, { emissive: '#ffcf90', emissiveIntensity: .8, unique: true }); const face = []; L.traverse(q => { if (q.isMesh && q.userData.text) face.push(q.material); if (q.isMesh) { q.castShadow = false; this.far.push([q, L]); } }); art.lamp?.(L, { size: 1.1, radius: 7.5 }); st.add(L);
@@ -32,7 +33,7 @@ export class Camp {
     }
     const P = this.S.physics, wall = (x, z, w, d) => P.box({ x, z, w, d, h: 4, walk: false }); for (const s of [-1, 1]) { wall(s * 11.4, -hd, 17.2, .9); wall(s * 11.4, hd, 17.2, .9); wall(hw, s * 8.4, .9, 11.2); wall(-hw, s * 8.4, .9, 11.2); }
     // 糧倉
-    const gr = this.granary = W.mesh('liangcang'); W.setText(gr, this.signTex('糧', '#e9d3a0', '#2a1208')); this.fade(gr); st.add(gr); P.box({ x: 0, z: 0, w: T.camp.granary.w, d: T.camp.granary.d, h: 4, walk: false, owner: { kind: 'granary' } });
+    const gr = this.granary = W.mesh('liangcang'); W.setText(gr, this.signTex('糧', '#e9d3a0', '#2a1208')); for (const c of [...gr.children]) if (!/text/.test(c.name)) mergeRigid(c); this.fade(gr); st.add(gr); P.box({ x: 0, z: 0, w: T.camp.granary.w, d: T.camp.granary.d, h: 4, walk: false, owner: { kind: 'granary' } });
     // 火盆
     for (const [x, z] of T.fireAt) { put('huopen', x, z, x * 3); const f = art.fire?.(.8, { radius: 6.2 }); if (f) { f.position.set(x, 1.28, z); st.add(f); f.traverse(q => { if (q.isMesh || q.isSprite || q.isPoints) this.far.push([q, f]); }); } P.cyl({ x, z, r: .3, h: 1.3, see: false }); }
     // 不擋路的佈置：靠牆放，讓它像有人住
@@ -50,19 +51,31 @@ export class Camp {
     // 草：四周多、走道少
     const gs = W.geos('cao'), rnd = (() => { let s = 7; return () => (s = s * 16807 % 2147483647) / 2147483647; })(); for (const { geometry, material } of gs) { const m = new Instances(geometry, material, 170); for (let i = 0; i < 170; i++) { let x, z; do { x = (rnd() * 2 - 1) * 29; z = (rnd() * 2 - 1) * 22; } while (Math.abs(x) < 19.4 && Math.abs(z) < 13.2 && (Math.abs(x) < 15.5 && Math.abs(z) < 9.5 || Math.abs(z) < 3 || Math.abs(x) < 3) || Math.abs(z) < 2.6 || Math.abs(x) < 2.6); const k = .7 + rnd() * .8; m.add(x, 0, z, rnd() * 6.3, v3(k, k * (.7 + rnd() * .6), k)); } m.castShadow = false; m.frustumCulled = false; st.add(m); this.culls.push(new Cull(m, 1)); }
     // 可以打壞的東西：每種一個 InstancedMesh
+    this.broken = {}; for (const id of ['youtong', 'muxiang', 'liangdai']) { const l = W.shards(id); if (l.length) st.add((this.broken[id] = new Bits(l)).mesh); }
     this.lampI = this.inst('denglong', 4); for (const m of this.lampI) m.castShadow = false; this.drawLamps(); this.oilI = this.inst('youtong', 8); this.sackI = this.inst('liangdai', 8); this.boxI = this.inst('muxiang', 14); this.sackC = this.sackI.map(m => new Cull(m, 3)); this.culls.push(...this.sackC);
-    this.glow = Array.from({ length: 6 }, () => { const L = new THREE.Object3D(); L.position.y = .5; L.visible = false; art.lamp?.(L, { size: 1.1, radius: 4.4 }); st.add(L); return L; }); this.hurtLamp = new THREE.Object3D(); this.hurtLamp.position.set(0, 3, 0); this.hurtLamp.visible = false; art.lamp?.(this.hurtLamp, { size: 1, radius: 9 }); st.add(this.hurtLamp); this.roof = gr.getObjectByName('liangcang_roof'); this.roofY = this.roof?.position.y || 0;
+    this.glow = Array.from({ length: 6 }, () => { const L = new THREE.Object3D(); L.position.y = .5; L.visible = false; art.lamp?.(L, { size: 1.1, radius: 4.4 }); st.add(L); return L; }); this.hurtLamp = new THREE.Object3D(); this.hurtLamp.position.set(0, 3, 0); this.hurtLamp.visible = false; art.lamp?.(this.hurtLamp, { size: 1, radius: 9 }); st.add(this.hurtLamp); this.eaves(gr); this.roof = gr.getObjectByName('liangcang_roof'); this.roofY = this.roof?.position.y || 0;
     this.oilText = W.geos('youtong', 'youtong_text').map(({ geometry, pivot }) => { const m = new Instances(geometry, E.mat('cloth', { map: this.signTex('油', '#c8321e', '#fff2d2') }), 8); m.castShadow = false; m.frustumCulled = false; m.pv = pivot; st.add(m); return m; });
   }
-  inst(id, n) { return this.W.geos(id).map(({ geometry, material }) => { const m = new Instances(geometry, material, n); m.castShadow = m.receiveShadow = true; m.frustumCulled = false; this.S.engine.stage.add(m); return m; }); }
+  // 屋頂淡掉時留下來的簷線和屋脊：一次繪製
+  eaves(gr) {
+    const P = [], x = 2.79, z = 2.23, y = 2.9, line = (a, b, w = .07) => { const d = v3(...b).sub(v3(...a)), g = new THREE.BoxGeometry(w, w, d.length()); g.applyMatrix4(new THREE.Matrix4().compose(v3(...a).add(v3(...b)).multiplyScalar(.5), new THREE.Quaternion().setFromUnitVectors(v3(0, 0, 1), d.normalize()), v3(1, 1, 1))); P.push(g); };
+    line([-x, y, -z], [x, y, -z]); line([-x, y, z], [x, y, z]); line([-x, y, -z], [-x, y, z]); line([x, y, -z], [x, y, z]); const m = new THREE.Mesh(mergeGeometries(P), new THREE.MeshBasicMaterial({ color: this.S.engine.art.name === 'real' ? 0xc89a5a : 0xe0b878, toneMapped: false, transparent: true, opacity: .8, depthWrite: false })); m.userData.artSkip = true; m.visible = false; m.renderOrder = 2; gr.add(m); gr.userData.eave = m;
+  }
+  // 同一件東西的木、布、石都是頂點上色，合成一塊（材質用最大那塊的），一種只畫一次
+  one(id) {
+    const L = this.W.geos(id), n = g => (g.index || g.attributes.position).count; if (L.length < 2 || L.some(q => q.material.map || !q.material.vertexColors || !q.geometry.attributes.color)) return L;
+    const keep = ['position', 'normal', 'color'], gs = L.map(({ geometry: g }) => { const c = g.index ? g.toNonIndexed() : g.clone(); for (const k of Object.keys(c.attributes)) if (!keep.includes(k)) c.deleteAttribute(k); c.morphAttributes = {}; return c; }), geometry = mergeGeometries(gs); return geometry ? [{ ...L.slice().sort((a, b) => n(b.geometry) - n(a.geometry))[0], geometry }] : L;
+  }
+  inst(id, n) { return this.one(id).map(({ geometry, material }) => { const m = new Instances(geometry, material, n); m.castShadow = m.receiveShadow = true; m.frustumCulled = false; this.S.engine.stage.add(m); return m; }); }
   // 四個燈籠的木框畫在一起
   drawLamps() { for (const m of this.lampI) { G4.forEach((k, i) => { const l = this.gates[k].lamp; l.updateMatrix(); m.setMatrixAt(i, l.matrix); }); m.count = 4; m._dirty = false; m.instanceMatrix.needsUpdate = true; } }
   signTex(ch, bg, fg, pad) { const cv = this.S.zh.drawText(ch, { size: 200, w: 256, h: 256, bg, color: fg, weight: 900, pad: pad ? .1 : .06 }), t = new THREE.CanvasTexture(cv); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; return t; }
-  // 擋住主角時溶掉：材質各拿一份自己的，不影響別人
-  fade(root) { const own = new Map(); root.userData.fade = { k: 1, list: own }; root.traverse(o => { if (!o.isMesh) return; let m = own.get(o.material); if (!m) { m = o.material.clone(); m.onBeforeCompile = o.material.onBeforeCompile; m.customProgramCacheKey = o.material.customProgramCacheKey; m.alphaHash = true; own.set(o.material, m); } o.material = m; }); (this.faders ||= []).push(root); }
+  /* 擋住主角時真的變透明（不用網點）：材質各拿一份自己的，不影響別人。
+     shader 裡照高度淡：牆腳（離地 low 公尺以下）留著，簷線（一條亮邊）也留著，其他淡到幾乎看不見。u.k 是 1＝正常、0＝全淡 */
+  fade(root, low = .7) { const own = new Map(); const u = { k: { value: 1 }, lo: { value: low } }; root.userData.fade = { k: 1, list: own, u, t: 9 }; root.traverse(o => { if (!o.isMesh) return; let m = own.get(o.material); if (!m) { m = o.material.clone(); const was = o.material.onBeforeCompile, key = o.material.customProgramCacheKey?.bind(o.material); m.onBeforeCompile = (s, r) => { was?.call(m, s, r); s.uniforms.uFk = u.k; s.uniforms.uFl = u.lo; s.vertexShader = s.vertexShader.replace('void main() {', 'varying vec3 vFw;\nvoid main() {').replace(/}\s*$/, 'vFw = (modelMatrix * vec4(transformed, 1.)).xyz;\n}'); s.fragmentShader = s.fragmentShader.replace('void main() {', 'uniform float uFk, uFl; varying vec3 vFw;\nvoid main() {').replace(/}\s*$/, 'gl_FragColor.a *= mix(max(.07, 1. - smoothstep(uFl, uFl + .55, vFw.y)), 1., uFk);\n}'); }; m.customProgramCacheKey = () => (key?.() || '') + '|fade'; own.set(o.material, m); } o.material = m; }); (this.faders ||= []).push(root); }
   // ── 重來 ──
   reset() {
-    const P = this.S.physics; for (const l of [this.oils, this.sacks, this.boxes]) { for (const o of l) o.body && P.remove(o.body); l.length = 0; } this.pools.length = 0; for (const L of this.glow) L.visible = false; for (const f of this.burn || []) f.stop(); this.burn = []; this.hp = T.camp.granary.hp; this.shakeG = 0; this.hurtLamp.visible = false; if (this.roof) { this.roof.position.y = this.roofY; this.roof.rotation.set(0, 0, 0); } this.granary.position.set(0, 0, 0);
+    const P = this.S.physics; for (const l of [this.oils, this.sacks, this.boxes]) { for (const o of l) o.body && P.remove(o.body); l.length = 0; } for (const p of this.pools.splice(0)) this.end(p); for (const L of this.glow) L.visible = false; for (const f of this.burn || []) f.stop(); this.burn = []; this.hp = T.camp.granary.hp; this.shakeG = 0; this.hurtLamp.visible = false; if (this.roof) { this.roof.position.y = this.roofY; this.roof.rotation.set(0, 0, 0); } this.granary.position.set(0, 0, 0);
     T.oilAt.forEach(([x, z], i) => this.addOil(x, z, i)); for (const [x, z, r] of T.sacksAt) { const o = { kind: 'sack', x, z, yaw: r * D, hp: 3, alive: true, shake: 0 }; o.body = P.box({ x, z, w: 1.75, d: .85, h: 1.35, yaw: o.yaw, walk: false, owner: o }); this.sacks.push(o); }
     this.addBoxes(0);
     for (const k of G4) this.alert(k, false); this.draw();
@@ -89,37 +102,49 @@ export class Camp {
     if (!o.alive) return; o.alive = false; this.S.physics.remove(o.body); this.draw(); const O = T.oil; if (!chain) this.burst('youtong', o, { x: 0, z: 0 }, 4); this.S.jars.blow({ x: o.x, z: o.z, r: O.r, dmg: O.dmg, hero: O.hero, pool: O.pool, poolR: 2.2, src: 'oil', by: 'oil', chain });
   }
   // 火池：最多 6 個，光也只有 6 盞，重複用
-  pool(x, z, r, sec, src = 'oil') {
-    const { fx } = this.S; if (this.pools.length >= 6) this.end(this.pools.shift()); fx.firePool(v3(x, 0, z), { r, life: sec }); const n = r > 2.4 ? 5 : 4, fires = []; for (let i = 0; i < n; i++) { const a = i * (6.283 / (n - 1)) + x, q = i ? r * .6 : 0; fires.push(fx.fire(v3(x + Math.cos(a) * q, .1, z + Math.sin(a) * q), { size: 1.25, life: sec - i * .2, smoke: i === 0 })); }
-    const L = this.glow.find(l => !l.visible); if (L) { L.position.set(x, .5, z); L.visible = true; } this.pools.push({ x, z, r, t: sec, tick: 0, L, fires, src });
+  pool(x, z, r, sec, src = 'oil', own = false) {
+    const { fx } = this.S; if (this.pools.length >= 6) this.end(this.pools.shift()); const flame = fx.firePool(v3(x, 0, z), { r, life: sec }); const n = r > 2.4 ? 5 : 4, fires = []; for (let i = 0; i < n; i++) { const a = i * (6.283 / (n - 1)) + x, q = i ? r * .6 : 0; fires.push(fx.fire(v3(x + Math.cos(a) * q, .1, z + Math.sin(a) * q), { size: 1.25, life: sec - i * .2, smoke: i === 0 })); }
+    const L = this.glow.find(l => !l.visible); if (L) { L.position.set(x, .5, z); L.visible = true; } this.pools.push({ x, z, r, t: sec, tick: 0, L, flame, fires, src, own });
   }
-  end(p) { if (p.L) p.L.visible = false; for (const f of p.fires) f.stop(); }
+  end(p) { if (p.L) p.L.visible = false; p.flame.stop(); for (const f of p.fires) f.stop(); }
   // 糧倉挨炸：越傷越著火，歸零就輸
   hurtGranary(v) {
-    if (this.hp <= 0 || this.S.hero.dead || this.S.over) return; const { fx, rig, sfx, engine: E } = this.S, G = T.camp.granary; this.hp = Math.max(0, this.hp - v); this.shakeG = .5; fx.debris(v3(0, 2.2, 0), v3(0, 1, 0), 10, 5, 'wood', 1.8, 1.2); rig.shakePx(8, .3); sfx.play('creak', { pos: v3() }); sfx.play('drum', { vol: .8 }); this.S.hud.granary(); window.__t.log('granary', { hp: this.hp });
+    if (this.hp <= 0 || this.S.hero.dead || this.S.over || this.S.won) return; const { fx, rig, sfx, engine: E } = this.S, G = T.camp.granary; this.hp = Math.max(0, this.hp - v); this.shakeG = .5; fx.debris(v3(0, 2.2, 0), v3(0, 1, 0), 10, 5, 'wood', 1.8, 1.2); rig.shakePx(8, .3); sfx.play('creak', { pos: v3() }); sfx.play('drum', { vol: .8 }); this.S.hud.granary(); window.__t.log('granary', { hp: this.hp });
     const want = this.hp <= 60 ? 4 : this.hp <= 140 ? 3 : this.hp <= 220 ? 1 : 0, at = [[-1.5, 3.5, .9], [1.4, 3.7, .6], [0, 4.4, -.2], [2.2, 1.4, 2]]; while (this.burn.length < want) { const [x, y, z] = at[this.burn.length]; this.burn.push(fx.fire(v3(x, y, z), { size: 1.5, smoke: true })); } this.hurtLamp.visible = want > 0; this.hurtLamp.userData.flame && (this.hurtLamp.userData.flame.size = .5 + want * .25);
-    if (this.hp <= 0) { fx.explode(v3(0, 1.4, 0), { r: 4, wood: .9, edge: this.S.flash('granary'), life: 12 }); sfx.play('explosion', { pos: v3() }); if (this.roof) E.tween(.9, k => { this.roof.position.y = this.roofY - 1.5 * k * k; this.roof.rotation.set(.12 * k, 0, .2 * k); }); this.S.onLost('granary'); }
+    if (this.hp <= 0) { fx.explode(v3(0, 1.4, 0), { r: 4, wood: .9, edge: this.S.flash('granary'), life: 12 }); sfx.play('explosion', { pos: v3() }); if (this.roof) this.S.tween(.9, k => { this.roof.position.y = this.roofY - 1.5 * k * k; this.roof.rotation.set(.12 * k, 0, .2 * k); }); this.S.onLost('granary'); }
   }
   // 碎片：用零件自己的碎片模型，飛開後沉下去
-  burst(id, o, dir, power = 3) { const l = Math.hypot(dir.x, dir.z) || 1; for (const { mesh, home } of this.W.shards(id)) { if (this.bits.length > 7) { this.bits.shift().m.removeFromParent(); } const c = Math.cos(o.yaw), s = Math.sin(o.yaw); mesh.position.set(o.x + home.x * c + home.z * s, home.y, o.z - home.x * s + home.z * c); mesh.rotation.y = o.yaw; mesh.castShadow = false; this.S.engine.stage.add(mesh); const a = Math.random() * 6.28; this.bits.push({ m: mesh, vx: dir.x / l * power * .7 + Math.cos(a) * power * .6, vy: 2.5 + Math.random() * 3, vz: dir.z / l * power * .7 + Math.sin(a) * power * .6, rx: (Math.random() - .5) * 14, rz: (Math.random() - .5) * 14, t: 0 }); } }
+  burst(id, o, dir, power = 3) { const l = Math.hypot(dir.x, dir.z) || 1; const B = this.broken[id]; if (!B) return; for (let k = 0; k < B.src.length; k++) { const home = B.src[k].home, mesh = new THREE.Object3D(); if (this.bits.length > 7) this.bits.shift(); const c = Math.cos(o.yaw), s = Math.sin(o.yaw); mesh.position.set(o.x + home.x * c + home.z * s, home.y, o.z - home.x * s + home.z * c); mesh.rotation.y = o.yaw; const a = Math.random() * 6.28; this.bits.push({ id, k, m: mesh, vx: dir.x / l * power * .7 + Math.cos(a) * power * .6, vy: 2.5 + Math.random() * 3, vz: dir.z / l * power * .7 + Math.sin(a) * power * .6, rx: (Math.random() - .5) * 14, rz: (Math.random() - .5) * 14, t: 0 }); } }
+  // 鏡頭到主角（頭、胸、腳）的連線碰到糧倉或南門就淡掉：80 毫秒淡完，不擋了 150 毫秒後才回來。用真實時間算
+  unveil() {
+    const E = this.S.engine, now = performance.now(), dt = E._manual ? 1 / 60 : Math.min(.1, (now - (this.uv || now)) / 1000); this.uv = now; const cam = E.camera.position, p = this.S.hero.c?.root.position; if (!p) return;
+    for (const r of this.faders) {
+      const f = r.userData.fade, south = r !== this.granary, B = south ? _box.set(_r0.set(-3.2, 0, 13.2), _r1.set(3.2, 5.4, 14.8)) : _box.set(_r0.set(-3.05, 0, -2.5), _r1.set(3.05, 5.15, 2.5)); let hit = false;
+      for (const y of [.1, 1, 2]) { _hit.set(p.x, y, p.z); const l = _hit.distanceTo(cam); _ray.set(cam, _dir.copy(_hit).sub(cam).divideScalar(l)); const q = _ray.intersectBox(B, _at); if (q && q.distanceTo(cam) < l - .15) { hit = true; break; } }
+      if (hit) f.t = 0; else f.t += dt; const k = f.t < .15 ? 0 : 1; if (f.k === k) continue; f.k = k ? Math.min(1, f.k + dt / .16) : Math.max(0, f.k - dt / .08); f.u.k.value = f.k; const see = f.k < 1; for (const m of f.list.values()) if (m.transparent !== see) { m.transparent = see; m.depthWrite = !see; m.needsUpdate = true; } if (r.userData.eave) r.userData.eave.visible = see;
+    }
+  }
+  // 開場時把淡掉的樣子也先編好，第一次走到屋簷下才不會頓一下
+  veil(on) { for (const r of this.faders) { const f = r.userData.fade; f.u.k.value = on ? 0 : 1; for (const m of f.list.values()) { m.transparent = on; m.depthWrite = !on; m.needsUpdate = true; } if (r.userData.eave) r.userData.eave.visible = on; } }
   // 燈籠變紅
   alert(k, on) { const g = this.gates[k]; if (g.on === on && g.set) return; g.set = true; g.on = on; g.t = 0; for (const m of g.face) { m.map = on ? g.hot : g.tex; if (m.emissive) { if (!m.emissiveMap) m.needsUpdate = true; m.emissiveMap = m.map; m.emissive.set(on ? '#ffffff' : '#ffcf90'); m.emissiveIntensity = on ? 1.5 : .8; } } }
   tick(dt) {
     if (!dt) return; const { foes, hero, fx } = this.S;
-    let hot = false; for (const p of this.pools) { p.t -= dt; const inn = Math.hypot(hero.pos.x - p.x, hero.pos.z - p.z) < p.r; if (inn) { hero.inFire = .25; hot = true; } if ((p.tick -= dt) <= 0) { p.tick = .25; foes.burnArea(p.x, p.z, p.r, T.oil.dps * .25); } } if (hot) { if ((this.sg = (this.sg ?? 0) - dt) <= 0) { this.sg = .25; hero.singe(T.jar.self * .25); } } else this.sg = .1;
+    let hot = false, own = true; for (const p of this.pools) { p.t -= dt; const inn = Math.hypot(hero.pos.x - p.x, hero.pos.z - p.z) < p.r; if (inn) { hero.inFire = .25; hot = true; own &&= p.own; } if ((p.tick -= dt) <= 0) { p.tick = .25; foes.burnArea(p.x, p.z, p.r, T.oil.dps * .25); } } if (hot) { if ((this.sg = (this.sg ?? 0) - dt) <= 0) { this.sg = .25; hero.singe(T.jar.self * .25, own); } } else this.sg = .1;
     for (let i = this.pools.length; i--;) if (this.pools[i].t <= 0) { this.end(this.pools[i]); this.pools.splice(i, 1); }
-    for (const b of this.bits) { b.t += dt; const m = b.m; if (m.position.y > .06 || b.vy > 0) { b.vy -= 20 * dt; m.position.x += b.vx * dt; m.position.y = Math.max(.05, m.position.y + b.vy * dt); m.position.z += b.vz * dt; m.rotation.x += b.rx * dt; m.rotation.z += b.rz * dt; if (m.position.y <= .05) { b.vy = b.vy < -3 ? -b.vy * .3 : 0; b.vx *= .5; b.vz *= .5; b.rx *= .4; b.rz *= .4; } } else if (b.t > 1.6) m.position.y -= dt * .6; } while (this.bits.length && this.bits[0].t > 2.6) this.bits.shift().m.removeFromParent();
+    for (const b of this.bits) { b.t += dt; const m = b.m; if (m.position.y > .06 || b.vy > 0) { b.vy -= 20 * dt; m.position.x += b.vx * dt; m.position.y = Math.max(.05, m.position.y + b.vy * dt); m.position.z += b.vz * dt; m.rotation.x += b.rx * dt; m.rotation.z += b.rz * dt; if (m.position.y <= .05) { b.vy = b.vy < -3 ? -b.vy * .3 : 0; b.vx *= .5; b.vz *= .5; b.rx *= .4; b.rz *= .4; } } else if (b.t > 1.6) m.position.y -= dt * .6; } while (this.bits.length && this.bits[0].t > 2.6) this.bits.shift(); for (const k in this.broken) this.broken[k].draw(this.bits.filter(b => b.id === k));
   }
   frame(dt) {
-    const cam = this.S.engine.camera; for (const c of this.culls) c.update(cam); _fr.setFromProjectionMatrix(_mx.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse)); for (const [q, o] of this.far) { _sp.center.setFromMatrixPosition(o.matrixWorld); _sp.radius = 1.1; q.visible = _fr.intersectsSphere(_sp); }          // 火焰和燈籠字：看不到就不畫（光照常）
+    const cam = this.S.engine.camera; for (const c of this.culls) c.update(cam); { const s = this.sky?.parent ? this.sky : this.sky = this.S.engine.scene.getObjectByName('art-sky'); if (s) s.visible = Math.asin(clamp(-cam.matrixWorld.elements[9], -1, 1)) / D + cam.fov / 2 > -6; }          // 平常往下看，看不到天空就不畫
+    _fr.setFromProjectionMatrix(_mx.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse)); for (const [q, o] of this.far) { _sp.center.setFromMatrixPosition(o.matrixWorld); _sp.radius = 1.1; q.visible = _fr.intersectsSphere(_sp); }          // 火焰和燈籠字：看不到就不畫（光照常）
     if (this.shakeG > 0) { this.shakeG = Math.max(0, this.shakeG - dt); const a = this.shakeG * .14; this.granary.position.set(Math.sin(this.shakeG * 70) * a, 0, Math.cos(this.shakeG * 57) * a); }
     let sway = false; for (const k of G4) if (this.gates[k].on) sway = true;
     for (const k of G4) { const g = this.gates[k]; if (g.on) { g.t += dt; const p = .5 + .5 * Math.sin(g.t * 11); for (const m of g.face) if (m.emissive) m.emissiveIntensity = 1.1 + p * .9; g.lamp.rotation.z = Math.sin(g.t * 13) * .1 * Math.max(0, 1 - g.t * .5); g.lamp.scale.setScalar(g.size0 + .16 * Math.max(0, 1 - g.t * 3)); } }
     if (sway) this.drawLamps();
     if (this.busy) { this.busy = false; for (const l of [this.sacks, this.boxes, this.oils]) for (const o of l) if (o.shake > 0) { o.shake = Math.max(0, o.shake - dt); this.busy = true; } this.draw(); }
-    const h = this.S.hero.pos; for (const r of this.faders) { const south = r !== this.granary, hide = south ? h.z > 8.4 && Math.abs(h.x) < 6 : Math.abs(h.x) < 4.2 && h.z < -1.2 && h.z > -7.4, f = r.userData.fade, k = hide ? .4 : 1; if (Math.abs(f.k - k) > .01) { f.k += (k - f.k) * Math.min(1, dt * 9); for (const m of f.list.values()) m.opacity = f.k > .985 ? 1 : f.k; } }
+    this.unveil();
   }
 }
-const _o = new THREE.Object3D(), _m = new THREE.Matrix4();
+const _o = new THREE.Object3D(), _m = new THREE.Matrix4(), _r0 = v3(), _r1 = v3(), _box = new THREE.Box3(), _ray = new THREE.Ray(), _hit = v3();
 
-const _fr = new THREE.Frustum(), _mx = new THREE.Matrix4(), _sp = new THREE.Sphere();
+const _dir = v3(), _at = v3(), _fr = new THREE.Frustum(), _mx = new THREE.Matrix4(), _sp = new THREE.Sphere();

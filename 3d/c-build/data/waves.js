@@ -9,7 +9,7 @@ export const SEEDS = [['n', 'w', 'e'], ['w', 'e', 'n'], ['e', 'n', 'w'], ['n', '
 export const DUSK = 20;                     // 黃昏幾秒（三句軍令在 0、6、12 秒）
 // t＝黃昏開始後幾秒出兵；sq＝[入口, 兵種, 人數]
 export const WAVES = [
-  { t: 20, sq: [['A', 'foot', 12]] },
+  { t: 20, sq: [['A', 'foot', 15]] },
   { t: 45, sq: [['A', 'foot', 8], ['A', 'bow', 4], ['B', 'horse', 4]], tip: ['【弓手】來了！躲到【柵】欄後面，靠近再打！', 'Archers! Hide behind the fence and get close!'] },
   { t: 78, sq: [['A', 'foot', 8], ['A', 'bow', 4], ['B', 'horse', 3]], tip: ['人很多！把他們引到【坑】和【油】那邊！', 'So many! Lead them to the pits and oil!'] },
   { t: 175, boss: true, sq: [['C', 'boss', 1], ['C', 'foot', 4], ['C', 'horse', 2]] },

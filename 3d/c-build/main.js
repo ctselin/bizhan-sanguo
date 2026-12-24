@@ -9,7 +9,7 @@ import { Rings } from '../core/ground.js';
 import { create as createFx } from '../core/fx.js';
 import { createSfx } from '../core/sfx.js';
 import * as zh from '../core/zh.js';
-import { CAP, KEYS, G as GL, QUIP, cry, CRY_CHARS } from './data/glyphs.js';
+import { CAP, KEYS, MATS, G as GL, QUIP, cry, CRY_CHARS } from './data/glyphs.js';
 import { START, NORTH, SLOTS, TUNE, BRIDGE, FLAG } from './data/level1.js';
 import { World, height } from './world.js';
 import { Build } from './build.js';
@@ -20,25 +20,51 @@ import { UI, BUTTONS } from './ui.js';
 import { Shade } from './shade.js';
 import { Night } from './night.js';
 import { Flags } from './flags.js';
+import { Marks, Gap } from './marks.js';
+import { Cull } from './cull.js';
 import { End } from './end.js';
+import { Faces } from './face.js';
+import { joinSkin } from './ink.js';
 import { GATES } from './data/waves.js';
 import { loadBoss } from './boss.js';
-import { warmHorses } from './horse.js';
+import { warmHorses, freeBones } from './horse.js';
 import * as SAVE from '../core/save.js';
-import { named } from '../core/name.js';
+import { wantsOpen, loadOpen, playOpen, flagOf } from './open.js';
 
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
 const engine = await createEngine({ title: '一夜築城', art: 'paint', time: 'day', shadowHalf: 16 }); await zh.load();
 const physics = new Physics(engine, { ground: height, bounds: { x0: -29, x1: 29, z0: -29.5, z1: 29 } }), input = new Input(engine, { buttons: BUTTONS, holdTime: .15 }); zh.bindInput(input);
-const CAM = { dist: 11.5, pitch: 50, fov: 45, lead: 2, look: .9, minPitch: 36, maxPitch: 70, zoomMin: 9, zoomMax: 18, portrait: { dist: 15.5, fov: 52, pitch: 54 } }, rig = new CameraRig(engine, { mode: 'free', input, physics, snap: 45, rotate: true, ...CAM });
+// 走路和打鬥：低一點、近一點，看得到臉和動作（CAM 白天、CAMN 夜裡、CAMN.wide 守旗時兩個人都要入鏡）；放東西：從高處看，位置才選得準（CAMP）。?cam=old＝舊的高度，拿來對照
+const OLD = new URLSearchParams(location.search).get('cam') === 'old', cam = (dist, pitch, pd, pp, o) => ({ fov: 45, lead: 2, look: .9, minPitch: 24, maxPitch: 70, zoomMin: 7.5, zoomMax: 18, dist, pitch, ...o, portrait: { fov: 52, dist: pd, pitch: pp } });
+const CAM = OLD ? cam(11.5, 50, 15.5, 54) : cam(9.8, 38, 13.2, 42), CAM0 = OLD ? cam(13, 44, 17, 48) : cam(11, 33, 14.6, 37), CAMP = cam(14.5, 60, 18.5, 62), CAMN = OLD ? cam(14.5, 41, 18, 47, { lead: 3 }) : cam(12.3, 30, 15.3, 36, { lead: 3 }), CAMW = OLD ? cam(16, 41, 19.8, 47) : cam(13.6, 31, 16.8, 37), SWAP = .4;
+const rig = new CameraRig(engine, { mode: 'free', input, physics, snap: 45, rotate: true, ...CAM });
 const chars = new CharLib(engine, { physics, shadows: 0 }), sfx = createSfx(), fx = createFx(engine.scene, engine.camera, engine.art, { ground: height }); fx.onPunch = (x, y, s) => engine.post?.punch?.(x, y, s * .6); const ui = new UI(engine, input);
 
 class Game extends Emitter {
   constructor() {
-    super(); Object.assign(this, { engine, physics, input, rig, chars, sfx, fx, ui, G: GROUP, res: { 木: 2, 石: 0, 水: 0, 火: 0 }, found: new Set(), flagHp: FLAG, phase: 'start', step: 'chop', t: 0, sunT: null, sunMax: 1, tearing: false, over: false, squads: 0, eye: { pos: V(), x: 0, z: 0 } });
-    this.world = new World(this); this.build = new Build(this); this.hero = new Player(this); this.foes = new Foes(this); this.paths = new Paths(this); this.night = new Night(this); this.end = new End(this); const p = SAVE.load().player; this.flagChar = p.src === 'default' || !p.flag ? '帥' : p.flag;
+    super(); Object.assign(this, { engine, physics, input, rig, chars, sfx, fx, ui, G: GROUP, res: { 木: 2, 石: 0, 水: 0, 火: 0 }, found: new Set(), words: new Set(), round: 0, live: new Set(), downs: 0, flagHp: FLAG, phase: 'start', step: 'chop', t: 0, sunT: null, sunMax: 1, tearing: false, over: false, squads: 0, eye: { pos: V(), x: 0, z: 0 } });
+    this.world = new World(this); this.build = new Build(this); this.hero = new Player(this); this.foes = new Foes(this); this.paths = new Paths(this); this.night = new Night(this); this.end = new End(this); this.flagChar = flagOf();
   }
   log(e, d) { window.__t.log(e, d); }
+  // 這一局自己建的貼圖和材質（文字、旗面、墨線）；離開時丟掉，重開很多次也不會越積越多
+  own(...o) { (this.owned ||= []).push(...o); return o[0]; }
+  dispose() { for (const f of this._offs || []) f(); this.paths.dispose(); this.night.clear(); for (const f of this.torches || []) engine.art.untrackFire?.(f); for (const o of this.owned || []) o.dispose(); this.owned = [];
+    engine.stage.traverse(o => { if (!o.isMesh) return; if (o.userData.text) { o.material.map?.dispose(); o.material.dispose(); } if (o.isSkinnedMesh) o.skeleton?.dispose(); }); for (const r of this.warm || []) freeBones(r); }
+  // 爆炸框大字（約 0.25 秒）。只有三種時候：陷阱或滾石一次打倒三個以上（轟）、柵門石牆被撞破（砰）、波才破防（破）。
+  // 直式也會出：fx.boom 會照畫面寬縮小。
+  // 合字特效還在就不出；看不到出事的地方也不出；沒中文測試改用原本的英文字。真的有出才回傳 true
+  boom(ch, p, gap = .5) {
+    const t = engine.time.real.t, I = fx.items; if (zh.nozh() || this.opening || t - (this.boomT ?? -9) < gap || I.some(i => i.st === 'fuse')) return false; const s = rig.toScreen(p, 0); if (!s.on) return false; const n = I.length; fx.boom(ch, p); if (fx.items.length === n) return false;
+    this.boomT = t; fx.items = fx.items.filter(i => i.st !== 'word'); ui.sayEl.classList.add('wait'); this.later(.27, () => ui.sayEl.classList.remove('wait')); this.log('boom', { ch }); return true;
+  }
+  // 只在「這一輪」有效的計時：重試、重開以後，上一輪排好的事不會再發生
+  later(sec, fn, clock = engine.time.real) { const r = this.round; return engine.after(sec, () => { if (this.round === r) fn(); }, clock); }
+  // 會跨好幾格的動作（人收走、火罐滾、呂布橫掃、下雨）：重試時一起取消，clean 把留在場上的東西收掉
+  tween(sec, fn, { done, clean, ...o } = {}) { const it = { clean }, L = this.live; it.off = engine.tween(sec, fn, { ...o, done: () => { L.delete(it); done?.(); } }); L.add(it); }
+  every(fn, clean) { const it = { clean, off: engine.onTick(fn) }, L = this.live; L.add(it); return () => { it.off(); L.delete(it); clean?.(); }; }
+  stopLive() { for (const it of this.live) { it.off(); it.clean?.(); } this.live.clear(); physics.shots.clear(); ui.sayEl.classList.remove('wait'); }
+  // 這個字拼得出來嗎（字訣都學到了）
+  knows(ch) { return (zh.parts(ch) || []).every(p => MATS.includes(p) || this.found.has(p)); }
   // ── 材料 ──
   can(c) { for (const k in c) if (this.res[k] < c[k]) return false; return true; }
   pay(c) { if (!this.can(c)) { ui.poor(c); return false; } for (const k in c) this.res[k] -= c[k]; ui.res(); return true; }
@@ -47,37 +73,46 @@ class Game extends Emitter {
   learn(ch, pos) { if (this.found.has(ch)) return; this.found.add(ch); this.log('found', { ch }); zh.seen(ch); if (pos) { fx.char(zh.nozh() ? '!' : zh.show(ch), V(pos.x, (pos.y || 1) + .9, pos.z), { level: 4, color: 'gold' }); ui.fly(ch, 1, pos, true); } sfx.play('uiOk', { level: 3 }); ui._paint(); this.emit('learn', ch); }
   no(why, q) { ui.no(why, q); sfx.play('uiWrong', { vol: .8 }); rig.shakePx(2, .15); }
   // 夜裡鏡頭拉遠、放低一點，遠處的人和旗子才看得到
-  cam(sec = .35) { rig.set(this.night.on ? { ...CAM, dist: 14.5, pitch: 41, lead: 3, portrait: { ...CAM.portrait, dist: 18, pitch: 47 } } : { ...CAM }, sec); }
-  hitFlag(d, c) { if (this.over || this.night.won) return; if (c?.data.squad?.rush) d += c.data.wave > 0 ? TUNE.rushHit : 4; this.flagHp = Math.max(0, this.flagHp - d); if (this.t - (this.flagT ?? -9) > 9) { this.flagT = this.t; ui.say('帥旗被打了，快回來！', 'They are hitting the flag! Come back!', 2.6); } sfx.play('hitWood', { pos: V(0, 1, 0), level: 3 }); fx.hit(V(0, 1.2, 0), V(0, 0, 1), 2, 'wood', { ink: false }); if (this.flagHp <= 0) this.end.lose(c); }
+  cam(sec = SWAP) { if (this.hero.mode === 'place') return rig.set({ ...CAMP }, sec); const C = !this.night.on ? CAM : this.wide ? CAMW : CAMN; rig.set(this.guard ? { ...C, lead: 0 } : { ...C }, sec); }
+  hitFlag(d, c) { if (this.over || this.night.won) return; if (c?.data.squad?.rush) d += c.data.wave > 0 ? TUNE.rushHit : 4; this.flagHp = Math.max(0, this.flagHp - d); this.flagT = this.t; ui.alarm();  sfx.play('hitWood', { pos: V(0, 1, 0), level: 3 }); fx.hit(V(0, 1.2, 0), V(0, 0, 1), 2, 'wood', { ink: false }); if (this.flagHp <= 0) this.end.lose(c); }
   // ── 合字的結果 ──
   made(r, parts) {
     const h = this.hero.h, f = h.fwd, at = V(h.pos.x + f.x * 2.2, 0, h.pos.z + f.z * 2.2); ui.guide = null; if (this.ui.hintId === 'craft') ui.hint(null); this.log('glyph', { ch: r.char || null, parts: parts.join(''), ok: !!r.ok, order: r.order, kind: r.kind });
     if (!r.ok) { ui.tried.add(parts.join('')); ui.card(r); this.build.blob(at.x, at.z); return ui.say(...QUIP.blob); }
-    ui.sayEl.classList.remove('on'); const ch = r.char, first = !ui.made[ch], q = QUIP[ch]; ui.made[ch] = true; ui.card(r); if (first) this.ink(15); if (!GL[ch].instant || ch !== '呂') ui.remember(ch); if (this.night.started && !this.build.fresh.has(ch)) { this.build.fresh.add(ch); this.build.free = ch; } const n = parts.length > 1 ? [parts[0], parts[1]] : [ch, ch]; if (r.order === 'swapped') n.reverse();
-    if (!zh.nozh()) fx.fuse(zh.show(n[0]), zh.show(n[1]), zh.show(ch), h.pos, { h: 2.5, size: 2, color: r.kind === 'odd' ? 'white' : 'gold' }); sfx.play('fuse', { pos: h.pos, level: 3 }); engine.after(.28, () => { sfx.play('inkRise', { pos: at }); this.use(ch); }, engine.time.real); if (q && first) engine.after(.8, () => ui.say(...q), engine.time.real); this.emit('made', ch);
+    ui.sayEl.classList.remove('on'); const ch = r.char, first = !ui.made[ch], q = QUIP[ch]; ui.made[ch] = true; this.words.add(ch); ui.card(r); if (first) this.ink(15); if (!GL[ch].instant || ch !== '呂') ui.remember(ch); if (this.night.started && !this.build.fresh.has(ch)) { this.build.fresh.add(ch); this.build.free = ch; }
+    if (!zh.nozh()) fx.fuse((r.parts || parts).map(x => zh.show(x)), zh.show(ch), h.pos, { lay: r.lay, h: 2.5, size: 2, color: r.kind === 'odd' ? 'white' : 'gold' }); sfx.play('fuse', { pos: h.pos, level: 3 }); this.later(.28, () => { sfx.play('inkRise', { pos: at }); this.use(ch); }); if (q && first) this.later(.8, () => ui.say(...q)); this.emit('made', ch);
   }
   use(ch) {
-    if (this.over) return; if (ch === '沐') { if (!this.pay(GL.沐.cost)) return; const f = this.hero.h.fwd, p = this.hero.h.pos; return this.build.rain(p.x + f.x * 3, p.z + f.z * 3); } if (ch === '呂') { if (this.build.lv) return ui.say(...QUIP.呂2); return this.build.lubu(this.hero.h); }
-    if (!this.can(GL[ch].cost)) return ui.poor(GL[ch].cost); if (GL[ch].max && [...this.build.grid.items.values()].filter(o => o.ch === ch).length >= GL[ch].max) return this.no('已經夠多了', this.hero.h.pos); this.tear(false); this.hero.startPlace(ch); ui.mode('place'); ui.input.button('main').set({ badge: ui._afford(ch) }); rig.set({ dist: 14.5, pitch: 60, portrait: { dist: 18.5, pitch: 62 } }, .3); this.log('placing', { ch }); this.emit('placing', ch);
+    if (this.over || !this.knows(ch)) return; if (ch === '沐') { if (!this.pay(GL.沐.cost)) return; const f = this.hero.h.fwd, p = this.hero.h.pos; return this.build.rain(p.x + f.x * 3, p.z + f.z * 3); } if (ch === '呂') { if (this.build.lv) return ui.say(...QUIP.呂2); return this.build.lubu(this.hero.h); }
+    if (!this.can(GL[ch].cost)) return ui.poor(GL[ch].cost); if (GL[ch].max && [...this.build.grid.items.values()].filter(o => o.ch === ch).length >= GL[ch].max) return this.no('已經夠多了', this.hero.h.pos); this.tear(false); this.hero.startPlace(ch); ui.mode('place'); ui.input.button('main').set({ badge: ui._afford(ch) }); this.cam(); this.log('placing', { ch }); this.emit('placing', ch);
   }
   endPlace() { if (this.hero.mode !== 'place') return; this.hero.mode = 'act'; this.hero.job = this.hero.want = null; this.build.preview(null); ui.mode('act'); this.cam(); this.emit('placed', this.hero.P); }
   tear(on) { if (this.tearing === on) return; this.tearing = on; this.hero.face = null; if (on) { ui.goal('對著要拆的東西按「拆」，按 ✕ 離開', 'Hit "Remove" on a building. ✕ to stop.'); ui.btn('act', '✕', 'Done'); ui.actKey = 'tear'; input.button('act').set({ hidden: false, glow: false }); } else { ui.actKey = null; input.button('act').set({ hidden: true }); this._goal(); } }
   // ── 每次邏輯 ──
   tick(dt) {
-    this.t += dt; const h = this.hero; if (this.over) return; if (h.mode === 'act' && !ui.open) { if (this.tearing) { if (input.take('act')) this.tear(false); } if (input.take('craft')) { this.tear(false); ui.show(); } for (const i of [1, 2, 3]) if (input.take('q' + i) && ui.recent[i - 1]) this.use(ui.recent[i - 1]); }
-    if (ui.open && input.take('craft')) ui.close(); this.world.tick(dt); h.tick(dt); this.build.tick(dt); this.foes.tick(dt); this._script(dt); this.night.tick(dt);
+    this.t += dt; const h = this.hero; if (this.over) return; if (h.mode === 'act' && !ui.open) { if (this.tearing) { if (input.take('act')) this.tear(false); } if (input.take('craft')) { this.tear(false); ui.show(); } for (const i of [1, 2, 3]) if (input.take('q' + i) && ui.shown?.[i - 1]) this.use(ui.shown[i - 1]); }
+    if (ui.open && input.take('craft')) ui.close(); this.world.tick(dt); h.tick(dt); this.build.tick(dt); this.foes.tick(dt); this._script(dt); this.night.tick(dt); this.marks.tick(dt); this.gap.tick(dt); this._guard(dt);
   }
-  frame(dt) { this.world.frame(); this.build.frame(dt * engine.time.world.rate); this.paths.frame(dt * engine.time.world.rate); this.night.frame(dt * engine.time.world.rate); this.flags.frame(dt * engine.time.world.rate); this.foes.frame(dt * engine.time.world.rate); ui.frame(dt); this._look(dt); sfx.listener(engine.camera, this.hero.h.pos); sfx.speed(engine.time.world.rate || .05); fx.update(dt * engine.time.world.rate, dt); }
+  frame(dt) { this.world.frame(dt); this.marks.frame(dt * engine.time.world.rate); this.gap.frame(dt); this.build.frame(dt * engine.time.world.rate); this.paths.frame(dt * engine.time.world.rate); this.night.frame(dt * engine.time.world.rate); this.flags.frame(dt * engine.time.world.rate); this.foes.frame(dt * engine.time.world.rate); ui.frame(dt); this._look(dt); ui.faces.frame(dt); this.cull.frame(); sfx.listener(engine.camera, this.hero.h.pos); sfx.speed(engine.time.world.rate || .05); fx.update(dt * engine.time.world.rate, dt); }
+  // 帥旗旁邊有敵人、主角又在附近＝守旗：鏡頭同時顧到主角和旗根
+  _guard(dt) { if ((this.gw = (this.gw || 0) - dt) > 0) return; this.gw = .2; const N = this.night, p = this.hero.h.pos, d = Math.hypot(p.x, p.z); let near = this.t - (this.flagT ?? -9) < 3; for (const c of this.foes.list) if (c.data.hp > 0 && !c.data.pit) near ||= Math.hypot(c.pos.x, c.pos.z) < (c.data.boss ? 17 : 9.5); if (N.started && !N.won && !this.over && near && d < (this.guard ? 17 : 14)) this.guardT = 1.4; else this.guardT = (this.guardT || 0) - .2; const on = this.guardT > 0; if (on !== !!this.guard) { this.guard = on; if (!on) this.wide = false; if (this.hero.mode === 'act' && !this.view) this.cam(.6); } }
+  // 兩點放進畫面中間那一塊（橫 24～74%、直 30～76%），放不下先拉遠一成，再放不下就保住主角
+  _pair(p) {
+    const cam = engine.camera, m = cam.matrixWorld.elements, L = this.eye.pos, port = engine.size.portrait, X = port ? [.16, .84] : [.24, .74], Y = port ? [.34, .67] : [.30, .76], T = Math.tan(cam.fov * Math.PI / 360), A = T * cam.aspect, ox = cam.position.x - L.x, oy = cam.position.y, oz = cam.position.z - L.z, n = Math.hypot(m[8], m[10]) || 1, fx = -m[8] / n, fz = -m[10] / n; let lx = p.x / 2, lz = p.z / 2;
+    const see = (x, y, z) => { const a = x - lx - ox, b = y - oy, c = z - lz - oz, w = Math.max(1, -(a * m[8] + b * m[9] + c * m[10])); return [.5 + (a * m[0] + b * m[1] + c * m[2]) / (w * A) / 2, .5 - (a * m[4] + b * m[5] + c * m[6]) / (w * T) / 2, w]; }, move = (sx, sy, w) => { const a = -sx * 2 * w * A, b = sy * 2 * w * T / Math.max(.4, m[9]); lx += m[0] * a + fx * b; lz += m[2] * a + fz * b; };
+    let a, b; for (let i = 0; i < 4; i++) { a = see(p.x, p.y + .9, p.z); b = see(0, .1, 0); move((X[0] + X[1]) / 2 - (a[0] + b[0]) / 2, (Y[0] + Y[1]) / 2 - (a[1] + b[1]) / 2, (a[2] + b[2]) / 2); } a = see(p.x, p.y + .9, p.z); b = see(0, .1, 0); const over = Math.max(Math.abs(a[0] - b[0]) / (X[1] - X[0]), Math.abs(a[1] - b[1]) / (Y[1] - Y[0]));
+    if (over > 1) move(clamp(a[0], X[0], X[1]) - a[0], clamp(a[1], Y[0], Y[1]) - a[1], a[2]); const wide = over > (this.wide ? .82 : .98); if (wide !== !!this.wide && this.hero.mode === 'act') { this.wide = wide; this.cam(.6); } return { x: lx - p.x, z: lz - p.z };
+  }
   // 鏡頭看的點：平常是主角；有事要看就往那邊偏（最多 3.6 公尺，主角一定留在畫面裡）；放東西時看主角和墨影的中間；開字盤時把主角讓到沒被字盤蓋住的地方
   _look(dt) {
-    const p = this.hero.h.root.position, q = this.hero.mode === 'place' && this.build.pv, L = this.eye, port = engine.size.portrait; const F = this.focus; let ox = 0, oz = 0, slow = false; if (F && (F.t -= dt) > 0 && !q && !ui.open) { ox = (F.x - p.x) * F.k; oz = (F.z - p.z) * F.k; const n = Math.hypot(ox, oz), m = F.far || 3.6, c = m / Math.max(m, n); ox *= c; oz *= c; } else if (q) { ox = (q.x - p.x) * .5; oz = (q.z - p.z) * .5; } else if (ui.open) { const r = rig.dir({ x: 1, y: 0 }), f = rig.dir({ x: 0, y: 1 }), a = port ? 0 : 4, b = port ? -2.6 : .6; ox = r.x * a + f.x * b; oz = r.z * a + f.z * b; } else if (this.night.started) { let n = 0, x = 0, z = 0; for (const c of this.foes.list) { const dx = c.pos.x - p.x, dz = c.pos.z - p.z, d = Math.hypot(dx, dz); if (c.data.hp > 0 && d < 17) { const w = 1 / (3 + d); n += w; x += dx * w; z += dz * w; } } if (n) { ox = x / n * .5; oz = z / n * .5; const l = Math.hypot(ox, oz), c = 2.5 / Math.max(2.5, l); ox *= c; oz *= c; slow = true; } }
-    if (this.view) { const k = 1 - Math.exp(-5 * dt); L.pos.x += (this.view.x - L.pos.x) * k; L.pos.y += -L.pos.y * k; L.pos.z += (this.view.z - L.pos.z) * k; return; } const k = 1 - Math.exp(-(F?.t > 0 ? 4 : slow || this.night.started ? 2.5 : 9) * dt); L.x += (ox - L.x) * k; L.z += (oz - L.z) * k; L.pos.set(p.x + L.x, p.y, p.z + L.z);
+    const p = this.hero.h.root.position, q = this.hero.mode === 'place' && this.build.pv, L = this.eye, port = engine.size.portrait; const F = this.focus; let ox = 0, oz = 0, slow = false; if (F && (F.t -= dt) > 0 && !q && !ui.open) { ox = (F.x - p.x) * F.k; oz = (F.z - p.z) * F.k; const n = Math.hypot(ox, oz), m = F.far || 3.6, c = m / Math.max(m, n); ox *= c; oz *= c; } else if (q) { ox = (q.x - p.x) * .5; oz = (q.z - p.z) * .5; } else if (ui.open) { const r = rig.dir({ x: 1, y: 0 }), f = rig.dir({ x: 0, y: 1 }), a = port ? 0 : 4, b = port ? -2.6 : .6; ox = r.x * a + f.x * b; oz = r.z * a + f.z * b; } else if (this.guard && !this.view) { const q = this._pair(p); ox = q.x; oz = q.z; slow = true; } else if (this.night.started) { let n = 0, x = 0, z = 0; for (const c of this.foes.list) { const dx = c.pos.x - p.x, dz = c.pos.z - p.z, d = Math.hypot(dx, dz); if (c.data.hp > 0 && d < 17) { const w = 1 / (3 + d); n += w; x += dx * w; z += dz * w; } } if (n) { ox = x / n * .5; oz = z / n * .5; const l = Math.hypot(ox, oz), c = 2.5 / Math.max(2.5, l); ox *= c; oz *= c; slow = true; } }
+    if (this.view) { const k = 1 - Math.exp(-5 * dt); L.pos.x += (this.view.x - L.pos.x) * k; L.pos.y += -L.pos.y * k; L.pos.z += (this.view.z - L.pos.z) * k; return; } const k = 1 - Math.exp(-(F?.t > 0 ? 4 : this.guard ? 3.4 : slow || this.night.started ? 2.5 : 9) * dt); L.x += (ox - L.x) * k; L.z += (oz - L.z) * k; L.pos.set(p.x + L.x, p.y, p.z + L.z);
   }
-  _goal() { const G = { chop: ['砍倒大樹，砸扁他們！', 'Chop the tree down on them!'], book: ['撿起竹簡「冊」', 'Grab the bamboo scroll'], craft: ['按「合」，拼出 木＋冊', 'Tap Craft: 木 + 冊'], lay: ['按住「放」，往缺口跑', 'Hold Place and run along the gap'], watch: ['看墨線：敵人改路了！', 'Ink line: they changed course!'], free: ['天黑前把洞補好！', 'Plug the gaps before dark!'] }[this.step]; if (G) ui.goal(...G); }
-  _to(s) { this.step = s; this.stepT = 0; this._goal(); this.log('step', { s }); }
-  // ── 開場 30 秒 ──
+  _goal() { const G = { chop: ['砍倒大樹，砸扁他們！', 'Chop the tree down on them!'], book: ['撿起竹簡「冊」', 'Grab the bamboo scroll'], craft: ['按「合」，拼出 木＋冊', 'Tap Craft: 木 + 冊'], lay: ['按住「放」，往缺口跑', 'Hold Place and run along the gap'], watch: ['看墨線：敵人改路了！', 'Ink line: they changed course!'], free: ['天黑前把洞補好！', 'Plug the gaps before dark!'] }[this.step]; if (G) ui.goal(...G); else this.night.line(true); }
+  _to(s) { if (this.step === 'night') return; this.step = s; this.stepT = 0; this._goal(); this.log('step', { s }); }
+  // ── 開場 30 秒 ──（入夜以後全部交給 night.js，白天的腳本不能再跑）
   _script(dt) {
-    this.stepT = (this.stepT || 0) + dt; const s = this.step, t = this.t;
+    this.stepT = (this.stepT || 0) + dt; if (this.step === 'night') return; const s = this.step, t = this.t;
     if (!this.found.has('冊') && !this.bookOut && t >= TUNE.bookLate) { this._book(null); ui.say('冊，就是綁成一排的竹片。木加冊，試試看。', '冊 is a row of bamboo strips. Try 木 + 冊.', 5); }
     if (s === 'lay') { if (this.build.counts.柵 >= 2) { this._marks(false); this._to('watch'); rig.set({ dist: 17.5, pitch: 54, portrait: { dist: 21, pitch: 58 } }, .7); this.focus = { x: 0, z: -14.5, k: .6, t: 7 }; this.foes.squad(3, 0, -21.5, { angry: false, calm: true }); } else if (this.stepT > 14 && !this.nudge) { this.nudge = true; ui.say('按住「放」不要放開，再跑。', 'Keep holding Place while you run.'); } }
     if (s !== 'free' && (s === 'watch' && this.stepT > 7.5 || t > 60)) this._free();
@@ -85,31 +120,31 @@ class Game extends Emitter {
   }
   _book(p) { this.bookOut = true; const h = this.hero.h.pos; if (p) this.world.scroll('冊', p.x, p.z, true, V(p.x, 1, p.z)); else this.world.scroll('冊', clamp(h.x + (h.x > 0 ? -1 : 1), -6, 6), h.z + 1, true, V(3.6, 1.6, 2.6)); if (this.step === 'chop') this._to('book'); }
   // 黃圈只標兩格：正中間，加上敵人現在要走的那一邊。補上以後敵人一定得換邊，路線彎得很明顯
-  _marks(on) { this.marks?.forEach(r => r.remove()); this.marks = null; if (!on) return; const q = this.paths.pts?.find(p => p.z > -10), side = (q?.x ?? 1) >= 0 ? 2 : -2; this.want2 = SLOTS.filter(s => s[3] === 'n' && this.build.grid.can('柵', s[0], s[1], s[2]).ok).sort((a, b) => Math.abs(a[0] - side * .6) - Math.abs(b[0] - side * .6)).slice(0, 2); this.marks = this.want2.map(s => this.rings.add({ x: s[0], z: s[1], r: .95, color: 0xffc83a, pulse: true })); }
+  _marks(on) { this.dotsY?.forEach(r => r.remove()); this.dotsY = null; if (!on) return; const q = this.paths.pts?.find(p => p.z > -10), side = (q?.x ?? 1) >= 0 ? 2 : -2; this.want2 = SLOTS.filter(s => s[3] === 'n' && this.build.grid.can('柵', s[0], s[1], s[2]).ok).sort((a, b) => Math.abs(a[0] - side * .6) - Math.abs(b[0] - side * .6)).slice(0, 2); this.dotsY = this.want2.map(s => this.rings.add({ x: s[0], z: s[1], r: .95, color: 0xffc83a, pulse: true })); }
   _free() { if (this.hero.mode === 'act') rig.set({ ...CAM }, 1); this.foes.list.forEach(c => { c.data.calm = false; }); this.phase = 'free'; this.freeT = 0; this.nextSquad = 22; this.sunMax = 50; this.sunT = 50; this._marks(false); this.paths.show(true); this._to('free'); this.learn('小', V(CARTX + .4, 1.4, 2.8)); engine.after(.25, () => this.learn('大', V(CARTX - .4, 1.4, 2.8))); ui.say('天黑以前把洞補起來。上面小，下面大，會怎樣？自己試。', 'Plug the holes before dark. Small on top, big below... what happens? Try it.', 6); }
   start() {
-    ui.hint('main'); this._goal(); this.focus = { x: 0, z: -14.5, k: .5, t: 4.6 }; const F = START.scouts.map(([x, z], i) => { const c = this.foes.spawn(x, z, { angry: true }); let wait = 1.5, cry = false; c.face(0, 1); c.data.script = (c, dt) => { if (c.pos.z < START.stop - i * 1.1) { c.body.vel.x = 0; c.body.vel.z = 3; c.face(0, 1); c.locomote(0, 3); return; } c.body.vel.x = c.body.vel.z = 0; if (!cry) { cry = true; c.play('cheer', { fade: .12, speed: 1.3 }); sfx.play('shout', { pos: c.pos, level: 3 }); } if ((wait -= dt) <= 0) { c.data.script = null; c.data.aggro = 8; c.play('idle'); } }; return c; }); engine.after(.35, () => this.foes.say(F[0], '嘿！', 'red', 1.2));
+    ui.hint('main'); this._goal(); this.focus = { x: START.stops[0][0], z: START.stops[0][1] - 1, k: engine.size.portrait ? .38 : .5, t: 5.5 }; const F = START.scouts.map(([x, z], i) => { const c = this.foes.spawn(x, z, { angry: true }), [sx, sz] = START.stops[i]; let wait = START.wait + i * .5, cry = false; c.face(sx - x, sz - z); c.data.script = (c, dt) => { const dx = sx - c.pos.x, dz = sz - c.pos.z, l = Math.hypot(dx, dz); if (l > .25 && !cry) { c.body.vel.x = dx / l * 3.6; c.body.vel.z = dz / l * 3.6; c.face(dx, dz); c.locomote(c.body.vel.x, c.body.vel.z, c.data.gait); return; } c.body.vel.x = c.body.vel.z = 0; c.face(this.hero.h.pos.x - c.pos.x, this.hero.h.pos.z - c.pos.z, 8); if (!cry) { cry = true; c.play('cheer', { fade: .12, speed: 1.3, loop: true }); sfx.play('shout', { pos: c.pos, level: 3 }); } if ((wait -= dt) <= 0) { c.data.script = null; c.data.aggro = 8; c.play('idle'); } }; return c; }); engine.after(.35, () => this.foes.say(F[0], '嘿！', 'red', 1.6));
     this.on('kill', c => { if (!this.found.has('冊') && !this.bookOut && F.includes(c)) this.bookOut = true, engine.after(.45, () => this._book(V(clamp(c.pos.x, -5, 5) + .9, 0, c.pos.z))); }); this.on('tree', () => { if (ui.hintId === 'main') ui.hint(null); });
     this.on('learn', ch => { if (ch !== '冊') return; ui.guide = ['木', '冊']; ui.hint('craft'); this._to('craft'); if (this.t < TUNE.bookLate) ui.say('冊，就是綁成一排的竹片。木加冊，試試看。', '冊 is a row of bamboo strips. Try 木 + 冊.', 5); });
     this.on('placing', ch => { if (ch === '柵' && this.step === 'craft') { this._to('lay'); this.paths.show(true); this._marks(true); ui.hint('main'); } }); this.on('placed', () => { if (ui.hintId === 'main') ui.hint(null); if (this.step === 'lay' && !(this.build.counts.柵 >= 2)) this.lay2 = true; });
-     this.on('repath', b => { if (this.step === 'night' || this.step === 'free' || this.step === 'watch' || this.step === 'lay') { fx.word(cry('繞路！'), V(b.x, 1.6, b.z), { size: 1.2, color: 'orange', hold: 1 }); } }); this.on('done', o => { if (o.ch === '坑') this.ui.say('坑在柵欄外面，敵人看不出來。', "The pit is hidden. They can't see it."); });
+     this.on('repath', b => { if (this.step === 'night' || this.step === 'free' || this.step === 'watch' || this.step === 'lay') { const N = this.night.started; if (N && this.t - (this.doneT ?? -9) > 2.5 || this.t - (this.wayT ?? -9) < (N ? 5 : 1.2)) return; this.wayT = this.t; fx.word(cry('繞路！'), V(b.x, 1.6, b.z), { size: N ? .8 : 1.2, color: 'orange', hold: N ? .7 : 1 }); } }); this.on('done', o => { this.doneT = this.t; if (o.ch === '坑') this.ui.say('坑在柵欄外面，敵人看不出來。', "The pit is hidden. They can't see it."); });
   }
 }
 const CARTX = 4.2; let game = null;
 engine.define('camp', {
   async load() {
-    const g = game = new Game(); window.camp = g; await chars.init(); await Promise.all([g.hero.load(), g.foes.load(), chars.define('jy', { url: 'jianyong.glb', dummy: { gear: 'none', detail: 1, color: 0x3e6a52 } })]);
-    g.flow = new Flow(engine, { size: 60 }); g.rings = new Rings(engine, { ground: height, max: 60 }); g.shade = new Shade(g); await g.world.load(); g.build.load(); g.flags = new Flags(g); g.paths.load(); g.flow.type('foot', { goal: { x: .5, z: .5 }, speed: TUNE.foot.speed, dps: 5, rule: o => o.name === '尖' ? { slow: .5 } : null }); g.flow.type('horse', { goal: { x: .5, z: .5 }, speed: TUNE.horse.speed, dps: 0, rule: o => o.name === '尖' ? (g.foes.known.has(o.id) ? { block: true } : { free: true }) : null }); g.flow.update(); g.night.load();
-    const shaft = new THREE.CylinderGeometry(.018, .018, .8, 5).rotateX(Math.PI / 2), arrow = physics.view('arrow', shaft, engine.mat('wood', { color: '#2c2018' }), 24); arrow.castShadow = true; await fx.preload(CRY_CHARS() + (zh.nozh() ? '' : '冊小大口土亢由反尖柵油炎磊板斧墨+25')); fx.prewarm(engine.renderer);
-    await loadBoss(g); engine.prewarm(() => g.world.W.mesh('xing', 'xing_fruit')); engine.prewarm(warmHorses);      // 半路才出現的東西先畫一次，第一次出現不會卡
+    const g = game = new Game(); window.camp = g; await chars.init(); await Promise.all([g.hero.load(), g.foes.load(), chars.define('jy', { url: 'jianyong.glb', outline: false, dummy: { gear: 'none', detail: 1, color: 0x3e6a52 } })]);
+    g.flow = new Flow(engine, { size: 60 }); g.rings = new Rings(engine, { ground: height, max: 60 }); g.shade = new Shade(g); g.marks = new Marks(g); g.cull = new Cull(g); g.SLOTS = SLOTS; await g.world.load(); g.build.load(); g.gap = new Gap(g); g.flags = new Flags(g); g.paths.load(); g.flow.type('foot', { goal: { x: .5, z: .5 }, speed: TUNE.foot.speed, dps: 5, rule: o => o.name === '尖' ? { slow: .5 } : null }); g.flow.type('horse', { goal: { x: .5, z: .5 }, speed: TUNE.horse.speed, dps: 0, rule: o => o.name === '尖' ? (g.foes.known.has(o.id) ? { block: true } : { free: true }) : null }); g.flow.update(); g.night.load(); ui.faces ||= new Faces(g); ui.faces.g = g; ui.faces.want.length = 0;
+    const shaft = new THREE.CylinderGeometry(.018, .018, .8, 5).rotateX(Math.PI / 2), arrow = physics.view('arrow', shaft, engine.mat('wood', { color: '#2c2018' }), 24); arrow.castShadow = true; await fx.preload((zh.nozh() ? '' : '破') + CRY_CHARS() + (zh.nozh() ? '' : '冊小大口土亢由反尖柵油炎磊板斧墨+25')); fx.prewarm(engine.renderer);
+    await loadBoss(g); if (wantsOpen()) { await loadOpen(g); g.friends = true; } engine.prewarm(() => g.world.W.mesh('xing', 'xing_fruit')); engine.prewarm(() => { const L = warmHorses(); (g.warm ||= []).push(...L); return L; });      // 半路才出現的東西先畫一次，第一次出現不會卡
   },
   enter() {
-    const g = game; g.hero.spawn(...START.hero); const jy = g.jy = chars.spawn('jy', { x: 3.1, z: 2.9, yaw: Math.PI * .95 }); jy.play('talk'); g.shade.off(jy.root); if (SAVE.load().gear.owned.includes('main_axe')) g.world.chest.known = true; ui.bind(g); rig.yaw = Math.PI; rig.set({ ...CAM, dist: 13, pitch: 44, portrait: { ...CAM.portrait, dist: 17, pitch: 48 } }, 0); g.eye.pos.copy(g.hero.h.pos); rig.look(g.eye, true); engine.after(4.2, () => { if (g.hero.mode === 'act') rig.set({ ...CAM }, 1.2); }); engine.setTime(.3); if (engine.gestured) sfx.music.start(.25); g.hero.wear();
+    const g = game; g.hero.spawn(...START.hero); const jy = g.jy = chars.spawn('jy', { x: 3.1, z: 2.9, yaw: Math.PI * .95 }); jy.play('talk'); joinSkin(jy.root, ['jianyong', 'jianyong_hair'], g, true); g.shade.off(jy.root); if (SAVE.load().gear.owned.includes('main_axe')) g.world.chest.known = true; ui.bind(g); rig.yaw = Math.PI; rig.set({ ...CAM0 }, 0); g.eye.pos.copy(g.hero.h.pos); rig.look(g.eye, true); g.hero.h.yaw = Math.atan2(START.tree[0] - START.hero[0], START.tree[1] - START.hero[1]); const go = () => { ui.faces.ask('簡雍', jy); g.start(); engine.after(5, () => { if (game === g && g.hero.mode === 'act' && !g.night.on) rig.set({ ...CAM }, 1.2); }); }; engine.setTime(.3); if (engine.gestured) sfx.music.start(.25); g.hero.wear();
     // 還沒有名字的人先取名（同一個存檔只問一次），取完旗子換字、直接開打
-    if (zh.nozh() || named() || new URLSearchParams(location.search).get('name') === '0' || engine._manual) { g.start(); engine.time.world.scale = 1; return; } engine.time.world.scale = 0; ui.hudOff(true);
-    import('../core/naming.js').then(N => N.runNaming({ mount: engine.root, banner: false })).catch(() => null).then(p => { if (game !== g) return; if (p?.flag) g.world.setFlag(g.flagChar = p.flag); ui.hudOff(false); g.start(); engine.time.world.scale = 1; });
+    if (engine._manual || !g.friends) return go();
+    g.opening = true; ui.hudOff(true); playOpen(g).then(() => { if (game !== g) return; g.opening = false; g.friends = false; ui.hudOff(false); go(); });
   },
-  tick(dt) { game.tick(dt); }, frame(dt) { game.frame(dt); }, exit() { fx.clear(); game._offs?.forEach(f => f()); },
+  tick(dt) { if (!game.opening) game.tick(dt); }, frame(dt) { game.frame(dt); }, exit() { fx.clear(); game.round++; game.dispose(); },
 });
 // 開音樂要算一下，晚一點才開，免得卡到玩家的第一斧
 engine.on('gesture', () => setTimeout(() => sfx.music.start(.25), 1500)); input.on('tap', e => { const g = game; if (!g || g.hero.mode !== 'place') return; const s = engine.size, p = rig.groundAt(e.x / s.w * 2 - 1, 1 - e.y / s.h * 2); if (p && Math.hypot(p.x - g.hero.h.pos.x, p.z - g.hero.h.pos.z) < 6.5) { g.hero.P.at = { x: p.x, z: p.z }; sfx.play('uiTap'); } });

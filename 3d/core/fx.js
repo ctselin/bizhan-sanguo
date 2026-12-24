@@ -8,6 +8,7 @@
 //
 // 全部粒子的軌跡在 GPU 用公式算，CPU 只在產生那一刻寫一次；沒東西時 0 個 draw call，三十個命中同時 4 個，字、刀光、箭、殘影、爆炸全開實測最多 13 個。沒有血，只有墨。
 import * as THREE from 'three';
+import {TAU, cl, sm, mx, rng, NS, F, S, T, TS, noiseTables, tap, atlasData, noiseData, crackData, glyphData} from './fx-bake.js';
 
 export const STYLES = ['real', 'cel', 'paint'];
 export const MATERIALS = ['flesh', 'armor', 'wood', 'stone', 'shield', 'blunt'];   // blunt：踢擊、人撞人，沒有刀痕和火花
@@ -57,104 +58,16 @@ const DEF = {
 const FONT = '"BiauKaiTC","BiauKai","DFKai-SB","Kaiti TC","STKaiti","KaiTi","TW-Kai","Songti TC","Noto Serif CJK TC",serif';
 
 // ───────────────────────── 小工具 ─────────────────────────
-const TAU = Math.PI * 2, R = Math.random, rr = (a, b) => a + (b - a) * Math.random();
-const cl = (x, a = 0, b = 1) => x < a ? a : x > b ? b : x, sm = (a, b, x) => { x = cl((x - a) / (b - a)); return x * x * (3 - 2 * x); }, mx = (a, b, t) => a + (b - a) * t;
-const rng = s => () => { s |= 0; s = s + 0x6D2B79F5 | 0; let t = Math.imul(s ^ s >>> 15, 1 | s); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; };
+const R = Math.random, rr = (a, b) => a + (b - a) * Math.random();
 const tc = new THREE.Color(), rgb = c => { let m = 1; if (Array.isArray(c)) { if (typeof c[0] === 'number') return c; [c, m] = c; } tc.set(c); return [tc.r * m, tc.g * m, tc.b * m]; };
 const v3 = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z), UP = v3(0, 1, 0), A = v3(), B = v3(), C = v3(), D = v3(), M4 = new THREE.Matrix4();
 const at = (s, o) => typeof s === 'function' ? ((s = s(o)) && s !== o ? o.copy(s) : o) : s.isObject3D ? s.getWorldPosition(o) : o.copy(s);
 
-// 可接縫雜訊 256×256：F 雲霧、S 沿 x 拉長的筆毛
-const NS = 256; let F, S;
-function noiseTables() {
-  if (F) return; F = new Float32Array(NS * NS); S = new Float32Array(NS * NS); const r = rng(77);
-  const oct = (dst, px, py, amp) => { const L = Float32Array.from({length: px * py}, r);
-    for (let y = 0; y < NS; y++) { const fy = y / NS * py, y0 = fy | 0, ty = fy - y0, wy = ty * ty * (3 - 2 * ty), a = y0 * px, b = (y0 + 1) % py * px;
-      for (let x = 0; x < NS; x++) { const fx = x / NS * px, x0 = fx | 0, tx = fx - x0, wx = tx * tx * (3 - 2 * tx), x1 = (x0 + 1) % px; dst[y * NS + x] += amp * mx(mx(L[a + x0], L[a + x1], wx), mx(L[b + x0], L[b + x1], wx), wy); } } };
-  oct(F, 4, 4, .5); oct(F, 8, 8, .26); oct(F, 16, 16, .15); oct(F, 32, 32, .09); oct(S, 3, 32, .4); oct(S, 5, 72, .36); oct(S, 9, 128, .24);
-  for (const T of [F, S]) { let lo = 9, hi = -9; for (const v of T) { if (v < lo) lo = v; if (v > hi) hi = v; } for (let i = 0; i < T.length; i++) T[i] = (T[i] - lo) / (hi - lo); }
-}
-const tap = (T, x, y) => { x = (x - Math.floor(x)) * NS; y = (y - Math.floor(y)) * NS; const x0 = x | 0, y0 = y | 0, a = x - x0, b = y - y0, k = x0 & 255, x1 = (x0 + 1) & 255, i = (y0 & 255) * NS, j = ((y0 + 1) & 255) * NS; return (T[i + k] * (1 - a) + T[i + x1] * a) * (1 - b) + (T[j + k] * (1 - a) + T[j + x1] * a) * b; };
-
-// ───────────────────────── 粒子圖集：4×4 格，每種美術各畫一套形狀 ─────────────────────────
-// 紅＝形狀濃度（由外往內變大，可以一路侵蝕掉）、綠＝明暗、藍＝雜訊。會往前噴的一律朝 +x。
-const T = {GLOW: 0, SPARK: 1, STAR: 2, SMOKE: 3, SMOKE2: 4, FLAME: 5, FLAME2: 6, CUT: 7, DROP: 8, SHARD: 9, RING: 10, LEAF: 11, SPLAT: 12, BEAM: 13, WISP: 14, MOTE: 15}, TS = 256;
-function painters(style) {
-  const r = rng({real: 5, cel: 12, paint: 23}[style]), n = (x, y) => tap(F, x, y), s = (x, y) => tap(S, x, y), out = [0, 0], set = (a, b) => { out[0] = a; out[1] = b; }, len = Math.hypot, P = [];
-  const spikes = (cnt, lo, hi, jit, pw = 1) => { const a = []; for (let i = 0; i < cnt * 2; i++) a.push({t: (i + (r() - .5) * jit) / (cnt * 2) * TAU, r: i % 2 ? lo * (.8 + r() * .4) : mx(hi * .4, hi, r() ** pw)}); return a; };
-  const starD = (a, x, y) => { let t = Math.atan2(y, x); if (t < a[0].t) t += TAU; let i = 0; while (i < a.length - 1 && a[i + 1].t <= t) i++; const p = a[i], q = a[(i + 1) % a.length], x1 = Math.cos(p.t) * p.r, y1 = Math.sin(p.t) * p.r, x2 = Math.cos(q.t) * q.r, y2 = Math.sin(q.t) * q.r, c = Math.cos(t), d = Math.sin(t); starD.side = i % 2; return 1 - len(x, y) / ((x1 * y2 - y1 * x2) / (c * (y2 - y1) - d * (x2 - x1))); };
-  const circles = (cnt, sp, a, b) => Array.from({length: cnt}, (_, i) => { const t = i / cnt * TAU + r(), q = i ? sp * (.55 + r() * .45) : 0; return [Math.cos(t) * q, Math.sin(t) * q, mx(a, b, r())]; });
-  const circD = (cs, x, y) => { let d = -1, g = 0; for (const [cx, cy, cr] of cs) { const e = 1 - len(x - cx, y - cy) / cr; if (e > d) { d = e; g = ((x - cx) * -.55 + (y - cy) * .83) / cr * .2 + (y * .8 - x * .32) * 1.05; } } return [d, g]; };
-  if (style === 'real') {
-    const rays = Array.from({length: 13}, () => [r() * TAU, .3 + r() ** 2 * .66, .008 + r() * .016]), l1 = circles(7, .42, .34, .52), l2 = circles(9, .5, .26, .46);
-    const puff = (l, o) => { const den = (x, y) => circD(l, x + (n(x * .5 + o, y * .5) - .5) * .5, y + (n(x * .5, y * .5 + o) - .5) * .5)[0] * .95 + (n(x * .9 + o, y * .9 + o) - .5) * .8; return (x, y) => { const d = den(x, y); set(cl(d * 1.25 + .08) * sm(1, .72, len(x, y)), cl(.5 + (d - den(x - .1, y + .15)) * 1.5)); }; };
-    const tongue = o => (x, y) => { const h = (x + 1) / 2, w = .5 * Math.pow(1 - h, .75) * Math.sqrt(cl((h - .02) / .34)) + .001, yy = y + (n(h * .55 + o, .3 + o) - .5) * .75 * h + (n(h * 1.5 + o, y * .5) - .5) * .28; set(cl((1 - Math.abs(yy) / w) * (.65 + n(h * .8 + o, y * .9 + o) * .75)) * sm(1, .8, Math.abs(x)), cl(1 - h)); };
-    P[0] = (x, y) => { const d = cl(1 - len(x, y)); set(d * d * (.55 + .45 * d), 1); };
-    P[1] = (x, y) => { const w = .1 + .5 * sm(-1, .75, x); set(Math.exp(-((y / w * 2.1) ** 2)) * sm(-1, .55, x) * sm(1, .84, x), 1); };
-    P[2] = (x, y) => { let v = Math.exp(-len(x, y) * 7.5) * 1.25 + cl(1 - len(x, y)) ** 3 * .22; for (const [a, L, w] of rays) { const u = x * Math.cos(a) + y * Math.sin(a), q = Math.abs(-x * Math.sin(a) + y * Math.cos(a)); if (u > 0 && u < L) v += Math.exp(-((q / (w * (1.2 - u / L))) ** 2)) * (1 - u / L) * .95; } set(cl(v), 1); };
-    P[3] = puff(l1, .13); P[4] = puff(l2, .61); P[5] = tongue(.2); P[6] = tongue(.73);
-    P[7] = (x, y) => { const w = .9 * Math.pow(cl(1 - x * x), 1.6); set(w > .01 ? cl(1 - Math.abs(y) / w) ** 1.5 : 0, 1); };
-    P[8] = (x, y) => { const w = .34 * sm(-1, .55, x) * sm(.96, .7, x) + .001; set(cl((1 - Math.abs(y) / w) * 2), cl(.4 - y)); };
-    const sh = spikes(4, .55, .8, .8); P[9] = (x, y) => set(cl(starD(sh, x, y) * 3), cl(n(x, y)));
-    P[10] = (x, y) => { const q = len(x, y); set(sm(.8, .92, q) ** 2 * sm(.98, .93, q), 1); };
-    P[13] = (x, y) => set(Math.exp(-((y / .34) ** 2)) * sm(-1, -.82, x) * Math.pow(cl((1 - x) / 2), 1.3) * (.7 + .5 * s(x * .1, y * .3)), 1);
-    P[14] = (x, y) => set(cl(cl(1 - len(x * .98, y * 1.9)) * 1.5 * (.25 + n(x * .5, y * 1.1) * 1.1)), cl(.35 + n(x * .7 + .3, y + .2) * .6));
-    P[15] = (x, y) => set(cl(Math.exp(-Math.abs(x) * 24 - Math.abs(y) * 4) + Math.exp(-Math.abs(y) * 24 - Math.abs(x) * 4) + Math.exp(-len(x, y) * 9)) * sm(1, .7, len(x, y)), 1);
-  } else if (style === 'cel') {   // 細長星芒、一團一團的塊煙、三層平塗火舌
-    const st = spikes(15, .13, .98, .8, 1.6), c1 = circles(8, .5, .28, .44), c2 = circles(7, .52, .26, .46);
-    const tongue = (o, k) => (x, y) => { const h = (x + 1) / 2; let d = -1; for (const [cy, L, w0] of k) { const hh = h / L, w = w0 * Math.pow(cl(1 - hh), .8) * Math.sqrt(cl((hh - .02) / .36)) + .001, yy = y - cy * (1 - hh * .5) + Math.sin(hh * 5 + o + cy * 9) * .11 * hh; if (hh < 1) d = Math.max(d, (1 - Math.abs(yy) / w) * (1.05 - hh * .5)); } set(cl(d), 1 - h); };
-    P[0] = (x, y) => set(cl(1 - len(x, y) * 1.05), 1);
-    P[1] = (x, y) => { const w = .5 * (x < .5 ? Math.pow(cl((x + 1) / 1.5), 1.2) : cl((1 - x) / .5)) + .001; set(cl((1 - Math.abs(y) / w) * 1.05), 1); };
-    P[2] = (x, y) => set(cl(Math.max(starD(st, x, y), 1 - len(x, y) / .24)), 1);
-    P[3] = (x, y) => { const q = circD(c1, x, y); set(cl(q[0] * 1.5), cl(.5 + q[1] * .8)); }; P[4] = (x, y) => { const q = circD(c2, x, y); set(cl(q[0] * 1.5), cl(.5 + q[1] * .8)); };
-    P[5] = tongue(0, [[0, 1, .46], [.34, .62, .26], [-.32, .7, .28]]); P[6] = tongue(2, [[.06, .95, .42], [-.36, .5, .24], [.36, .78, .24]]);
-    P[7] = (x, y) => { const w = .86 * Math.pow(cl(1 - Math.abs(x)), .9) + .001; set(cl(1 - Math.abs(y) / w), 1); };
-    P[8] = (x, y) => { const w = .5 * Math.sqrt(cl((x + 1) / 1.5)) * sm(1, .5, x) + .001; set(cl(1 - Math.abs(y) / w), cl(.5 - y)); };
-    const sh = spikes(3, .5, .9, .9); P[9] = (x, y) => set(cl(starD(sh, x, y) * 2), x > y ? .9 : .1);
-    P[10] = (x, y) => { const q = len(x, y), a = Math.atan2(y, x); set(cl(1 - Math.abs(q - .86) / (.012 + .055 * (.5 + .5 * Math.cos(a * 2 + 1)))), 1); };
-    P[13] = (x, y) => set(cl(1 - Math.abs(y) / (.62 * (1.02 - (x + 1) * .22))) * sm(-1, -.96, x) * cl((1 - x) * 1.4), 1);
-    P[14] = (x, y) => { const q = circD([[-.5, 0, .3], [-.1, .06, .36], [.36, -.02, .3], [.68, 0, .2]], x, y * 1.5); set(cl(q[0] * 1.5), cl(.5 + q[1] * .8)); };
-    P[15] = (x, y) => set(cl((1 - Math.sqrt(Math.abs(x)) - Math.sqrt(Math.abs(y))) * 2.2), 1);
-  } else {   // 厚塗低多邊形：每一塊切面一個色，消失時一塊一塊剝落
-    const CN = 9, pts = Array.from({length: CN * CN}, (_, i) => [((i % CN) + r()) / CN * 2 - 1, ((i / CN | 0) + r()) / CN * 2 - 1, r()]);
-    const facet = (sx, sy, fn) => { const cs = pts.map(([x, y, q]) => { const c = fn(x / sx, y / sy); return [x / sx, y / sy, c[0], c[1], q]; }); return (x, y) => { let b = null, m = 9; const gx = (x * sx + 1) / 2 * CN | 0, gy = (y * sy + 1) / 2 * CN | 0; for (let j = -1; j < 2; j++) for (let i = -1; i < 2; i++) { const u = gx + i, v = gy + j; if (u < 0 || v < 0 || u >= CN || v >= CN) continue; const c = cs[v * CN + u], d = ((x - c[0]) * sx) ** 2 + ((y - c[1]) * sy) ** 2; if (d < m) { m = d; b = c; } } const e = fn(x, y), d = b ? Math.min(e[0] * 2.4, e[0] * .35 + b[2] * .55 + b[4] * .22) : 0; set(cl(d), cl((b ? b[3] : .5) + (s(x * .2, y * .5) - .5) * .28)); }; };
-    const c1 = circles(8, .46, .3, .46), c2 = circles(7, .48, .3, .48), cloud = c => (x, y) => { const q = circD(c, x, y); return [q[0] * 1.3, .5 + q[1] * .7]; };
-    const tongue = k => (x, y) => { const h = (x + 1) / 2; let d = -1; for (const [cy, L, w0] of k) { const hh = h / L, w = w0 * cl((1 - hh) * 1.15, 0, 1) * Math.sqrt(cl((hh - .02) / .36)) + .001; if (hh < 1) d = Math.max(d, 1 - Math.abs(y - cy * (1 - hh * .6)) / w); } return [d, 1 - h * .9]; };
-    const st = spikes(9, .3, .98, .95, 1.5), shard = (x, y) => { const d = starD(st, x, y); set(cl(d * 1.4), starD.side ? .85 : .3); };
-    const stroke = (L, W, g) => (x, y) => { const h = s(x * .16, y * .3); set(cl(Math.min(1 - Math.abs(y) / W - (h - .5) * .5, (1 - Math.abs(x) / L - (h - .35) * .5) * 2.4) * 1.3), cl(g + (h - .5) * .6 - y * .5)); };
-    P[0] = facet(1, 1, (x, y) => [1 - len(x, y) * 1.05, .9]); P[1] = (x, y) => { const w = .46 * (x < .4 ? cl((x + 1) / 1.4) : cl((1 - x) / .6)) + .001; set(cl(1 - Math.abs(y) / w), y > 0 ? .95 : .35); }; P[2] = shard;
-    P[3] = facet(1, 1, cloud(c1)); P[4] = facet(1, 1, cloud(c2)); P[5] = facet(1, 1.3, tongue([[0, 1, .44], [.36, .6, .26], [-.32, .72, .28]])); P[6] = facet(1, 1.3, tongue([[.05, .96, .42], [-.36, .52, .24], [.34, .8, .26]]));
-    P[7] = (x, y) => { const w = .8 * Math.pow(cl(1 - x * x), .8) + .001, h = s(x * .12, y * .2); set(cl((1 - Math.abs(y) / w) * 1.6 - (h - .3) * .5 * Math.abs(x)), cl(.4 + h * .6)); }; P[8] = stroke(.8, .42, .6);
-    const sh = spikes(3, .5, .92, .9); P[9] = (x, y) => set(cl(starD(sh, x, y) * 2), x > y * .6 ? .9 : .25);
-    P[10] = (x, y) => { const q = len(x, y), a = Math.atan2(y, x) / TAU + .5, h = s(a * .5, q * .7); set(cl((1 - Math.abs(q - .78) / .19) * 1.6 - h * .9), h); };
-    P[13] = (x, y) => { const h = s(x * .12, y * .35); set(cl((1 - Math.abs(y) / .6) * 1.5 - h * .7 - sm(.1, 1, x) * .8), h); };
-    P[14] = facet(1, 1.6, (x, y) => { const q = circD([[-.5, 0, .32], [-.1, .06, .38], [.36, -.02, .32], [.68, 0, .22]], x, y * 1.5); return [q[0] * 1.4, .5 + q[1] * .7]; }); P[15] = (x, y) => { const d = 1 - (Math.abs(x) + Math.abs(y)) / (.28 + .72 * Math.abs(Math.cos(Math.atan2(y, x) * 2)) ** 3); set(cl(d * 1.5), x * y > 0 ? .95 : .4); };
-  }
-  // 三種共用的墨：潑墨（毛筆甩出去的形狀）、葉子
-  const c = circles(12, .74, .04, .17), k = spikes(11, .24, .66, .9, 1.4); P[12] = (x, y) => { const X = x + (n(x, y) - .5) * .22, Y = y + (n(y, x + .4) - .5) * .22; set(cl(Math.max(starD(k, X, Y) * 1.7, circD(c, X, Y)[0] * 1.3)), cl(n(x * 2, y * 2))); };
-  P[11] = (x, y) => { const w = .5 * Math.pow(cl(1 - x * x), .7) + .001; set(cl((1 - Math.abs(y - x * x * .18 + .06) / w) * 1.7), cl(.3 + (y > x * x * .18 - .06 ? .55 : 0) + n(x, y) * .12)); };
-  return (i, x, y) => { P[i](x, y); return out; };
-}
+// ───────────────────────── 用算的圖（算式在 fx-bake.js） ─────────────────────────
 const dataTex = (d, w, h, rep) => { const t = new THREE.DataTexture(d, w, h); t.magFilter = THREE.LinearFilter; t.minFilter = THREE.LinearMipmapLinearFilter; t.generateMipmaps = true; if (rep) t.wrapS = t.wrapT = THREE.RepeatWrapping; t.needsUpdate = true; return t; };
-function makeAtlas(style) {
-  noiseTables(); const p = painters(style), W = TS * 4, d = new Uint8Array(W * W * 4);
-  for (let t = 0; t < 16; t++) { const ox = t % 4 * TS, oy = (t >> 2) * TS;
-    for (let y = 0; y < TS; y++) for (let x = 0; x < TS; x++) { const u = (x + .5) / TS * 2 - 1, v = (y + .5) / TS * 2 - 1, o = p(t, u * 1.03, v * 1.03), i = ((oy + y) * W + ox + x) * 4, m = Math.max(Math.abs(u), Math.abs(v)) > .985 ? 0 : 1; d[i] = o[0] * 255 * m; d[i + 1] = o[1] * 255; d[i + 2] = tap(F, u * .5 + t * .31, v * .5) * 255; d[i + 3] = 255; } }
-  const t = dataTex(d, W, W); t.anisotropy = 4; return t;
-}
-function makeNoise() { noiseTables(); const d = new Uint8Array(NS * NS * 4); for (let i = 0; i < NS * NS; i++) { d[i * 4] = S[i] * 255; d[i * 4 + 1] = F[i] * 255; d[i * 4 + 2] = F[(i * 7 + 9973) % (NS * NS)] * 255; d[i * 4 + 3] = 255; } return dataTex(d, NS, NS, true); }
-// 地裂：兩張 512。地面碎成一塊塊石板的樣子（放射狀的 Voronoi 邊界，中間碎、外面大塊，越外面裂縫越細越斷）。紅＝離裂縫多近、綠＝離中心多遠、藍＝雜訊
-function makeCrack(style) {
-  noiseTables(); const Z = 512, d = new Uint8Array(Z * 2 * Z * 4), base = {real: .021, cel: .026, paint: .027}[style], rough = {real: .05, cel: .012, paint: .02}[style], hash = (a, b) => { const h = Math.sin(Math.min(a, b) * 127.1 + Math.max(a, b) * 311.7) * 43758.5453; return h - Math.floor(h); };
-  for (let k = 0; k < 2; k++) { const r = rng(31 + k * 8), P = [];
-    for (const [q, n] of [[.07, 3], [.2, 6], [.38, 9], [.62, 11], [.9, 13], [1.2, 15]]) { const o = r() * TAU; for (let i = 0; i < n; i++) { const a = o + (i + (r() - .5) * .75) / n * TAU, l = q * (.86 + r() * .28); P.push([Math.cos(a) * l, Math.sin(a) * l]); } }
-    const BS = 16, near = [];
-    for (let by = 0; by < Z; by += BS) for (let bx = 0; bx < Z; bx += BS) { const cx = (bx + BS / 2) / Z * 2 - 1, cy = (by + BS / 2) / Z * 2 - 1, l = P.map((p, i) => [Math.hypot(p[0] - cx, p[1] - cy), i]).sort((a, b) => a[0] - b[0]); near.length = 0; for (const e of l) if (e[0] < l[1][0] + .14 && near.length < 12) near.push(e[1]);
-      for (let y = by; y < by + BS; y++) for (let x = bx; x < bx + BS; x++) { const u0 = (x + .5) / Z * 2 - 1, v0 = (y + .5) / Z * 2 - 1, u = u0 + (tap(F, u0 * 1.6 + k * .3, v0 * 1.6) - .5) * rough * 2, v = v0 + (tap(F, v0 * 1.6, u0 * 1.6 + .4) - .5) * rough * 2, q = Math.hypot(u0, v0); let m = 9, a = 0; for (const i of near) { const p = P[i], e = (u - p[0]) ** 2 + (v - p[1]) ** 2; if (e < m) { m = e; a = i; } }
-        let val = 0; for (const i of near) if (i !== a) { const p = P[i], g = P[a], L = Math.hypot(p[0] - g[0], p[1] - g[1]), e = ((u - p[0]) ** 2 + (v - p[1]) ** 2 - m) / (2 * L), h = hash(a, i), rad = Math.abs((p[0] - g[0]) * v0 - (p[1] - g[1]) * u0) / (L * q + .001), end = .42 + .56 * h * (.35 + rad * .65), w = base * (.35 + h * 1.15) * (.45 + rad * .75) * cl((end - q) / .35 + .02) * (.65 + tap(F, u0 * 3, v0 * 3 + h) * .8); if (w > .0012) val = Math.max(val, 1 - e / (w * 2.1)); }
-        const o = (y * Z * 2 + x + k * Z) * 4; d[o] = cl(val) * 255; d[o + 1] = Math.min(255, q * 255); d[o + 2] = tap(F, x / Z * 2, y / Z * 2) * 255; d[o + 3] = 255; } } }
-  const t = dataTex(d, Z * 2, Z); t.anisotropy = 4; return t;
-}
+// 開機檔 boot.js 有在背景先算就等它的結果（先放空白圖，算好再補上；engine.go 會等到齊才開始），沒有就當場算
+const bake = (t, fn, ...a) => { const B = globalThis.__bzBoot, put = d => { t.image.data = d; t.needsUpdate = true; t.pending = false; }, now = () => put(({atlas: atlasData, noise: noiseData, crack: crackData})[fn](...a)); if (B?.bake) { t.pending = true; B.bake(fn, a, put, now); } else now(); return t; };
+const makeAtlas = style => { const W = TS * 4, t = dataTex(new Uint8Array(W * W * 4), W, W); t.anisotropy = 4; return bake(t, 'atlas', style); }, makeNoise = () => bake(dataTex(new Uint8Array(NS * NS * 4), NS, NS, true), 'noise'), makeCrack = style => { const t = dataTex(new Uint8Array(1024 * 512 * 4), 1024, 512); t.anisotropy = 4; return bake(t, 'crack', style); };
 
 // ───────────────────────── shader ─────────────────────────
 // 軌跡：拋物線＋空氣阻力＋落地彈兩次後停住
@@ -298,15 +211,15 @@ void main(){ float r=length(vU),k=vK.y,sd=vK.z,a=0.,add=0.,ang=atan(vU.y,vU.x)/6
   }
   outp(c,a,add); }`;
 
-// 碎塊：同一個幾何裡放三種形狀（碎石、木條、半面盾），每顆只亮一種
+// 碎塊：三種形狀（碎石、木條、半面盾）共用同一組 20 個三角形，每顆挑一種形狀的頂點位置來用
 const DEB_V = SIM + FOG_V + `
-attribute vec4 a0,a1,a2,a3,a4,a5; attribute vec2 sh; uniform float uT,uFps; varying vec3 vC,vN; varying float vH;
-void main(){ float t=uT-a0.w,k=t/a1.w,slab=step(9.5,a3.w); if(t<0.||k>=1.||abs(a3.w-slab*10.-sh.x)>.5){gl_Position=vec4(2.,2.,2.,1.);return;} if(uFps>0.)t=floor(t*uFps*1.6)/(uFps*1.6);
-  vec3 P,W,ax=normalize(a4.xyz),q=position*a3.xyz; float tr,an;
+attribute vec4 a0,a1,a2,a3,a4,a5,p1,p2; attribute vec3 n1,n2; uniform float uT,uFps; varying vec3 vC,vN; varying float vH;
+void main(){ float t=uT-a0.w,k=t/a1.w,slab=step(9.5,a3.w),id=a3.w-slab*10.; if(t<0.||k>=1.){gl_Position=vec4(2.,2.,2.,1.);return;} if(uFps>0.)t=floor(t*uFps*1.6)/(uFps*1.6);
+  vec4 sp=id>1.5?p2:id>.5?p1:vec4(position,1.); vec3 P,W,ax=normalize(a4.xyz),q=sp.xyz*a3.xyz,nm=id>1.5?n2:id>.5?n1:normal; float tr,an;
   if(slab>.5){ float u=smoothstep(0.,.09,t)*(1.+.25*exp(-t*9.)*sin(t*38.)); P=a0.xyz+vec3(0.,(u-1.)*a3.y*1.4-smoothstep(.72,1.,k)*a3.y*2.4,0.); an=a4.w*u; }   // 翹起的石板：衝上來、停住、沉回去
   else{ sim(t,a0,a1,a2,min(a3.x,min(a3.y,a3.z))*.6,P,W,tr); an=a4.w*tr; q*=1.-smoothstep(.85,1.,k); }
-  float c=cos(an),s=sin(an); q=q*c+cross(ax,q)*s+ax*dot(ax,q)*(1.-c); vec3 n=normalize(normal/a3.xyz); vN=n*c+cross(ax,n)*s+ax*dot(ax,n)*(1.-c);
-  vec4 mv=viewMatrix*vec4(P+q,1.); gl_Position=projectionMatrix*mv; vF=fogA(-mv.z); vC=a5.rgb*sh.y; vH=a5.w*exp(-t*3.5); }`;
+  float c=cos(an),s=sin(an); q=q*c+cross(ax,q)*s+ax*dot(ax,q)*(1.-c); vec3 n=normalize(nm/a3.xyz); vN=n*c+cross(ax,n)*s+ax*dot(ax,n)*(1.-c); if(id>1.5&&dot(vN,cameraPosition-P-q)<0.)vN=-vN;   // 半面盾是單片的，兩面都看得到
+  vec4 mv=viewMatrix*vec4(P+q,1.); gl_Position=projectionMatrix*mv; vF=fogA(-mv.z); vC=a5.rgb*sp.w; vH=a5.w*exp(-t*3.5); }`;
 const DEB_F = `uniform vec3 uSun,uSunC,uAmb,uFire,uFog; uniform float uLit; varying vec3 vC,vN; varying float vF,vH;
 void main(){ vec3 n=normalize(vN); float l=dot(n,uSun);
 #ifdef REAL
@@ -348,7 +261,10 @@ void main(){ float u=clamp(vD.x,0.,1.),v=clamp(vD.y,0.,1.),al=abs(vE.w),pw=vD.w;
   if(ec>.5){glow=c1*smoothstep(.55,.95,s)*smoothstep(.2,.9,v)*hd*.25;ink=smoothstep(.45,.8,s)*smoothstep(0.,.5,v)*smoothstep(1.,.7,v)*(1.-u)*.4;}
   outp2(glow,c2,ink*al); return;
 #endif
-#ifdef CEL
+#ifdef COMIC
+  { float w=fwidth(v)*1.2+.003,k=1.-u,top=.93,inn=top-(.40+.12*hv)*pow(k,.75)*smoothstep(0.,.06,u),e=min(top-v,v-inn),ln=max(w*1.6,.018); vec3 mc=min(vE.r,min(vE.g,vE.b))>.97?mix(uA1,uB1,hv):vE.rgb;
+    if(al<.25||ec>.5||top-inn<ln*1.5){a=0.;c=mc;} else {a=smoothstep(0.,w,e)*step(u,.985); c=mix(uLine,mc,max(smoothstep(ln,ln+w,e),smoothstep(.05,.09,w))); c=mix(c,uA0,smoothstep(ln,ln+w,e)*smoothstep(.58,.58+w*3.,(v-inn)/max(top-inn,.01))*step(v,top-ln));} add=0.; al=1.; }
+#elif defined(CEL)
   float w=fwidth(v)+.004,inn=mix(.46-.12*hv,.93,pow(u,.7)),top=.93; s=texture2D(uNoise,vec2(u*.22+vD.z,v*.3+vD.z)).r; float cut=step(.66-u*.35,s)*step(.1,u); a=smoothstep(inn,inn+w,v)*smoothstep(top+w,top,v)*(1.-cut)*step(u,.97); a=max(a,step(.7+u*.25,s)*step(.12+u*.6,v)*step(v,inn)*step(u,.8)); if(al<.25)a=0.;
   float q=(v-inn)/max(top-inn,.01); c=mix(c2,c1,smoothstep(.28,.28+w*2.,q)); c=mix(c,c0,smoothstep(.66-.14*hv,.66-.14*hv+w*2.,q)); add=0.; if(ec>.5){a=step(.94,v)*step(.62+u*.3,s)*step(u,.85);c=c1;} al=1.;
 #endif
@@ -359,11 +275,12 @@ void main(){ float u=clamp(vD.x,0.,1.),v=clamp(vD.y,0.,1.),al=abs(vE.w),pw=vD.w;
   outp(c,a*al,add); }`;
 
 // 箭：本體和尾光共用同一份資料
-const ARW_SIM = `attribute vec4 a0,a1,a2,a3; uniform float uT; vec3 at(float t){return a0.xyz+a1.xyz*t+vec3(0.,.5*a2.x*t*t,0.);}`;
-const ARW_V = ARW_SIM + FOG_V + `attribute vec3 color; varying vec3 vC,vN; varying float vH; void main(){ float t=uT-a0.w; if(t<0.||t>=a1.w){gl_Position=vec4(2.,2.,2.,1.);return;} float s=min(t,a2.y),dt=t-a2.y; vec3 P=at(s),z=normalize(a1.xyz+vec3(0.,a2.x*s,0.)),x=normalize(cross(vec3(0.,1.,0.)+z.yzx*.01,z)),y=cross(z,x),q=position*a2.z;
+// 箭走世界時間 uW（跟判定同一個鐘；停格、慢動作時不會飛得比判定快），其他特效走 uT
+const ARW_SIM = `attribute vec4 a0,a1,a2,a3; uniform float uW; vec3 at(float t){return a0.xyz+a1.xyz*t+vec3(0.,.5*a2.x*t*t,0.);}`;
+const ARW_V = ARW_SIM + FOG_V + `attribute vec3 color; varying vec3 vC,vN; varying float vH; void main(){ float t=uW-a0.w; if(t<0.||t>=a1.w){gl_Position=vec4(2.,2.,2.,1.);return;} float s=min(t,a2.y),dt=t-a2.y; vec3 P=at(s),z=normalize(a1.xyz+vec3(0.,a2.x*s,0.)),x=normalize(cross(vec3(0.,1.,0.)+z.yzx*.01,z)),y=cross(z,x),q=position*a2.z;
   if(dt>0.)q.y-=.16*exp(-dt*7.)*sin(dt*75.)*q.z; else {float r=t*14.,c=cos(r),sn=sin(r);q.xy=mat2(c,sn,-sn,c)*q.xy;}
   q*=mix(.2,1.,1.-smoothstep(a1.w-.3,a1.w,t)); vec4 mv=viewMatrix*vec4(P+x*q.x+y*q.y+z*q.z,1.); gl_Position=projectionMatrix*mv; vF=fogA(-mv.z); vC=color; vN=x*normal.x+y*normal.y+z*normal.z; vH=0.; }`;
-const STK_V = ARW_SIM + FOG_V + `varying vec4 vD; varying vec3 vC; void main(){ float t=uT-a0.w,L=a2.w; if(t<0.||t>=a1.w||t>a2.y+L){gl_Position=vec4(2.,2.,2.,1.);return;} float s=clamp(t-position.x*L,0.,min(t,a2.y)); vec3 V=normalize(a1.xyz+vec3(0.,a2.x*s,0.)); vec4 mv=viewMatrix*vec4(at(s),1.); vec3 vv=(viewMatrix*vec4(V,0.)).xyz,sd=normalize(cross(vv,mv.xyz)); float w=.035*a2.z*(1.+step(1.4,a2.z)*.6); mv.xyz+=sd*position.y*w*(1.-position.x*.8); gl_Position=projectionMatrix*mv; vF=fogA(-mv.z); vD=vec4(position.x,position.y,fract(a0.w*7.3),a2.z); vC=a3.rgb; }`;
+const STK_V = ARW_SIM + FOG_V + `varying vec4 vD; varying vec3 vC; void main(){ float t=uW-a0.w,L=a2.w; if(t<0.||t>=a1.w||t>a2.y+L){gl_Position=vec4(2.,2.,2.,1.);return;} float s=clamp(t-position.x*L,0.,min(t,a2.y)); vec3 V=normalize(a1.xyz+vec3(0.,a2.x*s,0.)); vec4 mv=viewMatrix*vec4(at(s),1.); vec3 vv=(viewMatrix*vec4(V,0.)).xyz,sd=normalize(cross(vv,mv.xyz)); float w=.035*a2.z*(1.+step(1.4,a2.z)*.6); mv.xyz+=sd*position.y*w*(1.-position.x*.8); gl_Position=projectionMatrix*mv; vF=fogA(-mv.z); vD=vec4(position.x,position.y,fract(a0.w*7.3),a2.z); vC=a3.rgb; }`;
 const STK_F = `uniform sampler2D uNoise; varying vec4 vD; varying vec3 vC;` + HEAD_F + `
 void main(){ float u=vD.x,v=abs(vD.y),n=texture2D(uNoise,vec2(u*.4+vD.z,vD.y*.3+vD.z)).r,a,add=0.; vec3 c=vC;
 #ifdef REAL
@@ -382,6 +299,7 @@ const TXT_V = `attribute vec4 a0,a1,a2,a3,a4; varying vec2 vU; varying vec4 vA,v
 // vA：層(-1＝大刷痕)、溶解、熱度、種子；vC：填色＋濃度；vL：外框色
 const TXT_F = `uniform highp sampler2DArray uGly; uniform sampler2D uNoise; varying vec2 vU; varying vec4 vA,vC,vL; const float vF=0.; uniform vec3 uFog;` + OUT + `
 void main(){ vec2 uv=vU*.5+.5; float ds=vA.y,hot=vA.z,sd=vA.w,a; vec3 c,f=vC.rgb,l=vL.rgb;
+  if(vA.x<-1.5){ float n=(atan(vU.y,vU.x)/6.28318+.5)*15.,i=mod(floor(n)+floor(sd*15.),15.),k=1.-abs(fract(n)-.5)*2.,R=mix(.50+.07*sin(i*4.1),.80+.19*fract(sin(i*91.7)*437.5),k),r=length(vU),w=fwidth(r)+.004; a=1.-smoothstep(R-w,R,r); c=mix(l,f,1.-smoothstep(R-.055-w,R-.055,r)); outp(c,a*vC.w,0.); return; }   // 漫畫爆炸框：15 個尖角，黑邊
   if(vA.x<-.5){ float b=texture2D(uNoise,vec2(uv.x*.5+sd,uv.y*.34+sd)).r,b2=texture2D(uNoise,vec2(uv.x*1.3,uv.y*2.+sd)).g,e=abs(vU.y)+(b2-.5)*.22,dry=smoothstep(.15,1.,uv.x)*.55+ds*.9;
     a=smoothstep(.96,.84,e)*smoothstep(dry-.1,dry+.08,b+.12)*step(uv.x,hot*1.05)*smoothstep(0.,.03,uv.x+(b-.5)*.05); c=mix(l,f,.06+b*.08);
   #ifdef CEL
@@ -472,7 +390,7 @@ class Pool {
   clear() { this.a.fill(0); this.head = this.hi = 0; this.dead = this.lo = -1; this.mesh.visible = false; this.ib.clearUpdateRanges(); this.ib.needsUpdate = true; }
 }
 // 美術模組的 palette 欄位 → 這裡的欄位
-function fromArt(p, st) { const o = {}, k = st === 'real', g = m => c => k ? [c, m] : c; if (!p) return o; if (p.danger) o.danger = g(1.5)(p.danger); if (p.weak) o.weak = p.weak; return o; }
+function fromArt(p, st) { const o = {}, k = st === 'real', g = m => c => k ? [c, m] : c; if (!p) return o; if (p.danger) o.danger = g(1.5)(p.danger); if (p.weak) o.weak = p.weak; if (p.fx) Object.assign(o, p.fx); return o; }
 
 /** create(scene, camera, 美術模組或 'real'|'cel'|'paint', {sprites, lights, font, ground:(x,z)=>高度}) */
 export function create(scene, camera, palette = 'real', opt = {}) { return new FX(scene, camera, palette, opt); }
@@ -480,10 +398,10 @@ export function create(scene, camera, palette = 'real', opt = {}) { return new F
 class FX {
   constructor(scene, camera, palette, opt) {
     const art = palette && palette.palette && palette.name ? palette : null, p = typeof palette === 'string' ? {style: palette} : art ? fromArt(art.palette, art.name) : palette || {}, st = [art?.name, p.style, opt.style].find(s => STYLES.includes(s)) || 'real';
-    this.scene = scene; this.camera = camera; this.style = st; this.art = art; this.opt = opt; this.font = opt.font || p.font || FONT; this.t = 1; this.rt = 0; const L = this.pal = {...DEF[st], ...p}; this.gy = 0; this.onPunch = null; this.own = [];
-    const U = this.U = {uT: {value: 1}, uFps: {value: L.fps}, uGain: {value: 1}, uLit: {value: 1}, uMap: {value: makeAtlas(st)}, uNoise: {value: makeNoise()}, uCrack: {value: makeCrack(st)}, uFog: {value: new THREE.Color()}, uFogP: {value: v3()}, uSun: {value: v3(...L.sun).normalize()}}, cu = (k, c) => { U[k] = {value: v3(...rgb(c))}; };
+    this.scene = scene; this.camera = camera; this.style = st; this.art = art; this.opt = opt; this.font = opt.font || p.font || FONT; this.t = 1; this.rt = 0; this.wt = 0; const L = this.pal = {...DEF[st], ...p}; this.gy = 0; this.onPunch = null; this.own = [];
+    const U = this.U = {uT: {value: 1}, uW: {value: 0}, uFps: {value: L.fps}, uGain: {value: 1}, uLit: {value: 1}, uMap: {value: makeAtlas(st)}, uNoise: {value: makeNoise()}, uCrack: {value: makeCrack(st)}, uFog: {value: new THREE.Color()}, uFogP: {value: v3()}, uSun: {value: v3(...L.sun).normalize()}}, cu = (k, c) => { U[k] = {value: v3(...rgb(c))}; };
     cu('uS0', L.smoke[0]); cu('uS1', L.smoke[1]); cu('uLine', L.line); cu('uCr', L.crack); cu('uGl', L.crackGlow); cu('uSunC', L.sunCol); cu('uAmb', L.amb); cu('uFire', L.fire[1]); for (let i = 0; i < 3; i++) { cu('uA' + i, L.slash[i]); cu('uB' + i, L.slashHeavy[i]); }
-    const def = {[st.toUpperCase()]: ''}, mat = (v, f, {u, ...o} = {}) => { const m = new THREE.ShaderMaterial({vertexShader: v, fragmentShader: f, defines: {...def}, transparent: true, depthWrite: false, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor, blendSrcAlpha: THREE.ZeroFactor, blendDstAlpha: THREE.OneFactor, side: THREE.DoubleSide, forceSinglePass: true, toneMapped: st === 'real', ...o}); m.uniforms = {...U, ...(u || {})}; this.own.push(m); return m; };
+    const def = {[st.toUpperCase()]: '', ...(art?.look === 'comic' ? {COMIC: ''} : {})}, mat = (v, f, {u, ...o} = {}) => { const m = new THREE.ShaderMaterial({vertexShader: v, fragmentShader: f, defines: {...def}, transparent: true, depthWrite: false, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor, blendSrcAlpha: THREE.ZeroFactor, blendDstAlpha: art?.look === 'comic' ? THREE.OneMinusSrcAlphaFactor : THREE.OneFactor, side: THREE.DoubleSide, forceSinglePass: true, toneMapped: st === 'real', ...o}); m.uniforms = {...U, ...(u || {})}; this.own.push(m); return m; };
     const solid = {transparent: false, depthWrite: true, blending: THREE.NormalBlending};
     this.spr = new Pool(scene, quad(), mat(SPR_V, SPR_F), opt.sprites || 1536, 8, 32);
     this.pln = new Pool(scene, quad(), mat(PLN_V, PLN_F, {polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2}), 128, 6, 20);
@@ -626,13 +544,15 @@ class FX {
   }
   /** 預兆閃光：'block' 白色十字（可以擋，配 sfx 'ding'）；'danger' 紅色三角爆刺＋紅環（擋不住，配 sfx 'hum'）。形狀不同，色弱也分得出來 */
   tell(src, kind = 'block') { const p = at(src, v3()), K = this.K; this.ground(p.x, p.z); if (kind === 'block') { this.p(K.cross, p.x, p.y, p.z, 0, 0, 0, 1, 1, 0, this.tint.white, this.tint.white, 0); this.p(K.cross, p.x, p.y, p.z, 0, 0, 0, .55, 1.3, .06, this.tint.white, this.tint.white, .785); this.p(K.core, p.x, p.y, p.z, 0, 0, 0, .5, 1, 0, this.tint.white, this.tint.white); } else { const c = this.col.danger, d = [c[0] * .8, c[1] * .3, c[2] * .3]; for (let i = 0; i < 3; i++) this.p(K.cut, p.x, p.y, p.z, Math.cos(i * 2.094 + 1.57), Math.sin(i * 2.094 + 1.57), 0, 1, 2, 0, c, d); this.p(K.flash, p.x, p.y, p.z, 0, 0, 0, .8, 2.4, 0, c, d); this.p(K.ring, p.x, p.y, p.z, 0, 0, 0, 1.1, 2.2, 0, c, d); this.p(K.ring, p.x, p.y, p.z, 0, 0, 0, .8, 2.2, .12, c, d); } }
-  /** 紅色預兆範圍。shape:'line'{len,w}｜'circle'{r}｜'fan'{r,ang 全角弧度}；time 幾秒後打下來；fill:'in' 由外往內填滿、'out' 由起點往外。
+  /** 紅色預兆範圍。shape:'line'{len,w}｜'circle'{r}｜'fan'{r,ang 全角弧度}；time 幾秒後打下來（算世界時間：暫停會停、慢動作會慢，和出招判定同步；clock 給出招的人就跟那個人的時鐘走）；fill:'in' 由外往內填滿、'out' 由起點往外。
    *  回傳 {set(k 0~1) 改成自己控制進度, move(pos,dir), end()} */
-  warn({shape = 'circle', pos, dir = null, r = 2, len = 6, w = 1.2, ang = Math.PI / 2, time = 1, fill = 'in', color = null}) {
+  warn({shape = 'circle', pos, dir = null, r = 2, len = 6, w = 1.2, ang = Math.PI / 2, time = 1, fill = 'in', color = null, clock = null}) {
     const c = color ? rgb(color) : this.col.danger, hot = this.style === 'real' ? [2.6, 1.6, .9] : [1, .93, .75], me = this, P = this.pln, kind = {line: PLN.LINE, circle: PLN.CIRCLE, fan: PLN.FAN}[shape], d = v3(0, 0, 1); if (dir) d.set(dir.x, 0, dir.z).normalize(); const pose = (q, e) => { const m = shape === 'line' ? len / 2 : 0; return [q.x + e.x * m, me.ground(q.x, q.z) + .022, q.z + e.z * m]; }, [x, y, z] = pose(pos, d);
-    const i = this.plane(kind, x, y, z, 0, 1, 0, shape === 'line' ? w / 2 : r, shape === 'line' ? len / 2 : r, time + .06, c, hot, 0, 1, this._roll(Math.atan2(d.x, d.z)), 1, -1, ang / 2, fill === 'in' ? 0 : 1), born = this.t, sig = P.a[i + 3];
-    const ok = () => P.a[i + 3] === sig, h = {set(k) { if (ok()) { P.a[i + 21] = cl(k); P.a[i + 11] = me.t - born + .5; P.dead = Math.max(P.dead, me.t + .5); P.touch(i / P.n); } }, move(q, e = d) { if (!ok()) return; d.set(e.x, 0, e.z).normalize(); const [x, y, z] = pose(q, d); P.a[i] = x; P.a[i + 1] = y; P.a[i + 2] = z; P.a[i + 7] = me._roll(Math.atan2(d.x, d.z)); P.touch(i / P.n); }, end() { if (ok()) { P.a[i + 11] = .001; P.touch(i / P.n); } }}; return h;
+    const i = this.plane(kind, x, y, z, 0, 1, 0, shape === 'line' ? w / 2 : r, shape === 'line' ? len / 2 : r, time + .06, c, hot, 0, 1, this._roll(Math.atan2(d.x, d.z)), 1, -1, ang / 2, fill === 'in' ? 0 : 1), sig = P.a[i + 3], ck = clock?.clock || clock || this.scene.userData.worldClock, now = () => ck ? ck.t : me.wt, W = {i, sig, now, t0: now(), end: now() + time + .06, born: this.t}; this.warns.push(W);
+    const ok = () => P.a[i + 3] === sig && !W.off, h = {set(k) { if (ok()) { P.a[i + 21] = cl(k); W.end = now() + .5; me._warn(W); } }, move(q, e = d) { if (!ok()) return; d.set(e.x, 0, e.z).normalize(); const [x, y, z] = pose(q, d); P.a[i] = x; P.a[i + 1] = y; P.a[i + 2] = z; P.a[i + 7] = me._roll(Math.atan2(d.x, d.z)); P.touch(i / P.n); }, end() { if (ok()) { W.end = -1e9; me._warn(W); } }}; return h;
   }
+  // 預警的進度照世界時間走：每張畫面把「活多久」改成現在的比例該有的值。回傳 false＝結束了
+  _warn(W) { const P = this.pln, i = W.i; if (W.off || P.a[i + 3] !== W.sig) return false; const k = (W.now() - W.t0) / Math.max(1e-6, W.end - W.t0); if (k >= 1 || W.end < W.t0) { W.off = true; P.a[i + 11] = .001; P.touch(i / P.n); return false; } P.a[i + 11] = Math.max(1e-4, this.t - W.born) / Math.max(1e-5, k); P.dead = Math.max(P.dead, this.t + .3); P.touch(i / P.n); return true; }
 
   // ───────────── 塵土、腳步、衝刺、挑空、蓄力 ─────────────
   dust(p, {r = 1, dir = null, n = 6} = {}) { this.load(p); for (let i = 0; i < n; i++) { const a = R() * TAU; this.p(this.K.dust, p.x + Math.cos(a) * r * .3 * R(), this.gy + .1, p.z + Math.sin(a) * r * .3 * R(), Math.cos(a) * r * 1.2 + (dir ? dir.x * 3 : 0), .4 + R() * .7, Math.sin(a) * r * 1.2 + (dir ? dir.z * 3 : 0), .7 + r * .25); } for (let i = 0; i < n * .8; i++) { const a = R() * TAU; this.chunk(this.dCol.stone, p.x, this.gy + .05, p.z, Math.cos(a) * rr(.5, 2) * r, rr(1.2, 3), Math.sin(a) * rr(.5, 2) * r, .016, .012, .014, 1); } }
@@ -668,14 +588,14 @@ class FX {
   rain(p, {r = 6, dur = 5, h = 7} = {}) { const H = {pos: v3().copy(p), end: this.t + dur, stop() { H.end = 0; }}, w = this.style === 'real' ? [[2.6, 3, 3.6], [1.2, 1.5, 1.9]] : this.style === 'cel' ? ['#d8f2ff', '#7fbce8'].map(rgb) : ['#ffffff', '#cfe6ee'].map(rgb), sz = this.style === 'cel' ? .8 : 1.5; this.em.push({h: H, next: this.t, every: .025, fn: () => { this.ground(H.pos.x, H.pos.z); const g = this.gy; for (let i = 0; i < 6; i++) { const a = R() * TAU, q = Math.sqrt(R()) * r, x = H.pos.x + Math.cos(a) * q, z = H.pos.z + Math.sin(a) * q; this.p(this.K.gust, x, g + h * rr(.6, 1), z, .8, -17, .3, sz, h / 17 / .32, 0, w[0], w[1]); if (i < 2) this.p(this.K.drop, x, g + .04, z, rr(-.7, .7), rr(1.1, 2), rr(-.7, .7), .55, .5, 0, w[0], w[1]); } }}); return H; }
 
   // ───────────── 火、爆炸 ─────────────
-  /** 火焰：回傳 {pos, size, stop()}，pos 每格都可以改 */
+  /** 火焰：回傳 {pos, size, stop()}，pos 每格都可以改。life 照世界時間算（選卡、暫停時不會先燒完，跟傷害同步） */
   fire(p, {size = 1, life = Infinity, smoke = true, rate = 1, spread = .18} = {}) {
-    const h = {pos: v3().copy(p), size, end: this.t + life, stop() { h.end = 0; }}; let n = 0; const K = this.K, f = this.col.fire;
+    const h = {pos: v3().copy(p), size, w: true, end: this.wt + life, stop() { h.end = -1; }}; let n = 0; const K = this.K, f = this.col.fire;
     this.em.push({h, next: this.t, every: .05 / rate, fn: () => { const s = h.size, q = h.pos, g = this.ground(q.x, q.z); for (let i = 0; i < 2; i++) this.p(K.flame, q.x + rr(-spread, spread) * s, q.y + rr(-.02, .08) * s, q.z + rr(-spread, spread) * s, rr(-.25, .25) * s, rr(1, 1.9) * s, rr(-.25, .25) * s, s * rr(.75, 1.25), .8 + s * .2); if (n % 3 === 0) this.p(K.ember, q.x + rr(-.2, .2) * s, q.y + .3 * s, q.z + rr(-.2, .2) * s, rr(-.5, .5), rr(1, 2.6), rr(-.5, .5)); if (smoke && n % 6 === 0) this.p(K.smoke, q.x, q.y + .8 * s, q.z, rr(-.2, .2), 1.1, rr(-.2, .2), s * .4, .7); if (n % 7 === 0 && q.y - g < 2) this.plane(PLN.GLOW, q.x, g + .02, q.z, 0, 1, 0, s * 1.5, s * 1.6, .6, f[1], f[1]); n++; }}); return h;
   }
   /** 火池：半徑 r、燒 life 秒。同時最多 6 個，第 7 個會讓最舊的熄掉。回傳 {pos, r, stop()} */
   firePool(p, {r = 2.6, life = 4} = {}) {
-    const q = v3().copy(p), h = {pos: q, r, end: this.t + life, stop() { h.end = 0; }}, K = this.K, f = this.col.fire; this.pools = this.pools.filter(o => o.end > this.t); if (this.pools.length >= 6) this.pools.shift().stop(); this.pools.push(h); const g = this.ground(q.x, q.z); this.plane(PLN.SCORCH, q.x, g + .012, q.z, 0, 1, 0, r, r, life + 4, f[1], f[1]); let n = 0;
+    const q = v3().copy(p), h = {pos: q, r, w: true, end: this.wt + life, stop() { h.end = -1; }}, K = this.K, f = this.col.fire; this.pools = this.pools.filter(o => o.end > this.wt); if (this.pools.length >= 6) this.pools.shift().stop(); this.pools.push(h); const g = this.ground(q.x, q.z); this.plane(PLN.SCORCH, q.x, g + .012, q.z, 0, 1, 0, r, r, life + 4, f[1], f[1]); let n = 0;
     this.em.push({h, next: this.t, every: .055, fn: () => { this.gy = g; const m = this.pools.length > 3 ? 1 : 2; for (let i = 0; i < m; i++) { const a = R() * TAU, d = Math.sqrt(R()) * r * .9; this.p(K.flame, q.x + Math.cos(a) * d, g + .22, q.z + Math.sin(a) * d, rr(-.2, .2), rr(.8, 1.6), rr(-.2, .2), rr(1, 1.7), 1.1); } if (n % 4 === 0) { const a = R() * TAU; this.p(K.ember, q.x + Math.cos(a) * r * R(), g + .3, q.z + Math.sin(a) * r * R(), rr(-.5, .5), rr(1, 2.6), rr(-.5, .5)); } if (n % 9 === 0) this.p(K.smoke, q.x + rr(-r, r) * .4, g + 1, q.z + rr(-r, r) * .4, rr(-.2, .2), 1.1, rr(-.2, .2), .45, .7); if (n % 9 === 0) this.plane(PLN.GLOW, q.x, g + .02, q.z, 0, 1, 0, r * 1.25, r * 1.3, .8, f[1], f[1]); n++; }}); return h;
   }
   /** 焦痕 */
@@ -700,12 +620,12 @@ class FX {
   /** 箭：kind 'arrow'|'bolt'(連弩短箭)|'fire'(火箭)|'rocket'(大火箭)|'thunder'。同時 120 支一個 draw call。
    *  回傳 {p 現在位置, hit(點,法線,材質,等級) 射中並插住, stick(點) 只插住, end() 收掉} */
   arrow({pos, vel, g = -3.5, life = 3, kind = 'arrow', stick = 1.5, color = null, gust = true}) {
-    const P = this.arw, i = P.slot(this.t + life + stick), a = P.a, me = this, born = this.t, sc = {arrow: 1, bolt: .72, fire: 1.4, rocket: 2.1, thunder: 1.1}[kind] || 1, tail = {arrow: .08, bolt: .07, fire: .13, rocket: .16}[kind] || .09, K = this.K, fiery = kind === 'fire' || kind === 'rocket', c = color ? rgb(color) : fiery ? this.col.fire[0] : kind === 'thunder' ? rgb(['#9fd8ff', this.style === 'real' ? 3 : 1]) : this.style === 'cel' ? this.col.low : this.style === 'real' ? rgb(['#ffe9c8', 1.5]) : this.col.wind[0];
-    a.set([pos.x, pos.y, pos.z, born, vel.x, vel.y, vel.z, life, g, 1e9, sc, tail, ...c, 0], i); const sig = born, x0 = pos.x, y0 = pos.y, z0 = pos.z, vx = vel.x, vy = vel.y, vz = vel.z, L = Math.hypot(vx, vy, vz) || 1, ok = () => a[i + 3] === sig && a[i] === x0;
-    const h = {p: v3().copy(pos), kind, dead: false, pos(t, o) { return o.set(x0 + vx * t, y0 + vy * t + .5 * g * t * t, z0 + vz * t); }, stick(p) { if (h.dead) return; h.dead = true; h.f?.stop(); if (!ok()) return; const t = me.t - born; h.pos(t, C); a[i + 7] = t + stick; a[i + 9] = t; a[i] += p.x - C.x; a[i + 1] += p.y - C.y; a[i + 2] += p.z - C.z; P.touch(i / P.n); },
-      hit(p, n, mat = 'wood', lv = 1, o = {}) { if (h.dead) return; const t = me.t - born, d = v3(vx, vy + g * t, vz).normalize(); if (kind === 'rocket') { p = v3().copy(p); h.end(); me.explode(p, {r: 1.8}); return; } h.stick(p); me.hit(p, n || d.clone().negate(), lv, mat, {dir: d, ...(kind === 'fire' ? {color: me.pal.fire} : {}), ...o}); }, end() { if (h.dead) return; h.dead = true; h.f?.stop(); if (ok()) { a[i + 7] = .001; P.touch(i / P.n); } }};
+    const P = this.arw, i = P.slot(this.wt + life + stick), a = P.a, me = this, born = this.wt, sc = {arrow: 1, bolt: .72, fire: 1.4, rocket: 2.1, thunder: 1.1}[kind] || 1, tail = {arrow: .08, bolt: .07, fire: .13, rocket: .16}[kind] || .09, K = this.K, fiery = kind === 'fire' || kind === 'rocket', c = color ? rgb(color) : fiery ? this.col.fire[0] : kind === 'thunder' ? rgb(['#9fd8ff', this.style === 'real' ? 3 : 1]) : this.style === 'cel' ? this.col.low : this.style === 'real' ? rgb(['#ffe9c8', 1.5]) : this.col.wind[0];
+    a.set([pos.x, pos.y, pos.z, born, vel.x, vel.y, vel.z, life, g, 1e9, sc, tail, ...c, 0], i); const gen = P.gen ||= [], sig = gen[i] = (gen[i] || 0) + 1, x0 = pos.x, y0 = pos.y, z0 = pos.z, vx = vel.x, vy = vel.y, vz = vel.z, L = Math.hypot(vx, vy, vz) || 1, ok = () => gen[i] === sig;
+    const h = {p: v3().copy(pos), kind, dead: false, pos(t, o) { return o.set(x0 + vx * t, y0 + vy * t + .5 * g * t * t, z0 + vz * t); }, stick(p) { if (h.dead) return; h.dead = true; h.f?.stop(); if (!ok()) return; const t = me.wt - born; h.pos(t, C); a[i + 7] = t + stick; a[i + 9] = t; a[i] += p.x - C.x; a[i + 1] += p.y - C.y; a[i + 2] += p.z - C.z; P.touch(i / P.n); },
+      hit(p, n, mat = 'wood', lv = 1, o = {}) { if (h.dead) return; const t = me.wt - born, d = v3(vx, vy + g * t, vz).normalize(); if (kind === 'rocket') { p = v3().copy(p); h.end(); me.explode(p, {r: 1.8}); return; } h.stick(p); me.hit(p, n || d.clone().negate(), lv, mat, {dir: d, ...(kind === 'fire' ? {color: me.pal.fire} : {}), ...o}); }, end() { if (h.dead) return; h.dead = true; h.f?.stop(); if (ok()) { a[i + 7] = .001; P.touch(i / P.n); } }};
     this.ground(x0, z0); if (gust) { for (let j = 0; j < 2; j++) this.p(K.gust, x0, y0, z0, vx / L * 7, vy / L * 7, vz / L * 7, .7, .6); this.p(K.flash, x0 + vx / L * .15, y0 + vy / L * .15, z0 + vz / L * .15, 0, 0, 0, .26 * sc, .7, 0, c, this.col.low); }   // 弩口閃光和弦風
-    if (fiery) { if (kind === 'fire') h.f = this.fire(pos, {size: .28, life, smoke: false, rate: 1.6}); let n = 0; this.em.push({h: {get end() { return h.dead ? 0 : born + life; }}, next: this.t, every: .028, fn: () => { const q = h.p, vy1 = vy + g * (me.t - born); if (kind === 'rocket') for (let i = 0; i < 2; i++) this.p(K.flame, q.x - vx / L * .75, q.y - vy1 / L * .75, q.z - vz / L * .75, -vx * .3 + rr(-.4, .4), -vy1 * .3 + rr(-.4, .4), -vz * .3 + rr(-.4, .4), .75, .4); this.p(K.smoke, q.x, q.y, q.z, rr(-.2, .2), .2, rr(-.2, .2), kind === 'rocket' ? .34 : .15, .4); if (n++ % 2 === 0) this.p(K.spark, q.x, q.y, q.z, -vx * .1 + rr(-1, 1), rr(-.5, 1), -vz * .1 + rr(-1, 1), .9, .7, 0, this.col.fire[0], this.col.fire[1]); }}); } this.arrows.push({h, born, life}); return h;
+    if (fiery) { if (kind === 'fire') h.f = this.fire(pos, {size: .28, life, smoke: false, rate: 1.6}); let n = 0; this.em.push({h: {get end() { return h.dead ? 0 : 1e9; }}, next: this.t, every: .028, fn: () => { const q = h.p, vy1 = vy + g * (me.wt - born); if (kind === 'rocket') for (let i = 0; i < 2; i++) this.p(K.flame, q.x - vx / L * .75, q.y - vy1 / L * .75, q.z - vz / L * .75, -vx * .3 + rr(-.4, .4), -vy1 * .3 + rr(-.4, .4), -vz * .3 + rr(-.4, .4), .75, .4); this.p(K.smoke, q.x, q.y, q.z, rr(-.2, .2), .2, rr(-.2, .2), kind === 'rocket' ? .34 : .15, .4); if (n++ % 2 === 0) this.p(K.spark, q.x, q.y, q.z, -vx * .1 + rr(-1, 1), rr(-.5, 1), -vz * .1 + rr(-1, 1), .9, .7, 0, this.col.fire[0], this.col.fire[1]); }}); } this.arrows.push({h, born, life}); return h;
   }
 
   // ───────────── 治療、升級 ─────────────
@@ -721,10 +641,12 @@ class FX {
   /** 閃白：整個模型換成亮色幾十毫秒再換回來，不動原本材質 */
   flash(obj, ms = 60) { obj.traverse(m => { if (!m.isMesh || m.name === 'fx' || m.userData.artOutline || Array.isArray(m.material)) return; const e = this.flashed.find(f => f.m === m); if (e) { e.t = Math.max(e.t, ms / 1000); return; } this.flashed.push({m, mat: m.material, t: ms / 1000, d: ms / 1000}); m.material = this.mFlash; }); }
   punchAt(p, s) { if (!this.onPunch) return; D.copy(p).project(this.camera); if (this.style === 'cel') s *= s < .55 ? .35 : .5; if (D.z < 1) this.onPunch(D.x * .5 + .5, D.y * .5 + .5, s); }
-  /** 全螢幕：flash 亮度、lines 集中線、impact 黑白衝擊格（只有賽璐璐）。大閃光每 0.35 秒最多一次，保護眼睛 */
-  screen({flash = 0, lines = 0, dur = .2, color = this.col.spark, impact = false, at: q = null} = {}) { const s = this.scr; if (this.style === 'real') flash *= .5; if (this.rt - s.last < .35) { flash *= .25; impact = false; } else if (flash > .2) s.last = this.rt; let x = .5, y = .5; if (q) { D.copy(q).project(this.camera); if (D.z < 1) { x = D.x * .5 + .5; y = D.y * .5 + .5; } } s.t = 0; s.d = dur; s.f = flash; s.l = lines; s.im = impact; s.u.uP.value.set(x, y, 0, 0); s.u.uC.value.set(...rgb(color)); }
+  /** 大面積亮光、紅邊、黑白格共用一個額度：0.35 秒最多一次（一秒最多三次）；同一格的算同一次 */
+  _flashOk() { const s = this.scr, d = this.rt - s.last; if (d > 1e-4 && d < .35) return false; if (d >= .35) s.last = this.rt; return true; }
+  /** 全螢幕：flash 亮度、lines 集中線、impact 黑白衝擊格（只有賽璐璐）。閃色和黑白共用一個上限：0.35 秒最多一次＝一秒最多三次，閃色 80 毫秒內退完，保護眼睛 */
+  screen({flash = 0, lines = 0, dur = .2, color = this.col.spark, impact = false, at: q = null} = {}) { const s = this.scr; if (this.style === 'real') flash *= .5; if ((flash > .1 || impact) && !this._flashOk()) { flash = 0; impact = false; } let x = .5, y = .5; if (q) { D.copy(q).project(this.camera); if (D.z < 1) { x = D.x * .5 + .5; y = D.y * .5 + .5; } } s.t = 0; s.d = dur; s.f = flash; s.l = lines; s.im = impact; s.u.uP.value.set(x, y, 0, 0); s.u.uC.value.set(...rgb(color)); }
   /** 畫面邊緣暈開一圈色。完美閃避＝墨色：fx.edge()；油罐爆炸＝橘；新招＝金 */
-  edge(color = this.pal.ink[0], dur = .55, k = 1) { const s = this.scr, c = rgb(color), m = Math.max(1, ...c); s.et = 0; s.ed = dur; s.ek = k; s.eu.uE.value.set(c[0] / m, c[1] / m, c[2] / m, 0); }
+  edge(color = this.pal.ink[0], dur = .55, k = 1) { const s = this.scr, c = rgb(color), m = Math.max(1, ...c); if (c[0] * .21 + c[1] * .72 + c[2] * .07 > .05 && !this._flashOk()) return; s.et = 0; s.ed = dur; s.ek = k; s.eu.uE.value.set(c[0] / m, c[1] / m, c[2] / m, 0); }
   _initScreen(mat) { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute([-1, -1, 0, 3, -1, 0, -1, 3, 0], 3)); const V = 'varying vec2 vU; void main(){vU=position.xy*.5+.5;gl_Position=vec4(position.xy,0.,1.);}', mk = () => ({uP: {value: new THREE.Vector4(.5, .5, 0, 0)}, uC: {value: v3(1, 1, 1)}, uQ: {value: new THREE.Vector4(0, 0, 0, 1)}, uE: {value: new THREE.Vector4(0, 0, 0, 0)}}), u = mk(), eu = mk(); this.scr = {m: this._mesh(g, mat(V, SCR_F, {u, depthTest: false}), 900), e: this._mesh(g, mat(V, SCR_F, {u: eu, depthTest: false}), 899), u, eu, t: 1, d: 0, last: -9, f: 0, l: 0, et: 1, ed: 0, ek: 1}; }
 
   // ───────────── 刀光 ─────────────
@@ -753,14 +675,17 @@ class FX {
   // ───────────── 毛筆字 ─────────────
   _initText(mat) { const Z = this.GZ = 256, N = this.GL = 40, t = this.gt = new THREE.DataArrayTexture(this.gd = new Uint8Array(Z * Z * 2 * N), Z, Z, N); t.format = THREE.RGFormat; t.type = THREE.UnsignedByteType; t.magFilter = t.minFilter = THREE.LinearFilter; t.needsUpdate = true; this.gm = new Map(); this.txt = new Pool(this.scene, quad(), mat(TXT_V, TXT_F, {u: {uGly: {value: t}}, depthTest: false}), 160, 5, 60); this.items = []; this.tags = []; this.nums = []; }
   /** 先把會用到的字畫好（換關時叫一次；圖集最多同時 40 個不同的字，太久沒用的會被換掉）。會等字型載入 */
-  async preload(text) { const s = [...new Set([...text])].slice(0, this.GL); try { await document.fonts.load(`700 200px ${this.font}`, s.join('')); } catch {} for (const c of s) { this._glyph(c, true); } }
-  _glyph(ch, redraw) { let g = this.gm.get(ch); if (g) { g.u = this.rt; if (!redraw) return g.l; } else { let l = this.gm.size; if (l >= this.GL) { const busy = new Set([...this.items.map(i => i.ch), ...this.tags.flatMap(t => [...t.text])]); let o = null; for (const [k, v] of this.gm) if (!busy.has(k) && (!o || v.u < this.gm.get(o).u)) o = k; o ??= this.gm.keys().next().value; l = this.gm.get(o).l; this.gm.delete(o); } this.gm.set(ch, g = {l, u: this.rt}); }
-    const Z = this.GZ, m = inkGlyph(ch, Z, this.font), o = g.l * Z * Z * 2; this.gd.set(m, o); this.gt.addLayerUpdate(g.l); this.gt.needsUpdate = true; return g.l; }
+  async preload(text) { const s = [...new Set([...text])].slice(0, this.GL); try { await document.fonts.load(`700 200px ${this.font}`, s.join('')); } catch {} const B = globalThis.__bzBoot; for (const c of s) this._glyph(c, true, B?.bake ? B : null); }
+  _glyph(ch, redraw, bg = null) { let g = this.gm.get(ch); if (g) { g.u = this.rt; if (!redraw) return g.l; } else { let l = this.gm.size; if (l >= this.GL) { const busy = new Set([...this.items.flatMap(i => i.w || [i.ch]), ...this.tags.flatMap(t => [...t.text])]); let o = null; for (const [k, v] of this.gm) if (!busy.has(k) && (!o || v.u < this.gm.get(o).u)) o = k; o ??= this.gm.keys().next().value; l = this.gm.get(o).l; this.gm.delete(o); } this.gm.set(ch, g = {l, u: this.rt}); }
+    const Z = this.GZ, o = g.l * Z * Z * 2, a = glyphSrc(ch, Z, this.font), put = m => { if (this.gm.get(ch) !== g) return; this.gd.set(m, o); this.gt.addLayerUpdate(g.l); this.gt.needsUpdate = true; }, now = () => put(glyphData(...a)); if (bg?.bake) { this.gd.fill(0, o, o + Z * Z * 2); bg.bake('glyph', a, put, now); } else now(); return g.l; }   // bg：載入時交給背景算
   _tint(c, d) { return c ? this.tint[c] || rgb(c) : d; }
   /** 一個字從命中點跳出來。{level, i 第幾個字(0起), n 成語共幾字, color}；給了 n 會飛到畫面上方排隊（不想要就不給，用 inkTrack 做介面版） */
   char(ch, p, {level = 2, i = null, n = 0, color = null} = {}) { this._glyph(ch); const it = {ch, p: v3().copy(p), t: 0, st: 'pop', lv: level, i: i ?? 0, n, hold: n ? .34 : .42 + level * .06, r: rr(-.16, .16), sd: R(), sx: rr(-.5, .5), c: this._tint(color, this.col.text[0])}; this.items.push(it); return it; }
-  /** 短句跳字：「破！」「妙！」「卡！」「新招！」。size 公尺，color 'gold'|'red'|'cyan'|'orange'|'white'|'green' 或色碼 */
-  word(text, p, {size = .5, color = 'white', hold = .4} = {}) { text = text.replace(/！/g, '!'); for (const c of text) this._glyph(c); this.items.push({w: [...text], st: 'word', p: at(p, v3()), t: 0, size, hold, sd: R(), r: rr(-.06, .06), c: this._tint(color)}); }
+  /** 短句跳字：「破！」「妙！」「卡！」「新招！」。size 公尺，color 'gold'|'red'|'cyan'|'orange'|'white'|'green' 或色碼。
+   *  minPx：字在螢幕上最矮幾像素（網頁像素，不是實體像素）。遠處的字會放大到這麼高；整句比畫面寬時會縮到剛好放得下。不給＝至少畫面高的 10%（直式會很大） */
+  // 漫畫命中字：畫面左上空處一個大字加爆炸框，停 .14 秒、.06 秒淡出；p 在左上就換右上；同一刀只出一次
+  boom(ch, p = null) { if (this.t - (this._bm ?? -9) < .4) return; this._bm = this.t; this._glyph(ch); let sd = -1; if (p) { D.copy(at(p, D)).project(this.camera); if (D.x < -.1 && D.y > -.1) sd = 1; } this.items.push({ch, st: 'boom', t: 0, sd: R(), x: sd, r: rr(-.1, .02), c: this._tint('#fff8e6')}); }
+  word(text, p, {size = .5, color = 'white', hold = .4, minPx = 0} = {}) { text = text.replace(/！/g, '!'); for (const c of text) this._glyph(c); this.items.push({w: [...text], st: 'word', p: at(p, v3()), t: 0, size, hold, minPx, sd: R(), r: rr(-.06, .06), c: this._tint(color)}); }
   /** 傷害數字：同時最多 24 個；給 key（敵人編號）時同一個敵人 0.25 秒內的會加總 */
   number(v, p, {crit = false, key = null, color = null} = {}) { v = Math.round(v); const o = key != null && this.nums.find(n => n.key === key && n.t < .25); if (o) { o.v += v; o.t = Math.min(o.t, .06); o.crit ||= crit; return; } if (this.nums.length >= 24) this.nums.shift(); for (const c of String(v)) this._glyph(c); this.nums.push({v, p: at(p, v3()), t: 0, crit, key, x: rr(-.18, .18), c: this._tint(color)}); }
   /** 頭上的字（弱點字、部件木牌、喊話）：follow 是 Vector3、Object3D 或取點函式，h 字高公尺。回傳 {text, visible, color, remove()} */
@@ -770,8 +695,12 @@ class FX {
   idiom(text, p, {size = 1.2, color = null, hold = .45, stagger = .028, burst = true} = {}) { const s = [...text], q = at(p, v3()); for (const c of s) this._glyph(c); this.items = this.items.filter(i => !i.n); this.items.push({w: s, st: 'idiom', p: q, t: 0, size, hold, stagger, sd: R(), c: this._tint(color, this.col.text[0]), rs: s.map(() => rr(-.09, .09)), done: 0}); if (burst) { const K = this.K; this.load(q); for (let i = 0; i < 26 * this.cnt + 8; i++) { this.cone(0, .3, 0, 2); const v = rr(3, 9); this.p(K.drop, q.x, q.y, q.z, this.dx * v, this.dy * v + 1, this.dz * v, 1.7, 1.2); } this.p(K.splat, q.x, q.y, q.z, 0, 0, 0, 3.6, 1.6); this.p(K.ring, q.x, q.y, q.z, 0, 0, 0, 2, 1.4); this.light(q, 4, .5); } return .08 + s.length * stagger; }
   /** 全螢幕成語（無雙終結、打贏敵將）：字一個一個砸到畫面中央，刷上一筆，再炸開。onSlam(第幾字)、onBurst()。回傳爆開的秒數 */
   finale(text, {p = null, onSlam = null, onBurst = null, color = null} = {}) { const s = [...text], c = this._tint(color, this.col.text[0]); for (const x of s) this._glyph(x); this.items = this.items.filter(i => !i.n && i.st !== 'idiom'); const f = {n: s.length, t: 0, slam: (s.length - 1) * .085 + .1, done: false, p, cb: onBurst}; this.items.push({st: 'brush', t: -(s.length - 1) * .085 - .02, m: s.length, sd: R(), f}); s.forEach((ch, i) => this.items.push({ch, t: -i * .085, st: 'big', i, m: s.length, sd: R(), r: rr(-.09, .09), cb: onSlam, c, f})); this.fin = f; return f.slam + .42; }
-  /** 合字：兩個部件飛到頭上相撞 → 大字（預設 2 公尺）貼在地上炸開一圈。共 0.35 秒。follow 可以是主角 */
-  fuse(a, b, out, follow, {h = 2.4, size = 2, color = 'gold', onDone = null} = {}) { for (const c of [a, b, out]) this._glyph(c); this.items.push({st: 'fuse', w: [a, b, out], p: follow, h, size, t: 0, sd: R(), c: this._tint(color), done: 0, cb: onDone}); }
+  /** 合字：部件飛到頭上相撞 → 大字（預設 2 公尺）貼在地上炸開一圈。共 0.35 秒。follow 可以是主角。
+   *  fuse(['石','石','石'], '磊', 主角, {lay: 'pin'})：部件 2～3 件，lay 照 zh-data：'lr' 左右、'tb' 上下、'in' 外包內、'pin' 品字形（不給：三件用品字形、兩件用左右）
+   *  舊的 fuse('木', '冊', '柵', 主角) 照樣能用 */
+  fuse(a, b, out, follow, o = {}) {
+    let w; if (Array.isArray(a)) { w = a.slice(0, 3); o = follow || {}; follow = out; out = b; } else w = [a, b]; const {h = 2.4, size = 2, color = 'gold', onDone = null, lay = w.length > 2 ? 'pin' : 'lr'} = o;
+    for (const c of [...w, out]) this._glyph(c); this.items.push({st: 'fuse', w: [...w, out], lay, p: follow, h, size, t: 0, sd: R(), c: this._tint(color), done: 0, cb: onDone}); }
   _put(cx, cy, cz, X, Y, l, ds, hot, c, al, ln, sd) { if (this.tn >= 160) return; const a = this.txt.a; let i = this.tn++ * 20; a[i++] = cx; a[i++] = cy; a[i++] = cz; a[i++] = l; a[i++] = X.x; a[i++] = X.y; a[i++] = X.z; a[i++] = ds; a[i++] = Y.x; a[i++] = Y.y; a[i++] = Y.z; a[i++] = hot; a[i++] = c[0]; a[i++] = c[1]; a[i++] = c[2]; a[i++] = al; a[i++] = ln[0]; a[i++] = ln[1]; a[i++] = ln[2]; a[i++] = sd; }
   // 面向鏡頭的一塊：x,y,z 是鏡頭座標，w,h 半寬半高
   _bill(x, y, z, w, h, rot, l, ds, hot, al, sd, c, ln = this.col.text[1], sk = this.style === 'cel' ? .15 : 0) { const s = Math.sin(rot), k = Math.cos(rot); X1.set(k * w, s * w, 0); Y1.set(-s * h + k * h * sk, k * h + s * h * sk, 0); this._put(x, y, z, X1, Y1, l, ds, hot, c, al, ln, sd); }
@@ -780,16 +709,17 @@ class FX {
     const adv = ch => /[0-9!]/.test(ch) ? .55 : 1, row = (w, x, y, z, s, rot, ds, hot, al, sd, col, rs, gap = .92) => { const tot = w.reduce((a, c) => a + adv(c), 0) * s * gap; let u = -tot / 2; w.forEach((ch, i) => { const q = adv(ch) * s * gap, m = u + q / 2; u += q; this._bill(x + m * Math.cos(rot), y + m * Math.sin(rot), z, s / 2, s / 2, rot + (rs ? rs[i] : 0), G(ch), ds, hot, al, sd + i * .13, col); }); };
     for (const t of this.tags) { t.t += rd; if (!t.visible) continue; at(t.follow, A).applyMatrix4(M4); if (A.z > -.5) continue; const pop = t.t < .2 ? eb(t.t / .2) : 1; row([...t.text], A.x, A.y + (t.bob ? Math.sin(t.t * 3 + t.sd * 9) * .03 : 0), A.z, t.h * 1.35 * pop, 0, 0, .15 + .15 * Math.sin(t.t * 5), 1, t.sd, this._tint(t.color), null, .8); }
     for (let i = this.nums.length - 1; i >= 0; i--) { const n = this.nums[i]; n.t += rd; if (n.t > .62) { this.nums.splice(i, 1); continue; } A.copy(n.p).applyMatrix4(M4); if (A.z > -.5) continue; const s = -A.z * fv * 2 * (n.crit ? .085 : .056) * (n.t < .07 ? 1.7 - n.t * 10 : 1), k = -A.z * fv * 2; row([...String(n.v)], A.x + n.x, A.y + k * (.05 + .13 * (1 - (1 - Math.min(1, n.t / .4)) ** 2)), A.z, s, 0, 0, cl(1 - n.t * 9), cl((.62 - n.t) / .16), .2, n.c || (n.crit ? this.tint.gold : this.tint.white), null, .82); }
-    for (let j = I.length - 1; j >= 0; j--) { const it = I[j]; it.t += rd; const t = it.t; if ((it.st === 'pop' && !it.n && t > it.hold + .28) || (it.st === 'die' && t > .5) || (it.st === 'word' && t > it.hold + .3) || (it.st === 'idiom' && t > .08 + it.hold + .25 + it.w.length * it.stagger) || (it.st === 'fuse' && t > 1.1) || ((it.st === 'big' || it.st === 'brush') && it.f.t > it.f.slam + 1.05)) I.splice(j, 1); }
+    for (let j = I.length - 1; j >= 0; j--) { const it = I[j]; it.t += rd; const t = it.t; if ((it.st === 'pop' && !it.n && t > it.hold + .28) || (it.st === 'boom' && t > .26) || (it.st === 'die' && t > .5) || (it.st === 'word' && t > it.hold + .3) || (it.st === 'idiom' && t > .08 + it.hold + .25 + it.w.length * it.stagger) || (it.st === 'fuse' && t > 1.1) || ((it.st === 'big' || it.st === 'brush') && it.f.t > it.f.slam + 1.05)) I.splice(j, 1); }
     for (const it of I) { const t = it.t; if (t < 0) continue;
-      if (it.st === 'word') { A.copy(it.p).applyMatrix4(M4); if (A.z > -.5) continue; const m = Math.max(it.size, -A.z * fv * 2 * .1), k = t < .08 ? 1.9 - 11 * t : 1, hh = -A.z * fv * .93, ww = hh * (c.aspect || 1), hw = m * .55 * it.w.length; A.x = hw < ww ? cl(A.x, hw - ww, ww - hw) : 0; row(it.w, A.x, Math.min(A.y + m * .9, hh - m * .75) + t * .4, A.z, m * 1.2 * k, it.r, cl((t - it.hold) / .3), cl(1 - t / .14), 1, it.sd, it.c); }
+      if (it.st === 'word') { A.copy(it.p).applyMatrix4(M4); if (A.z > -.5) continue; const k = t < .08 ? 1.9 - 11 * t : 1, hh = -A.z * fv * .93, ww = hh * (c.aspect || 1); let m = Math.max(it.size, -A.z * fv * 2 * (it.minPx > 0 ? it.minPx * 1.28 / (globalThis.innerHeight || 390) : .1)); if (it.minPx > 0) m = Math.min(m, ww / (.55 * it.w.length)); const hw = m * .55 * it.w.length; A.x = hw < ww ? cl(A.x, hw - ww, ww - hw) : 0; row(it.w, A.x, Math.min(A.y + m * .9, hh - m * .75) + t * .4, A.z, m * 1.2 * k, it.r, cl((t - it.hold) / .3), cl(1 - t / .14), 1, it.sd, it.c); }
       else if (it.st === 'idiom') { // 3D 空間大字：擠進畫面
         A.copy(it.p).applyMatrix4(M4); if (A.z > -2) A.z = -2; const n = it.w.length, two = tall && n === 4, col = two ? 2 : n, hh = -A.z * fv, ww = hh * (c.aspect || 1), s = Math.min(it.size, ww * 1.84 / col / .95, hh * (two ? .5 : .8)), rows = two ? 2 : 1, bw = s * col * .475; const X = cl(A.x, -Math.max(0, ww * .96 - bw), Math.max(0, ww * .96 - bw)), Y = cl(A.y + s * .35, -hh * .35, hh * .92 - s * rows * .5);
         for (let i = 0; i < n; i++) { const q = t - i * it.stagger; if (q < 0) continue; const k = q < .08 ? 1.4 - 5 * q : 1, end = cl((t - .08 - it.hold - i * it.stagger) / .25), x = X + ((two ? i % 2 : i) - (col - 1) / 2) * s * .95, y = Y - (two ? (i >> 1) - .5 : 0) * s * .98; this._bill(x, y, A.z, s * .62 * k, s * .62 * k, it.rs[i], G(it.w[i]), end, cl(1 - q / .16), 1, it.sd + i * .13, it.c);
           if (end > 0 && it.done <= i) { it.done = i + 1; this.gy = -1e3; B.set(x, y, A.z).applyMatrix4(c.matrixWorld); for (let m = 0; m < 9; m++) { C.set(rr(-.42, .42) * s, rr(-.42, .42) * s, 0).transformDirection(c.matrixWorld).multiplyScalar(R() * s * .45); this.p(this.K.inkUp, B.x + C.x, B.y + C.y, B.z + C.z, C.x * 3, C.y * 3 + .3, C.z * 3, 1.3, .9, m * .02); } } } }
-      else if (it.st === 'fuse') { at(it.p, A); const gx = A.x, gz = A.z, gy = this.ground(gx, gz), k = cl(t / .2), e = k * k; if (t < .22) { A.set(gx, gy + it.h, gz).applyMatrix4(M4); for (const s of [-1, 1]) this._bill(A.x + s * mx(1.5, .12, e), A.y + Math.sin(k * 3.14) * .35 - (1 - k) * .3, A.z, .42, .42, s * (1 - k) * .5, G(it.w[s < 0 ? 0 : 1]), 0, k > .8 ? 1 : 0, 1, it.sd, it.c); }
+      else if (it.st === 'fuse') { at(it.p, A); const gx = A.x, gz = A.z, gy = this.ground(gx, gz), k = cl(t / .2), e = k * k; if (t < .22) { A.set(gx, gy + it.h, gz).applyMatrix4(M4); const n = it.w.length - 1, pin = n > 2, lift = Math.sin(k * 3.14) * .35 - (1 - k) * .3; for (let i = 0; i < n; i++) { const [dx, dy, z = 1] = (FUSE[it.lay]?.length === n ? FUSE[it.lay] : FUSE[n > 2 ? 'pin' : 'lr'])[i], r = mx(1.5, pin ? .3 : .12, pin ? cl(k * 1.35) ** 2 : e), q = (pin ? mx(.42, .3, k) : .42) * z; this._bill(A.x + dx * r, A.y + dy * r + lift, A.z, q, q, (Math.sign(dx) || 0) * (1 - k) * .5, G(it.w[i]), 0, k > .8 ? 1 : 0, 1, it.sd + i * .2, it.c); } }
         else { if (!it.done) { it.done = 1; const p = v3(gx, gy + it.h, gz), K = this.K, c = this.col.gold; this.p(K.flash, p.x, p.y, p.z, 0, 0, 0, 1.1, 1.2, 0, c[0], c[1]); this.p(K.ring, p.x, p.y, p.z, 0, 0, 0, 1.4, 1, 0, c[0], c[1]); p.y = gy; this.dustRing(p, 1.8, .04); this.plane(PLN.RING, gx, gy + .05, gz, 0, 1, 0, .3, it.size * 2, .4, c[0], c[1], .04); this.plane(PLN.INK, gx, gy + .012, gz, 0, 1, 0, it.size * .85, it.size * .85, 1.2, this.col.ink[0], this.col.ink[1], .02, 1, R() * 6, 1); for (let i = 0; i < 18; i++) { const a = i / 18 * TAU; this.p(K.mote, gx, gy + .1, gz, Math.cos(a) * 6, rr(.5, 2), Math.sin(a) * 6, 1, 1, .04); } it.cb?.(); this.light(p, 3, .4, c[0]); }
-          const q = t - .22, f = q < .13 ? eb(q / .13) : 1, s = it.size * .62 * Math.max(.05, f), end = cl((t - .75) / .35); A.set(gx, gy + .05, gz).applyMatrix4(M4); D.setFromMatrixColumn(c.matrixWorld, 0).setY(0).normalize(); C.set(D.z, 0, -D.x); X1.copy(D).multiplyScalar(s).transformDirection(M4).multiplyScalar(s); Y1.copy(C).multiplyScalar(1).transformDirection(M4).multiplyScalar(s); this._put(A.x, A.y, A.z, X1, Y1, G(it.w[2]), end, cl(1 - q / .2), it.c, 1, this.col.text[1], it.sd); } }
+          const q = t - .22, f = q < .13 ? eb(q / .13) : 1, s = it.size * .62 * Math.max(.05, f), end = cl((t - .75) / .35); A.set(gx, gy + .05, gz).applyMatrix4(M4); D.setFromMatrixColumn(c.matrixWorld, 0).setY(0).normalize(); C.set(D.z, 0, -D.x); X1.copy(D).multiplyScalar(s).transformDirection(M4).multiplyScalar(s); Y1.copy(C).multiplyScalar(1).transformDirection(M4).multiplyScalar(s); this._put(A.x, A.y, A.z, X1, Y1, G(it.w.at(-1)), end, cl(1 - q / .2), it.c, 1, this.col.text[1], it.sd); } }
+      else if (it.st === 'boom') { const s = Math.min(H * .135, W * .15) * (t < .05 ? 1.35 - 7 * t : 1), end = cl((t - .19) / .06), x = it.x * Math.min(W * .27, H * .62), y = H * .17; this._bill(x, y, -Dp - .01, s * 2.1, s * 1.75, it.r, -2, 0, 0, 1 - end, it.sd, this._tint('#f08a1e')); this._bill(x, y, -Dp, s, s, it.r, G(it.ch), 0, cl(1 - t / .06), 1 - end, it.sd, it.c); }
       else if (it.st === 'pop') { A.copy(it.p).applyMatrix4(M4); if (A.z > -.3) A.z = -.3; A.multiplyScalar(Dp / -A.z); const s = H * (.105 + it.lv * .022), k = t < .09 ? 2.5 - 1.6 * (t / .09) : t < .16 ? .9 + .1 * (t - .09) / .07 : 1, out = it.n ? 0 : cl((t - it.hold) / .28); let x = A.x + it.sx * s * .5, y = A.y + s * .75 + t * H * .035, z = s; if (it.n && t > it.hold) { const f = sm(0, 1, (t - it.hold) / .22), [tx, ty] = this._slot(it.i, it.n, H, W); x = mx(x, tx, f); y = mx(y, ty, f) + Math.sin(f * 3.14) * H * .05; z = mx(s, H * .085, f); if (f >= 1) { it.st = 'slot'; it.t = 0; } } this._bill(x, y, -Dp, z * k * .55, z * k * .55, it.r, G(it.ch), out, cl(1 - t / .16), 1, it.sd, it.c); }
       else if (it.st === 'slot' || it.st === 'die') { const [x, y] = this._slot(it.i, it.n, H, W), d = it.st === 'die', s = H * .047 * (1 + (d ? 0 : .25 * Math.exp(-t * 12))); this._bill(x, d ? y - t * t * H * .9 : y, -Dp, s, s, d ? it.r + t * 2 * (it.sd - .5) : it.r * .4, G(it.ch), d ? cl(t / .45) : 0, d ? 0 : .6 * Math.exp(-t * 6), 1, it.sd, it.c); }
       else if (it.st === 'big') { const n = it.m, two = tall && n === 4, s = two ? Math.min(W * .42, H * .26) : Math.min(H * .32, W * .9 / n), x = (two ? it.i % 2 - .5 : it.i - (n - 1) / 2) * s * .97, y0 = H * .08, y = y0 + (two ? (it.i < 2 ? .5 : -.5) * s * 1.02 : 0), k = t < .1 ? 3.6 - 27.2 * t : t < .18 ? .88 + 1.5 * (t - .1) : 1 + (t - .18) * .05, end = cl((it.f.t - it.f.slam - .62) / .34);
@@ -810,35 +740,34 @@ class FX {
   // ───────────── 每格 ─────────────
   /** dt 世界時間（停格時是 0）、rd 真實時間。停格時粒子仍以三成速度走，才有「凍住但活著」的感覺 */
   update(dt, rd = dt) {
-    const U = this.U; this.rt += rd; const adv = dt + Math.max(0, rd - dt) * .32; this.t += adv; this.recent = Math.max(0, this.recent - rd * 60); U.uT.value = this.t; const f = this.scene.fog; if (f) { U.uFog.value.copy(f.color); U.uFogP.value.set(f.near || 0, f.far || 0, f.density || 0); }
+    const U = this.U; this.rt += rd; const adv = dt + Math.max(0, rd - dt) * .32; this.t += adv; this.wt += dt; this.recent = Math.max(0, this.recent - rd * 60); U.uT.value = this.t; U.uW.value = this.wt; if (this.warns.length) this.warns = this.warns.filter(w => this._warn(w)); const f = this.scene.fog; if (f) { U.uFog.value.copy(f.color); U.uFogP.value.set(f.near || 0, f.far || 0, f.density || 0); }
     if (this.art?.unlit && (this.gT = (this.gT || 0) - 1) < 0) { this.gT = 20; U.uGain.value = this.art.unlit('#ffffff').r; const A0 = this.art.U; if (A0?.uSun) U.uSun.value.copy(A0.uSun.value); }
     for (let i = this.q.length - 1; i >= 0; i--) if (this.t >= this.q[i].t) { const e = this.q[i]; this.q.splice(i, 1); e.fn(); }
-    for (let i = this.arrows.length - 1; i >= 0; i--) { const a = this.arrows[i], t = this.t - a.born; if (a.h.dead || t > a.life) { a.h.f?.stop(); a.h.dead = true; this.arrows.splice(i, 1); continue; } a.h.pos(t, a.h.p); a.h.f?.pos.copy(a.h.p); }
-    for (let i = this.em.length - 1; i >= 0; i--) { const e = this.em[i]; if (this.t > e.h.end) { this.em.splice(i, 1); continue; } let g = 0; while (e.next <= this.t && g++ < 3) { e.fn(); e.next += e.every; } if (e.next < this.t) e.next = this.t; }
+    for (let i = this.arrows.length - 1; i >= 0; i--) { const a = this.arrows[i], t = this.wt - a.born; if (a.h.dead || t > a.life) { a.h.f?.stop(); a.h.dead = true; this.arrows.splice(i, 1); continue; } a.h.pos(t, a.h.p); a.h.f?.pos.copy(a.h.p); }
+    for (let i = this.em.length - 1; i >= 0; i--) { const e = this.em[i]; if ((e.h.w ? this.wt : this.t) > e.h.end) { this.em.splice(i, 1); continue; } let g = 0; while (e.next <= this.t && g++ < 3) { e.fn(); e.next += e.every; } if (e.next < this.t) e.next = this.t; }
     if (this.trails.length || this.tm.visible) this._trails(adv); this._text(rd);
     for (const l of this.lights) { const u = l.userData; u.t += adv; l.intensity = u.t < u.d ? u.p * (1 - u.t / u.d) ** 2 : 0; }
     for (let i = this.flashed.length - 1; i >= 0; i--) { const e = this.flashed[i]; e.t -= rd; if (e.t <= 0) { e.m.material = e.mat; this.flashed.splice(i, 1); } else if (e.t < e.d * .35) e.m.material = this.mFlash2; }
     for (const g of this.ghosts) if (g.k < 1) { g.k = Math.min(1, g.k + adv / g.life); g.mat.uniforms.uK.value = this.style === 'cel' ? Math.floor(g.k * 5) / 5 : g.k; if (g.k >= 1) g.parts.forEach(m => m.visible = false); }
-    const s = this.scr, as = this.camera.aspect || 1; if (s.t < s.d) { s.t += rd; const k = cl(1 - s.t / s.d); s.u.uP.value.z = s.t; s.u.uQ.value.set(s.f * k * k, s.l * Math.sqrt(k), s.im && s.t < .05 ? 1 : 0, as); s.m.visible = k > 0; } else s.m.visible = false; if (s.et < s.ed) { s.et += rd; const k = cl(s.et / s.ed); s.eu.uP.value.z = s.et; s.eu.uQ.value.w = as; s.eu.uE.value.w = s.ek * (k < .15 ? k / .15 : 1 - sm(.15, 1, k)); s.e.visible = s.eu.uE.value.w > .01; } else s.e.visible = false;
-    for (const p of [this.spr, this.pln, this.deb, this.arw]) p.flush(this.t); this.stk.visible = this.arw.mesh.visible; this.stk.geometry.instanceCount = this.arw.hi; const st = this.stats; st.sprites = this.spr.hi; st.debris = this.deb.hi; st.draws = 0; for (const m of this._all()) if (m.visible) st.draws++; for (const g of this.ghosts) for (const m of g.parts) if (m.visible) st.draws++;
+    const s = this.scr, as = this.camera.aspect || 1; if (s.t < s.d) { s.t += rd; const k = cl(1 - s.t / s.d); s.u.uP.value.z = s.t; s.u.uQ.value.set(s.f * Math.max(0, 1 - (s.t / Math.min(s.d, .08)) ** 2), s.l * Math.sqrt(k), s.im && s.t < .05 ? 1 : 0, as); s.m.visible = k > 0; } else s.m.visible = false; if (s.et < s.ed) { s.et += rd; const k = cl(s.et / s.ed); s.eu.uP.value.z = s.et; s.eu.uQ.value.w = as; s.eu.uE.value.w = s.ek * (k < .15 ? k / .15 : 1 - sm(.15, 1, k)); s.e.visible = s.eu.uE.value.w > .01; } else s.e.visible = false;
+    for (const p of [this.spr, this.pln, this.deb]) p.flush(this.t); this.arw.flush(this.wt); this.stk.visible = this.arw.mesh.visible; this.stk.geometry.instanceCount = this.arw.hi; const st = this.stats; st.sprites = this.spr.hi; st.debris = this.deb.hi; st.draws = 0; for (const m of this._all()) if (m.visible) st.draws++; for (const g of this.ghosts) for (const m of g.parts) if (m.visible) st.draws++;
   }
   _all() { return this.ms ||= [this.spr.mesh, this.pln.mesh, this.deb.mesh, this.arw.mesh, this.stk, this.tm, this.txt.mesh, this.scr.m, this.scr.e]; }
   /** 開場先編譯所有 shader、上傳貼圖 */
-  prewarm(renderer) { const m = this._all(), o = m.map(x => x.visible); m.forEach(x => x.visible = true); const rt = renderer.getRenderTarget(); if (this.art?.post && !rt) renderer.setRenderTarget(this._wrt ||= new THREE.WebGLRenderTarget(2, 2, {type: THREE.HalfFloatType})); renderer.compile(this.scene, this.camera); renderer.setRenderTarget(rt); for (const t of [this.U.uMap.value, this.U.uNoise.value, this.U.uCrack.value, this.gt]) renderer.initTexture(t); m.forEach((x, i) => x.visible = o[i]); }
-  clear() { for (const p of [this.spr, this.pln, this.deb, this.arw]) p.clear(); for (const k of ['trails', 'arrows', 'em', 'q', 'items', 'tags', 'nums', 'pools']) this[k].length = 0; this.fin = null; const s = this.scr, n = this.pn; s.t = s.et = 1; s.d = s.ed = 0; s.last = -9; for (const f of this.flashed) f.m.material = f.mat; this.flashed.length = 0; for (const g of this.ghosts) { g.k = 1; g.parts.forEach(m => m.visible = false); } this.tm.visible = false; this.recent = n.stop = n.slow = n.sh = n.ps = 0; n.kick.set(0, 0, 0); n.spent = []; for (const l of this.lights) l.intensity = 0; }
+  prewarm(renderer) { const m = this._all(), o = m.map(x => x.visible); m.forEach(x => x.visible = true); const rt = renderer.getRenderTarget(); if (this.art?.post && !rt) renderer.setRenderTarget(this._wrt ||= new THREE.WebGLRenderTarget(2, 2, {type: THREE.HalfFloatType})); renderer.compile(this.scene, this.camera); renderer.setRenderTarget(rt); for (const t of [this.U.uMap.value, this.U.uNoise.value, this.U.uCrack.value, this.gt]) if (!t.pending) renderer.initTexture(t); m.forEach((x, i) => x.visible = o[i]); }
+  clear() { for (const p of [this.spr, this.pln, this.deb, this.arw]) p.clear(); for (const k of ['trails', 'arrows', 'em', 'q', 'items', 'tags', 'nums', 'pools', 'warns']) this[k].length = 0; this.fin = null; const s = this.scr, n = this.pn; s.t = s.et = 1; s.d = s.ed = 0; s.last = -9; for (const f of this.flashed) f.m.material = f.mat; this.flashed.length = 0; for (const g of this.ghosts) { g.k = 1; g.parts.forEach(m => m.visible = false); } this.tm.visible = false; this.recent = n.stop = n.slow = n.sh = n.ps = 0; n.kick.set(0, 0, 0); n.spent = []; for (const l of this.lights) l.intensity = 0; }
   dispose() { this.clear(); for (const p of [this.spr, this.pln, this.deb, this.arw, this.txt]) p.geo.dispose(); for (const m of this._all()) { this.scene.remove(m); m.geometry.dispose(); } this.lights.forEach(l => this.scene.remove(l)); for (const g of this.ghosts) g.parts.forEach(m => { this.scene.remove(m); m.skeleton?.boneTexture?.dispose(); }); this.own.forEach(m => m.dispose()); for (const t of [this.U.uMap.value, this.U.uNoise.value, this.U.uCrack.value, this.gt]) t.dispose(); }
 }
 const X1 = v3(), Y1 = v3(), eb = x => 1 + 2.7 * (x - 1) ** 3 + 1.7 * (x - 1) ** 2;
 
 // 毛筆字：楷體加粗 → 邊緣抖動 → 飛白 → 甩墨點。回傳每像素兩個數：筆畫、外擴的墨邊
 let gcv, gcx;
-function inkGlyph(ch, Z, font) {
-  noiseTables(); if (!gcv) { gcv = document.createElement('canvas'); gcx = gcv.getContext('2d', {willReadFrequently: true}); } if (gcv.width !== Z) gcv.width = gcv.height = Z; const x = gcx, r = rng(ch.codePointAt(0)), num = /[0-9!]/.test(ch); x.clearRect(0, 0, Z, Z); x.font = `700 ${Z * .7}px ${font}`; x.textAlign = 'center'; x.textBaseline = 'alphabetic'; const m = x.measureText(ch), bx = Z / 2 + (m.actualBoundingBoxLeft - m.actualBoundingBoxRight) / 2, by = Z / 2 + (num ? Z * .24 : (m.actualBoundingBoxAscent - m.actualBoundingBoxDescent) / 2); x.fillStyle = x.strokeStyle = '#fff'; x.lineJoin = 'round'; x.fillText(ch, bx, by); let dn = 0; { const q = x.getImageData(0, 0, Z, Z).data; for (let i = 3; i < q.length; i += 16) dn += q[i]; dn = cl((dn * 4 / 255 / Math.max(1, (m.actualBoundingBoxAscent + m.actualBoundingBoxDescent) * (m.actualBoundingBoxLeft + m.actualBoundingBoxRight)) - .24) / .16); } x.lineWidth = Z * (num ? .045 : mx(.034, .003, dn)); if (dn < .95 || num) x.strokeText(ch, bx, by);
-  const src = x.getImageData(0, 0, Z, Z).data, N = Z * Z, a = new Float32Array(N), b = new Float32Array(N), e = new Float32Array(N), J = Z * mx(.05, .022, dn); for (let i = 0; i < Z; i++) for (let j = 0; j < Z; j++) { const u = j / Z, v = i / Z, X = cl(j + (tap(F, u * 1.6, v * 1.6 + .3) - .5) * J | 0, 0, Z - 1), Y = cl(i + (tap(F, u * 1.6 + .5, v * 1.6) - .5) * J | 0, 0, Z - 1); a[i * Z + j] = src[(Y * Z + X) * 4 + 3] / 255; }
-  if (!num) for (let k = 0; k < 16; k++) { const an = r() * TAU, q = Z * (.36 + r() * .11), cx = Z / 2 + Math.cos(an) * q, cy = Z / 2 + Math.sin(an) * q, cr = (1 + r() * r() * 3.6) * Z / 256; let hit = 0; for (let t = 0; t < 12; t++) for (const l of [0, cr + Z * .03]) { const X = cx + Math.cos(t) * l | 0, Y = cy + Math.sin(t) * l | 0; if (X < 0 || Y < 0 || X >= Z || Y >= Z || a[Y * Z + X] > .1) hit = 1; } if (hit) continue; for (let i = Math.max(0, cy - cr | 0); i <= cy + cr && i < Z; i++) for (let j = Math.max(0, cx - cr | 0); j <= cx + cr && j < Z; j++) if (Math.hypot(i - cy, j - cx) < cr) a[i * Z + j] = 1; }
-  const blur = (s, d, w) => { for (let i = 0; i < Z; i++) { let q = 0; for (let j = -w; j < Z; j++) { if (j + w < Z) q += s[i * Z + j + w]; if (j - w - 1 >= 0) q -= s[i * Z + j - w - 1]; if (j >= 0) d[j * Z + i] = q / (2 * w + 1); } } }, w = Math.max(1, Z / 36 | 0); blur(a, b, w); blur(b, e, w); blur(e, b, w); blur(b, e, w);
-  const o = new Uint8Array(N * 2); for (let i = 0; i < N; i++) { const X = i % Z / Z, Y = (i / Z | 0) / Z, dry = tap(S, X * .5 + Y * .22, Y * .9 - X * .35); o[i * 2] = a[i] * (1 - (num ? 0 : sm(.66, .82, dry) * sm(.75, .4, e[i]) * .75)) * 255; o[i * 2 + 1] = Math.min(1, e[i] * 1.35) * 255; } return o;
+// 字先用畫布畫出來（這段只能在主程式做，很快），剩下的交給 glyphData
+function glyphSrc(ch, Z, font) {
+  if (!gcv) { gcv = document.createElement('canvas'); gcx = gcv.getContext('2d', {willReadFrequently: true}); } if (gcv.width !== Z) gcv.width = gcv.height = Z; const x = gcx, r = rng(ch.codePointAt(0)), num = /[0-9!]/.test(ch); x.clearRect(0, 0, Z, Z); x.font = `700 ${Z * .7}px ${font}`; x.textAlign = 'center'; x.textBaseline = 'alphabetic'; const m = x.measureText(ch), bx = Z / 2 + (m.actualBoundingBoxLeft - m.actualBoundingBoxRight) / 2, by = Z / 2 + (num ? Z * .24 : (m.actualBoundingBoxAscent - m.actualBoundingBoxDescent) / 2); x.fillStyle = x.strokeStyle = '#fff'; x.lineJoin = 'round'; x.fillText(ch, bx, by); let dn = 0; { const q = x.getImageData(0, 0, Z, Z).data; for (let i = 3; i < q.length; i += 16) dn += q[i]; dn = cl((dn * 4 / 255 / Math.max(1, (m.actualBoundingBoxAscent + m.actualBoundingBoxDescent) * (m.actualBoundingBoxLeft + m.actualBoundingBoxRight)) - .24) / .16); } x.lineWidth = Z * (num ? .045 : mx(.034, .003, dn)); if (dn < .95 || num) x.strokeText(ch, bx, by);
+  const src = x.getImageData(0, 0, Z, Z).data, al = new Uint8Array(Z * Z); for (let i = 0; i < al.length; i++) al[i] = src[i * 4 + 3]; return [ch, Z, al, dn];
 }
+const inkGlyph = (ch, Z, font) => glyphData(...glyphSrc(ch, Z, font));
 
 /** 介面版詞軌（不進 3D，直接放進網頁）：el 裡會長出 n 個圓格。
  *  t.stamp(第幾格, 字) 墨跡 80 毫秒暈開；t.swap(['一','刀']) 80 毫秒墨抹過去換字；t.gold() 放大閃金 200 毫秒後清空；t.fade() 300 毫秒淡掉；t.clear() */
@@ -853,24 +782,40 @@ export function inkTrack(el, {n = 4, size = 44, gap = 6, font = FONT, style = 'r
 }
 
 // 找出角色身上要做殘影的部件：骨頭完全一樣的皮膚網格併成一個幾何（只算一次），其餘照大小排
+// 合字時每個部件從哪一邊飛進來：[x, y, 大小]
+const FUSE = {lr: [[-1, 0], [1, 0]], tb: [[0, 1], [0, -1]], in: [[0, 0, 1.35], [1, 0, .7]], pin: [[0, .95], [-.95, -.75], [.95, -.75]]};
 const GEOS = new WeakMap();
+// 低面版：把靠得很近的頂點併成一個（位置和法線取平均、蒙皮用離平均最近的那個），拿掉變成一條線的三角形。給殘影這種只看剪影、半秒就散掉的東西用
+function lowGeo(g, max = 1800) {
+  const ix = g.index, p = g.attributes.position, nr = g.attributes.normal, si = g.attributes.skinIndex, sw = g.attributes.skinWeight, V = p.count, T = ix ? ix.count : V; if (T / 3 <= max || !nr) return g;
+  g.computeBoundingBox(); const b = g.boundingBox, X = new Float32Array(V * 3), rep = new Uint32Array(V); for (let i = 0; i < V; i++) { X[i * 3] = p.getX(i); X[i * 3 + 1] = p.getY(i); X[i * 3 + 2] = p.getZ(i); }
+  for (let cell = Math.max(b.max.x - b.min.x, b.max.y - b.min.y, b.max.z - b.min.z) / 38 * Math.max(1, Math.sqrt(T / 3 / 6500)); ; cell *= 1.12) {
+    const at = new Map(); let n = 0; for (let i = 0; i < V; i++) { const k = (Math.round((X[i * 3] - b.min.x) / cell) * 64 + Math.round((X[i * 3 + 1] - b.min.y) / cell)) * 64 + Math.round((X[i * 3 + 2] - b.min.z) / cell); let c = at.get(k); if (c === undefined) at.set(k, c = n++); rep[i] = c; }
+    const seen = new Set(), out = []; for (let i = 0; i < T; i += 3) { const u = rep[ix ? ix.getX(i) : i], v = rep[ix ? ix.getX(i + 1) : i + 1], w = rep[ix ? ix.getX(i + 2) : i + 2]; if (u === v || v === w || u === w) continue; const lo = Math.min(u, v, w), hi = Math.max(u, v, w), k = (lo * 4096 + u + v + w - lo - hi) * 4096 + hi; if (seen.has(k)) continue; seen.add(k); out.push(u, v, w); }
+    if (out.length / 3 > max || n > 4095) continue;
+    const P = new Float32Array(n * 3), N = new Float32Array(n * 3), C = new Uint16Array(n), D = new Float32Array(n).fill(Infinity), B = new Uint32Array(n); for (let i = 0; i < V; i++) { const c = rep[i] * 3; C[rep[i]]++; P[c] += X[i * 3]; P[c + 1] += X[i * 3 + 1]; P[c + 2] += X[i * 3 + 2]; N[c] += nr.getX(i); N[c + 1] += nr.getY(i); N[c + 2] += nr.getZ(i); }
+    for (let c = 0; c < n * 3; c++) P[c] /= C[c / 3 | 0]; for (let i = 0; i < V; i++) { const c = rep[i], d = (X[i * 3] - P[c * 3]) ** 2 + (X[i * 3 + 1] - P[c * 3 + 1]) ** 2 + (X[i * 3 + 2] - P[c * 3 + 2]) ** 2; if (d < D[c]) { D[c] = d; B[c] = i; } }
+    for (let c = 0; c < n; c++) { const l = Math.hypot(N[c * 3], N[c * 3 + 1], N[c * 3 + 2]), i = B[c]; if (l < C[c] * .25) { N[c * 3] = nr.getX(i); N[c * 3 + 1] = nr.getY(i); N[c * 3 + 2] = nr.getZ(i); } else for (let j = 0; j < 3; j++) { N[c * 3 + j] /= l; P[c * 3 + j] += N[c * 3 + j] * cell * .16; } }   // 兩面布的法線會互相抵消，抵消掉就用原本的；平均會讓手腳變細，往外推回來一點
+    const q = new THREE.BufferGeometry(); q.setAttribute('position', new THREE.BufferAttribute(P, 3)); q.setAttribute('normal', new THREE.BufferAttribute(N, 3)); if (si) { const I = new Uint16Array(n * 4), W = new Float32Array(n * 4); for (let c = 0; c < n; c++) for (let j = 0; j < 4; j++) { I[c * 4 + j] = si.getComponent(B[c], j); W[c * 4 + j] = sw.getComponent(B[c], j); } q.setAttribute('skinIndex', new THREE.BufferAttribute(I, 4)); q.setAttribute('skinWeight', new THREE.BufferAttribute(W, 4)); } q.setIndex(out); return q;
+  }
+}
 function ghostParts(obj) {
   const all = [], out = []; obj.traverse(m => { if (m.isMesh && m.name !== 'fx' && !m.userData.artOutline && !m.userData.artSkip) all.push(m); });
   for (const m of all) { const o = m.isSkinnedMesh && out.find(o => o.m.isSkinnedMesh && o.m.skeleton.bones.length === m.skeleton.bones.length && o.m.skeleton.bones.every((b, i) => b === m.skeleton.bones[i])); if (o) o.l.push(m); else out.push({m, l: [m]}); }
-  for (const o of out) { const g0 = o.m.geometry; o.n = o.l.reduce((a, m) => a + m.geometry.attributes.position.count, 0); if (o.l.length < 2) { o.g = g0; continue; } const c = GEOS.get(g0); if (c && c.n === o.n) { o.g = c.g; continue; }
-    const g = o.g = new THREE.BufferGeometry(), ix = [], w = {position: 3, normal: 3, skinIndex: 4, skinWeight: 4}, d = {}; let v = 0; for (const k in w) d[k] = new (k === 'skinIndex' ? Uint16Array : Float32Array)(o.n * w[k]);
+  for (const o of out) { const g0 = o.m.geometry; o.slim = true; o.n = o.l.reduce((a, m) => a + m.geometry.attributes.position.count, 0); const c = GEOS.get(g0); if (c && c.n === o.n) { o.g = c.g; continue; } if (o.l.length < 2) { o.g = lowGeo(g0); GEOS.set(g0, {n: o.n, g: o.g}); continue; }
+    const g = new THREE.BufferGeometry(), ix = [], w = {position: 3, normal: 3, skinIndex: 4, skinWeight: 4}, d = {}; let v = 0; for (const k in w) d[k] = new (k === 'skinIndex' ? Uint16Array : Float32Array)(o.n * w[k]);
     for (const m of o.l) { const q = m.geometry, n = q.attributes.position.count; for (const k in w) for (let i = 0; i < n; i++) for (let j = 0; j < w[k]; j++) d[k][(v + i) * w[k] + j] = q.attributes[k].getComponent(i, j); if (q.index) for (let i = 0; i < q.index.count; i++) ix.push(v + q.index.getX(i)); else for (let i = 0; i < n; i++) ix.push(v + i); v += n; }
-    for (const k in w) g.setAttribute(k, new THREE.BufferAttribute(d[k], w[k])); g.setIndex(ix); GEOS.set(g0, {n: o.n, g}); }
+    for (const k in w) g.setAttribute(k, new THREE.BufferAttribute(d[k], w[k])); g.setIndex(ix); o.g = lowGeo(g); GEOS.set(g0, {n: o.n, g: o.g}); }
   return out.sort((a, b) => b.n - a.n);
 }
 
-// 碎塊幾何：不規則石塊＋木條＋半面盾，合在一個幾何裡，sh.x 記形狀、sh.y 記明暗
+// 碎塊幾何：20 個三角形、三組頂點（以前三種形狀都送去算，一顆 86 個，畫出來的只有其中一種）。石塊、木條和以前一模一樣；半面盾是一片盾面 6＋盾邊 12＋斷口 2
 function chunkGeo() {
-  const g = new THREE.InstancedBufferGeometry(), P = [], N = [], H = [], r = rng(9), add = (q, id, b = () => 1) => { q = q.index ? q.toNonIndexed() : q; q.computeVertexNormals(); const p = q.attributes.position, n = q.attributes.normal; for (let i = 0; i < p.count; i++) { P.push(p.getX(i), p.getY(i), p.getZ(i)); N.push(n.getX(i), n.getY(i), n.getZ(i)); H.push(id, b(p.getX(i), p.getY(i), p.getZ(i), i)); } };
-  const s = new THREE.IcosahedronGeometry(1, 0), p = s.attributes.position, m = new Map(); for (let i = 0; i < p.count; i++) { const k = [p.getX(i), p.getY(i), p.getZ(i)].map(v => v.toFixed(2)).join(); if (!m.has(k)) m.set(k, .72 + r() * .5); const q = m.get(k); p.setXYZ(i, p.getX(i) * q, p.getY(i) * q, p.getZ(i) * q); } add(s, 0);
-  const bx = new THREE.BoxGeometry(2, 2, 2); { const q = bx.attributes.position; for (let i = 0; i < q.count; i++) if (q.getZ(i) > 0) q.setXYZ(i, q.getX(i) * .7, q.getY(i) * (q.getX(i) > 0 ? .2 : 1), q.getZ(i) * (q.getX(i) > 0 ? .8 : 1.1)); } add(bx, 1);
-  const hd = new THREE.CylinderGeometry(1, 1, .09, 9, 1, false, 0, Math.PI); hd.rotateX(Math.PI / 2); add(hd, 2, (x, y, z, i) => (i / 3 | 0) % 2 ? .9 : 1.08); const rim = new THREE.CylinderGeometry(1.04, 1.04, .13, 9, 1, true, 0, Math.PI); rim.rotateX(Math.PI / 2); add(rim, 2, () => .5);
-  g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(N, 3)); g.setAttribute('sh', new THREE.Float32BufferAttribute(H, 2)); return g;
+  const g = new THREE.InstancedBufferGeometry(), F = 60, r = rng(9), pack = (q, b = () => 1) => { q = q.index ? q.toNonIndexed() : q; q.computeVertexNormals(); const p = q.attributes.position, n = q.attributes.normal, P = new Float32Array(F * 4), N = new Float32Array(F * 3); for (let i = 0; i < p.count; i++) { P.set([p.getX(i), p.getY(i), p.getZ(i), b(i / 3 | 0)], i * 4); N.set([n.getX(i), n.getY(i), n.getZ(i)], i * 3); } return [P, N]; };   // 不到 20 面的，剩下的縮成一點
+  const s = new THREE.IcosahedronGeometry(1, 0), p = s.attributes.position, m = new Map(); for (let i = 0; i < p.count; i++) { const k = [p.getX(i), p.getY(i), p.getZ(i)].map(v => v.toFixed(2)).join(); if (!m.has(k)) m.set(k, .72 + r() * .5); const q = m.get(k); p.setXYZ(i, p.getX(i) * q, p.getY(i) * q, p.getZ(i) * q); } s.computeVertexNormals();
+  const bx = new THREE.BoxGeometry(2, 2, 2); { const q = bx.attributes.position; for (let i = 0; i < q.count; i++) if (q.getZ(i) > 0) q.setXYZ(i, q.getX(i) * .7, q.getY(i) * (q.getX(i) > 0 ? .2 : 1), q.getZ(i) * (q.getX(i) > 0 ? .8 : 1.1)); }
+  const V = [], S = 6, e = .065, at = i => [Math.sin(i / S * Math.PI) * 1.04, -Math.cos(i / S * Math.PI) * 1.04]; for (let i = 0; i < S; i++) { const a = at(i), b = at(i + 1); V.push(0, 0, .04, ...a, .04, ...b, .04); } for (let i = 0; i <= S; i++) { const a = at(i), b = i < S ? at(i + 1) : at(0); V.push(...a, e, ...a, -e, ...b, -e, ...a, e, ...b, -e, ...b, e); } const hd = new THREE.BufferGeometry(); hd.setAttribute('position', new THREE.Float32BufferAttribute(V, 3));
+  const [P1, N1] = pack(bx), [P2, N2] = pack(hd, f => f < S ? (f % 2 ? .9 : 1.08) : .5), A = (k, a, w) => g.setAttribute(k, new THREE.BufferAttribute(a, w)); A('position', s.attributes.position.array, 3); A('normal', s.attributes.normal.array, 3); A('p1', P1, 4); A('n1', N1, 3); A('p2', P2, 4); A('n2', N2, 3); return g;
 }
 function arrowGeo(L) { const P = [], N = [], K = [], w = rgb(L.wood), m = rgb(L.metal), f = rgb(L.cloth), r = .008, q = [[r, r], [-r, r], [-r, -r], [r, -r]], h = [[.024, 0], [0, .012], [-.024, 0], [0, -.012]], tri = (a, b, c, col) => { A.set(...b).sub(D.set(...a)); B.set(...c).sub(D); C.crossVectors(A, B).normalize(); for (const v of [a, b, c]) { P.push(...v); N.push(C.x, C.y, C.z); K.push(...col); } };
   for (let i = 0; i < 4; i++) { const a = q[i], b = q[(i + 1) % 4], c = h[i], d = h[(i + 1) % 4]; tri([...a, -.72], [...b, -.72], [...b, -.06], w); tri([...a, -.72], [...b, -.06], [...a, -.06], w); tri([...c, -.05], [...d, -.05], [0, 0, .06], m); tri([...d, -.05], [...c, -.05], [0, 0, -.09], m); } for (let i = 0; i < 3; i++) { const a = i / 3 * TAU, x = Math.cos(a), y = Math.sin(a), t = .05; tri([x * r, y * r, -.54], [x * t, y * t, -.68], [x * r, y * r, -.7], f); tri([x * t, y * t, -.68], [x * t, y * t, -.74], [x * r, y * r, -.7], f); }

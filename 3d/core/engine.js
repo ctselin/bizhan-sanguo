@@ -1,5 +1,6 @@
 // 筆戰三國 v3 引擎：啟動、固定步長、分層時間、場景、載入、物件池、合批、陰影、測試掛勾。
 // 用法看 core/README.md。所有數值單位：公尺、秒、弧度。
+import './boot.js';
 import * as THREE from 'three';
 import { warmUI } from './warm-ui.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
@@ -29,6 +30,11 @@ export class Emitter {
   emit(ev, ...a) { const s = this._ev?.get(ev); if (s?.size) for (const f of [...s]) f(...a); }
 }
 
+// 整個遊戲共用、不會跟著場景換掉的東西（engine、input、鏡頭）：場景進行中（load、enter 之後）登記的監聽，換場景時自動解除；on(名稱, fn, { keep: true }) 例外
+export class Shared extends Emitter {
+  on(ev, fn, { keep = false } = {}) { const off = super.on(ev, fn), s = (this.engine || this)._scope; if (s && !keep) (s.offs ||= []).push(off); return off; }
+}
+
 // 固定亂數（mulberry32）。遊戲邏輯一律用 engine.rand()，測試才會每次一樣
 export class Rng {
   constructor(seed = 1) { this.seed(seed); }
@@ -45,6 +51,8 @@ export class Rng {
 // 停格只凍指定的兩個人；慢動作可以下在 world 或單一角色。
 export class Clock {
   constructor(name, parent) { this.name = name; this.parent = parent; this.scale = 1; this.frozen = 0; this.slows = []; this.rate = 1; this.dt = STEP; this.fdt = 0; this.t = 0; this._sc = 1; this._stop = false; }
+  // 遊戲暫停時，世界和它底下的時鐘倍率都是 0（real、ui 照走），拿 rate 算畫面的地方就會一起停
+  get held() { return !!this.hold || !!this.parent?.held; } get rate() { return this.held ? 0 : this._r; } set rate(v) { this._r = v; }
   freeze(sec) { this.frozen = Math.max(this.frozen, sec); return this; }
   // scale 倍速度、持續 sec 秒（真實時間），最後 out 秒慢慢恢復。回傳 handle，handle.cancel() 只取消自己這一個
   slow(scale, sec, { out = .18, except } = {}) { const w = { scale, left: sec, out: Math.max(1e-3, Math.min(out, sec)), k: scale, ex: except ? new Set([].concat(except).map(e => e.clock || e)) : null, cancel: () => { const i = this.slows.indexOf(w); if (i >= 0) this.slows.splice(i, 1); } }; this.slows.push(w); return w; }
@@ -155,18 +163,18 @@ const CSS = `.eg-root{position:fixed;inset:0;overflow:hidden;background:#15171b;
 .eg-dbg{position:absolute;left:calc(env(safe-area-inset-left) + 6px);top:calc(env(safe-area-inset-top) + 6px);z-index:80;font:11px/1.35 ui-monospace,Consolas,monospace;color:#fff;background:#0009;padding:5px 7px;border-radius:5px;pointer-events:none;white-space:pre}`;
 
 // ───────────────────────── 引擎 ─────────────────────────
-export class Engine extends Emitter {
+export class Engine extends Shared {
   constructor(o) {
     super(); this.opts = o; this.q = new URLSearchParams(location.search);
     const css = document.createElement('style'); css.textContent = CSS; document.head.append(css);
     this.root = document.createElement('div'); this.root.className = 'eg-root'; (o.parent || document.body).append(this.root);
     this.canvas = document.createElement('canvas'); this.canvas.className = 'eg-c'; this.root.append(this.canvas);
     this.ui = this.root;                                   // 介面都掛在這裡（input 的按鈕層 z=20，自己的選單請用 z≥30）
-    this.time = new Time(); this.rng = new Rng(+(this.q.get('seed') || (Math.random() * 1e9))); this.scene = new THREE.Scene(); this.camera = new THREE.PerspectiveCamera(50, 1, .1, 300); this.stage = new THREE.Group(); this.stage.name = 'stage'; this.scene.add(this.stage);
+    this.time = new Time(); this.rng = new Rng(+(this.q.get('seed') || (Math.random() * 1e9))); this.scene = new THREE.Scene(); this.camera = new THREE.PerspectiveCamera(50, 1, .1, 300); this.stage = new THREE.Group(); this.stage.name = 'stage'; this.scene.add(this.stage); this.scene.userData.worldClock = this.time.world;   // 特效的預警用這個算時間
     this.focus = new THREE.Vector3(); this.size = { w: 1, h: 1, aspect: 1, portrait: false, pr: 1 };
     this.shadow = { dir: new THREE.Vector3(.5, .8, .6).normalize(), half: o.shadowHalf || 14, map: o.shadowMap || 1024, sun: null };
     this._ticks = []; this._frames = []; this._timers = []; this._interp = new Set(); this._scenes = new Map(); this._scope = null; this.current = null;
-    this.tickNo = 0; this.frameNo = 0; this.alpha = 1; this._acc = 0; this._last = 0; this.speed = 1; this.paused = false; this._hidden = false; this._manual = false; this._running = false; this._drop = 0; this.tickTime = 0; this._fb = []; this.nozh = this.q.get('nozh') === '1';
+    this.tickNo = 0; this.frameNo = 0; this.alpha = 1; Object.defineProperty(this.time.world, 'hold', { get: () => this.paused }); this._acc = 0; this._last = 0; this.speed = 1; this.paused = false; this._hidden = false; this._manual = false; this._running = false; this._drop = 0; this.tickTime = 0; this._fb = []; this.nozh = this.q.get('nozh') === '1';
     this.perf = { n: 0, i: 0, logic: new Float32Array(240), prep: new Float32Array(240), render: new Float32Array(240), gap: new Float32Array(240), calls: 0, tris: 0, maxCalls: 0, maxTris: 0, shCalls: 0, shTris: 0 };
   }
   // ── 啟動 ──
@@ -179,7 +187,7 @@ export class Engine extends Emitter {
     document.addEventListener('visibilitychange', () => hide(document.hidden)); addEventListener('pagehide', () => hide(true)); addEventListener('pageshow', () => hide(document.hidden));
     this.canvas.addEventListener('webglcontextlost', e => { e.preventDefault(); this._lost = true; this.emit('hide'); }); this.canvas.addEventListener('webglcontextrestored', () => { this._lost = false; this._last = 0; this.emit('show'); this._kick(); });
     const g = () => { for (const t of ['pointerup', 'touchend', 'keydown']) removeEventListener(t, g, true); this.gestured = true; this.emit('gesture'); }; for (const t of ['pointerup', 'touchend', 'keydown']) addEventListener(t, g, true);   // 手機要碰過螢幕才能出聲
-    await this.art.init?.(this); this.setTimeOfDay(this.q.get('time') || o.time || 'day'); const p = this.art.post?.(r, this.scene, this.camera); this.post = p && typeof p.render === 'function' ? p : null; this.post?.setSize?.(this.size.w, this.size.h, this.size.pr);
+    await this.art.init?.(this); this._scopeLamps(); this.setTimeOfDay(this.q.get('time') || o.time || 'day'); const p = this.art.post?.(r, this.scene, this.camera); this.post = p && typeof p.render === 'function' ? p : null; this.post?.setSize?.(this.size.w, this.size.h, this.size.pr);
     if (this.q.has('debug')) { this._dbg = document.createElement('div'); this._dbg.className = 'eg-dbg'; this.root.append(this._dbg); }
     this._test(); this._running = true; this._loop = this._loop.bind(this); this._kick(); return this;
   }
@@ -248,15 +256,16 @@ export class Engine extends Emitter {
   // def: { load(engine, params), enter(params), tick(dt), frame(dt, alpha), exit() }，this.stage 放東西，離開時自動清掉
   define(name, def) { this._scenes.set(name, def); return this; }
   async go(name, params = {}) {
-    const def = this._scenes.get(name); if (!def) throw Error('沒有場景：' + name); this.loading.show(); this._busy = true;
+    const def = this._scenes.get(name); if (!def) throw Error('沒有場景：' + name); this.loading.show(); this._busy = true; const lm = this.loadMs = { go: Math.round(performance.now()) }, mark = k => { lm[k] = Math.round(performance.now()); };   // loadMs：各階段在開頁後第幾毫秒完成
     if (this.current) { this.current.exit?.(); this.emit('exit', this.currentName); } const old = this._scope; this._scope = {}; for (const l of [this._ticks, this._frames]) for (let i = l.length; i--;) if (old && l[i].scope === old) { l[i].dead = true; l.splice(i, 1); }
-    this._timers = this._timers.filter(t => t.scope !== old || !old); this.time.reset(); this.time.world.scale = 1; if (old) this._clearStage(); this.load.begin(); this.current = null; const wasPaused = this.paused; this.paused = true;
+    for (const f of old?.offs || []) f(); for (const l of old?.lamps || []) this.art.untrackFire?.(l);   // 上一局的監聽和燈火
+    this._timers = this._timers.filter(t => t.scope !== old || !old); this.time.reset(); this.time.world.scale = 1; if (old) this._clearStage(); this.load.begin(); this.current = null; const wasPaused = this.paused; this.paused = true; const ui0 = this._ui0 ||= warmUI(this.root, { early: true }).catch(() => { });   // 介面樣式先畫一輪，趁還在下載
     try { await def.load?.(this, params); } catch (e) { this.loading.fail('載入失敗，請重新整理 · Load failed: ' + e.message); this._busy = false; throw e; }
-    this.current = def; this.currentName = name; if (def.tick) this.onTick(def.tick.bind(def), 0); if (def.frame) this.onFrame(def.frame.bind(def), 0); def.enter?.(params);
-    // 三件同時做：聲音算完（最多等 2 秒）、場景真的畫一次、介面的每種樣式真的畫一次
-    const w0 = performance.now(), ms = {}, end = k => { ms[k] = Math.round(performance.now() - w0); }, wait = [...(globalThis.__bzWait || [])];
-    const sound = Promise.race([Promise.all(wait.map(x => x.ready)), new Promise(f => setTimeout(f, 2000))]).then(() => { for (const x of wait) x.calm?.(); end('sound'); });
-    await Promise.all([sound, this.warm().then(() => end('scene')), warmUI(this.root, { sync: () => this.finish() }).then(r => { ms.ui = r; })]); end('all'); this.warmMs = ms; this.paused = false; if (wasPaused && !old) this._last = 0; this._acc = 0; this._busy = false; this.resetStats(); this.loading.hide(); this.emit('scene', name); return def;
+    mark('load'); this.current = def; this.currentName = name; if (def.tick) this.onTick(def.tick.bind(def), 0); if (def.frame) this.onFrame(def.frame.bind(def), 0); def.enter?.(params); this.loading.warm(.1); await globalThis.__bzBoot?.baked?.(); mark('bake');
+    // 三件同時做：聲音算完（最多等 2 秒；重開一局不等，以前重開都白等 2 秒）、場景真的畫一次、介面的每種樣式真的畫一次
+    const w0 = performance.now(), ms = {}, end = k => { ms[k] = Math.round(performance.now() - w0); this.loading.warm(.1 + .3 * Object.keys(ms).length); }, wait = [...(globalThis.__bzWait || [])];
+    const sound = Promise.race([Promise.all(wait.map(x => x.ready)), new Promise(f => setTimeout(f, old ? 0 : 2000))]).then(() => { for (const x of wait) x.calm?.(); end('sound'); });
+    await Promise.all([sound, this.warm().then(() => end('scene')), ui0.then(() => warmUI(this.root, { sync: () => this.finish() })).then(r => { end('ui'); ms.ui = r; })]); end('all'); this.warmMs = ms; mark('ready'); this.paused = false; if (wasPaused && !old) this._last = 0; this._acc = 0; this._busy = false; this.resetStats(); this.loading.hide(); this.emit('scene', name); return def;
   }
   // 先把著色器和貼圖準備好，開打第一秒才不會頓
   // 等顯示卡把前面的工作真的做完（gl.finish 在瀏覽器裡不保證會等，讀一個像素才會）
@@ -278,16 +287,31 @@ export class Engine extends Emitter {
   // 開打後才會出現的東西，載入時全部用正式的影子和後製流程真的畫一次，等顯示卡做完才算好
   async warm() {
     const add = (this._scope?.prewarm || []).flatMap(f => f() || []).filter(o => !o.parent); for (const o of add) this.stage.add(o); this._frame(0, 1); let job, back = this._unhide();
-    try { job = this._compile(); } finally { back(); } await job; this._frame(0, 1); back = this._unhide(); this._warming = true;
-    try { this.render(0); this.finish(); } finally { this._warming = false; back(); for (const o of add) o.removeFromParent(); }
+    try { job = this._compile(); this._dry(); } finally { back(); } await job; await this._linked(); this._frame(0, 1); back = this._unhide(); this._warming = true;
+    try { this.render(0); } finally { this._warming = false; back(); for (const o of add) o.removeFromParent(); } await this._drawn();
   }
+  // 走一遍完整的畫圖流程，但一筆都不畫，只把每一筆會用到的著色器送去平行編譯。compileAsync 只管材質本身，影子和後製的著色器要這樣才輪得到（以前是正式畫的時候一個一個編，主程式停在那裡等）
+  _dry() {
+    const r = this.renderer, real = r.renderBufferDirect, cam = this.camera, lights = []; this.scene.traverseVisible(o => { if (o.isLight) lights.push(o); });
+    const see = l => f => l.forEach(f), main = Object.create(this.scene, { traverseVisible: { value: see(lights) } }), bare = l => ({ isScene: true, fog: null, environment: null, background: null, traverseVisible: see(l) }), shadow = bare(lights), quad = bare([]);
+    r.renderBufferDirect = (c, scene, g, material, object) => { const o = Object.create(object, { material: { value: material }, geometry: { value: g } }); r.compile({ traverse: f => f(o), traverseVisible() { } }, cam, scene === null ? shadow : scene.isScene ? main : quad); };
+    this._warming = true; try { this.render(0); } finally { this._warming = false; r.renderBufferDirect = real; }
+  }
+  // 等全部編好，再把每個著色器的參數表一次要齊；邊畫邊要的話，每要一次主程式就得停下來等前面的畫完
+  async _linked() { const l = () => this.renderer.info.programs, t0 = performance.now(); while (l().some(p => !p.isReady()) && performance.now() - t0 < 30000 && !this._lost) await new Promise(f => setTimeout(f, 8)); for (const p of l()) p.getUniforms(); }
+  // 等顯示卡畫完，等的時候主程式可以做別的事
+  async _drawn() { const gl = this.renderer.getContext(), f = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0), t0 = performance.now(); gl.flush(); if (f) { while (gl.getSyncParameter(f, gl.SYNC_STATUS) !== gl.SIGNALED && !gl.isContextLost() && performance.now() - t0 < 15000) await new Promise(f => setTimeout(f, 8)); gl.deleteSync(f); } this.finish(); }
   // 把場景裡的著色器一起送去平行編譯（不等）。有後製時是畫到畫布、不是直接上螢幕，兩種著色器不一樣；用同一種先編，正式畫的時候才不會再編一次
   // 載入中關卡自己叫 render() 也會走這裡：真的畫會逐一編譯，B 關曾經因此卡 8.6 秒
   _compile() { const r = this.renderer; try { r.setRenderTarget(this.post ? this._warmRT ||= new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType }) : null); return r.compileAsync?.(this.scene, this.camera); } finally { r.setRenderTarget(null); } }
+  // 場景進行中點的燈火（art.fire／lamp／trackFire）記在這一局，換場景時一起取消追蹤
+  _scopeLamps() { const A = this.art; if (A._scoped || !A.untrackFire) return; A._scoped = true; for (const k of ['fire', 'lamp', 'trackFire']) { const f = A[k]; if (f) A[k] = (...a) => { const r = f.apply(A, a); if (this._scope) (this._scope.lamps ||= new Set()).add(r || a[0]); return r; }; } const u = A.untrackFire; A.untrackFire = g => { this._scope?.lamps?.delete(g); return u.call(A, g); }; }
   _clearStage() { const s = this.stage; s.traverse(o => { if (o === s) return; if (o._ip) this._interp.delete(o); if (o.isMesh || o.isPoints || o.isLine) { o.geometry?.dispose(); if (o.isInstancedMesh) o.dispose?.(); if (o.isSkinnedMesh) o.skeleton?.dispose(); } }); s.clear(); }
   _loadUI() {
-    const d = document.createElement('div'); d.className = 'eg-load'; d.innerHTML = '<b></b><div class="eg-bar"><i></i></div><small>Loading…</small>'; d.querySelector('b').textContent = this.opts.title || '筆戰三國'; this.root.append(d); const bar = d.querySelector('i'), sm = d.querySelector('small');
-    this.loading = { el: d, show() { bar.style.transform = 'scaleX(0)'; d.classList.remove('off'); }, set(k) { bar.style.transform = `scaleX(${k})`; }, hide() { bar.style.transform = 'scaleX(1)'; d.classList.add('off'); }, fail(t) { sm.textContent = t; sm.style.opacity = 1; d.classList.remove('off'); } };
+    const B = globalThis.__bzBoot, mine = !!B?.el; let d = B?.el; if (mine) B.adopt(this.root); else { d = document.createElement('div'); d.className = 'eg-load'; d.innerHTML = '<b></b><div class="eg-bar"><i></i></div><small>Loading…</small>'; this.root.append(d); } d.querySelector('b').textContent = this.opts.title || '筆戰三國'; const bar = d.querySelector('i'), sm = d.querySelector(':scope>small');
+    // 進度：第一次 下載 55%、關卡準備 30%、預熱 15%；之後重開沒有下載。warm 由 go() 回報
+    let first = mine, k = 0, w = 0; const paint = () => first ? B.show(.55 * B.k + .3 * k + .15 * w) : bar.style.transform = `scaleX(${.8 * k + .2 * w})`; if (mine) B.engine = paint;
+    this.loading = { el: d, show() { k = w = 0; paint(); d.classList.remove('off'); }, set(x) { k = x; paint(); }, warm(x) { k = 1; w = x; paint(); }, hide() { k = w = 1; if (first) { B.k = 1; paint(); first = false; B.engine = null; B.end?.(); setTimeout(() => { sm.textContent = ''; d.querySelector('.eg-load-tips')?.remove(); }, 400); } paint(); d.classList.add('off'); }, fail(t) { first = false; if (mine) B.engine = () => { }; sm.textContent = t; sm.style.opacity = 1; d.classList.remove('off'); } };
   }
   // ── 測試掛勾 window.__t ──
   _test() {

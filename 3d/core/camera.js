@@ -1,7 +1,7 @@
 // 筆戰三國 v3 鏡頭：follow 第三人稱（避障、鎖定）／top 俯角（方向固定或 45 度吸附）／free 自由環視。
 // 全部用真實時間，所以慢動作和停格都不會讓鏡頭變鈍。角度一律用「度」給，內部才換弧度。
 import * as THREE from 'three';
-import { Emitter, clamp, lerp, damp, dampAngle, wrapPi, smooth } from './engine.js';
+import { Shared, clamp, lerp, damp, dampAngle, wrapPi, smooth } from './engine.js';
 
 const D = Math.PI / 180;
 export const MODES = {
@@ -12,7 +12,7 @@ export const MODES = {
 const NUM = ['dist', 'pitch', 'fov', 'look', 'ahead', 'lead', 'aimLead'];
 export const SHAKE = { s: [.05, .12, 0], m: [.12, .18, 0], l: [.25, .3, 3] };      // 公尺、秒、視角猛推幾度
 
-export class CameraRig extends Emitter {
+export class CameraRig extends Shared {
   constructor(engine, { mode = 'follow', target = null, input = null, physics = null, yaw = 180, bounds = null, order = 50, ...over } = {}) {
     super(); this.engine = engine; this.cam = engine.camera; this.input = input; this.physics = physics; this.bounds = bounds; this.yaw = yaw * D; this.pivot = new THREE.Vector3(); this.lockOn = null; this.auto = true; this.aim = { x: 0, z: 0 }; this.zoom = 0;
     this.p = {}; this.cur = {}; this._tw = {}; this._tp = new THREE.Vector3(); this._lp = new THREE.Vector3(); this._mv = new THREE.Vector3(); this._ld = new THREE.Vector3(); this.kickP = new THREE.Vector3(); this.kickV = new THREE.Vector3(); this.shakes = []; this.punches = []; this._manual = 9; this._coll = 1; this._t = 0; this.occluders = []; this._occT = 0; this._first = true; this.calm = matchMedia('(prefers-reduced-motion: reduce)').matches ? .35 : 1;

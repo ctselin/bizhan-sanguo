@@ -52,11 +52,11 @@ function material(kind, o, U, A) {
     if (kind === 'wood') f.albedo += `diffuseColor.rgb*=.75+.5*vI;diffuseColor.rgb*=.82+.36*smoothstep(.2,.8,texture2D(uBrush,artSel(vO,abs(vON)).yx*vec2(.4,2.)).b);`;
     if (kind === 'stone' && !o.far) f.albedo += 'diffuseColor.rgb*=.84+.32*vI;diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.15,.25,.06),smoothstep(.76,.82,normalize(vON).y*.55+aB.r*.35+.08)*' + (o.moss === false ? '0.' : '.9') + ');';
     if (!o.far) f.albedo += 'diffuseColor.rgb*=mix(vec3(.74,.77,.88),vec3(1.),smoothstep(-.1,.7,vW.y));'; // 腳邊壓暗，像畫上去的接地影
-    if (kind === 'metal') k.spec = 'vec3 rv=reflect(-Vw,Nw);float sk2=smoothstep(-.2,.9,rv.y+(aB.r-.5)*.4);artOut=mix(artOut,mix(uShb*.9,uFog*1.05,sk2)*(base*1.4+.10),.45);float sp=pow(saturate(dot(rv,uSun)),14.);artOut+=uSunC*smoothstep(.22,.5,sp+(aB.g-.5)*.2)*(.3+.7*gSh)*(base*.7+.35)*.8;';
+    if (kind === 'metal') k.spec = 'vec3 rv=reflect(-Vw,Nw);float sk2=smoothstep(-.2,.9,rv.y+(aB.r-.5)*.4);artOut=mix(artOut,mix(uShb*.9,uFog*1.05,sk2)*(base*1.4+.10),.34);float sp=pow(saturate(dot(rv,uSun)),14.);artOut+=uSunC*smoothstep(.22,.5,sp+(aB.g-.5)*.2)*(.3+.7*gSh)*(base*.7+.35)*.56;';
     if (kind === 'skin') k.j = '.05';
     if (kind === 'skin') k.spec = 'artOut+=base*uSunC*vec3(.20,.06,.02)*smoothstep(-.5,-.02,x)*(1.-smoothstep(-.02,.35,x));';
     if (kind === 'hair') k.spec = 'float hh=dot(normal,normalize(vec3(.1,.85,.5)));artOut+=(base*1.6+.03)*uSunC*smoothstep(.72,.92,hh)*(.25+.5*gSh);';
-    if (kind === 'cloth' && o.wave) k.spec = 'artOut+=base*uSunC*pow(saturate(dot(-Vw,uSun)),2.)*.4*(.4+.6*gSh);';
+    if (kind === 'cloth' && o.wave) k.spec = 'artOut+=base*uSunC*pow(saturate(dot(-Vw,uSun)),2.)*.2*(.4+.6*gSh);';
   }
   f.light = LIGHT(o, k);
   return patch(m, U, { ...o, world: kind === 'ground' || o.world }, f, 'paint' + kind + det + (o.leaf ? 'L' : '') + (o.moss === false ? 'M' : ''));

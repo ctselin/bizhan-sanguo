@@ -62,6 +62,45 @@ export function mergeSkinned(root) {
   }
 }
 
+/** 掛在同一根骨頭上的幾塊鐵件、皮件合成一塊：顏色烤進頂點，用其中最大那塊的材質。少 2～3 次繪製 */
+export function mergeRigid(root) {
+  const L = [], line = o => o.userData.artOutline; root.updateMatrixWorld(true); const inv = root.matrixWorld.clone().invert(); root.traverse(o => { if (o.isMesh && !o.isSkinnedMesh && !line(o) && o.visible && !Array.isArray(o.material)) L.push(o); }); if (L.length < 2) return;
+  const big = L.slice().sort((a, b) => b.geometry.attributes.position.count - a.geometry.attributes.position.count)[0], gs = [];
+  for (const o of L) {
+    let g = o.geometry.clone(); if (g.index) g = g.toNonIndexed(); g.applyMatrix4(inv.clone().multiply(o.matrixWorld)); const n = g.attributes.position.count, c = o.material.color || { r: 1, g: 1, b: 1 }, old = o.material.vertexColors && g.attributes.color, a = new Float32Array(n * 3);
+    for (let i = 0; i < n; i++) { a[i * 3] = c.r * (old ? old.getX(i) : 1); a[i * 3 + 1] = c.g * (old ? old.getY(i) : 1); a[i * 3 + 2] = c.b * (old ? old.getZ(i) : 1); } for (const k in g.attributes) if (!['position', 'normal', 'uv'].includes(k)) g.deleteAttribute(k); if (!g.attributes.uv) g.setAttribute('uv', new THREE.BufferAttribute(new Float32Array(n * 2), 2)); if (!g.attributes.normal) g.computeVertexNormals(); g.setAttribute('color', new THREE.BufferAttribute(a, 3)); gs.push(g);
+  }
+  const g = mergeGeometries(gs); if (!g) return; const cast = L.some(o => o.castShadow), take = L.some(o => o.receiveShadow), m = big.material.clone(); m.onBeforeCompile = big.material.onBeforeCompile; m.customProgramCacheKey = big.material.customProgramCacheKey; m.userData = big.material.userData; m.vertexColors = true; m.color?.setRGB(1, 1, 1); const q = new THREE.Mesh(g, m); q.name = big.name; q.frustumCulled = big.frustumCulled; q.castShadow = cast; q.receiveShadow = take; for (const o of L) { o.visible = false; for (const c of o.children) if (line(c)) c.visible = false; } root.add(q);
+}
+/** 同一件蒙皮裝備的布、鐵、皮共用一張貼圖時合成一塊（顏色不變，光澤用最大那塊的）。描邊跟著合。parts 會就地改短 */
+const GEAR = new Map();
+export function mergeGear(parts) {
+  const line = o => o.userData.artOutline, map = o => o.material.map?.source.uuid, sig = o => [map(o), o.skeleton.uuid, o.bindMatrix.elements.map(v => v.toFixed(3)), Object.keys(o.geometry.attributes).sort(), !!o.geometry.index, !!o.geometry.morphAttributes.position].join('|'), L = parts.filter(o => o.isSkinnedMesh && !line(o) && !Array.isArray(o.material) && map(o));
+  if (L.length < 2 || L.some(o => sig(o) !== sig(L[0]))) return; const key = L.map(o => o.geometry.uuid).join(); let g = GEAR.get(key); if (!g) { g = mergeGeometries(L.map(o => o.geometry)); if (!g) return; GEAR.set(key, g); }
+  const big = L.slice().sort((a, b) => b.geometry.attributes.position.count - a.geometry.attributes.position.count)[0], own = o => parts.find(q => line(q) && q.geometry === o.geometry), keep = own(big); for (const o of L) if (o !== big) for (const q of [o, own(o)]) if (q) { q.removeFromParent(); parts.splice(parts.indexOf(q), 1); }
+  for (const q of [big, keep]) if (q) { q.geometry = g; q.boundingSphere = q.boundingBox = null; q.frustumCulled = false; }
+}
+/** 打碎的木片、陶片：最多 8 塊，頂點直接算好放進同一個網格，一次繪製。每塊是 { k 第幾種, m 位置和角度 } */
+export class Bits {
+  constructor(list, cap = 8) {
+    this.src = list.map(({ mesh, home }) => { const g = mesh.geometry.index ? mesh.geometry.toNonIndexed() : mesh.geometry, a = g.attributes; return { p: a.position, n: a.normal, c: a.color, home }; }); const max = Math.max(...this.src.map(s => s.p.count)) * cap, cs = this.src[0].c?.itemSize || 0, g = new THREE.BufferGeometry(), at = (k, n) => { const a = new THREE.BufferAttribute(new Float32Array(max * n), n); a.setUsage(THREE.DynamicDrawUsage); g.setAttribute(k, a); return a; };
+    this.P = at('position', 3); this.N = at('normal', 3); this.C = cs ? at('color', cs) : null; this.mesh = new THREE.Mesh(g, list[0].mesh.material); this.mesh.name = 'bits'; this.mesh.frustumCulled = false; this.mesh.receiveShadow = true; this.mesh.visible = false;
+  }
+  draw(live) {
+    this.mesh.visible = live.length > 0; if (!live.length) return; let j = 0; const { P, N, C } = this;
+    for (const b of live) { const s = this.src[b.k]; b.m.updateMatrix(); _n.getNormalMatrix(b.m.matrix); for (let i = 0; i < s.p.count; i++, j++) { _a.fromBufferAttribute(s.p, i).applyMatrix4(b.m.matrix); P.setXYZ(j, _a.x, _a.y, _a.z); _a.fromBufferAttribute(s.n, i).applyMatrix3(_n).normalize(); N.setXYZ(j, _a.x, _a.y, _a.z); if (C) { C.setX(j, s.c.getX(i)); C.setY(j, s.c.getY(i)); C.setZ(j, s.c.getZ(i)); if (C.itemSize > 3) C.setW(j, s.c.getW(i)); } } }
+    this.mesh.geometry.setDrawRange(0, j); P.needsUpdate = N.needsUpdate = true; if (C) C.needsUpdate = true;
+  }
+}
+const _a = new THREE.Vector3(), _n = new THREE.Matrix3();
+/** 主角腳下：只有一條青白細圈（外緣包深藍邊，在橘色地面上才看得到），中間全透明。環在正前方（z+）開一個缺口，缺口外有一個小尖角指出去。一次繪製 */
+export function footGeo() {
+  const P = [], C = [], I = [], add = (pts, col) => { const b = P.length / 3; for (const [x, z] of pts) { P.push(x, 0, z); C.push(...col); } return b; }, dk = [.018, .046, .068], hi = [.42, 1, .88, 1], seg = 40, gap = .52;
+  for (const [r0, r1, col] of [[.575, .735, [...dk, .8]], [.6, .69, hi]]) { const b = P.length / 3; for (let i = 0; i <= seg; i++) { const a = gap + (6.2832 - gap * 2) * i / seg; add([[Math.sin(a) * r0, Math.cos(a) * r0], [Math.sin(a) * r1, Math.cos(a) * r1]], col); } for (let i = 0; i < seg; i++) { const k = b + i * 2; I.push(k, k + 1, k + 2, k + 1, k + 3, k + 2); } }
+  { const b = add([[-.17, .74], [.17, .74], [0, 1.02]], hi); I.push(b, b + 2, b + 1); }
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(C, 4)); g.setIndex(I); return g;
+}
+
 /** 把看不到的實例排除掉再畫：一個 InstancedMesh 沒辦法自己剔除，圍牆和草有七成在畫面外。grab() 記下全部的位置（內容改變後再叫一次） */
 export class Cull {
   constructor(mesh, r) { this.m = mesh; this.r = r; this.sum = -1; this.fr = new THREE.Frustum(); this.grab(); }
@@ -72,15 +111,3 @@ export class Cull {
   }
 }
 const _sph = new THREE.Sphere(), _mx = new THREE.Matrix4(), _see = [];
-/** 特效的碎塊原本一顆 86 個三角形（三種形狀都算一次），連射時常態 240 顆＝兩萬面。換成同樣三種形狀、共 34 個三角形 */
-export function lightChunks(fx) {
-  const g = fx.deb?.geo; if (!g?.attributes.sh) return; const P = [], N = [], H = [], add = (q, id, b = () => 1) => { q = q.index ? q.toNonIndexed() : q; q.computeVertexNormals(); const p = q.attributes.position, n = q.attributes.normal; for (let i = 0; i < p.count; i++) { P.push(p.getX(i), p.getY(i), p.getZ(i)); N.push(n.getX(i), n.getY(i), n.getZ(i)); H.push(id, b(i)); } };
-  const s = new THREE.OctahedronGeometry(1.05, 0).applyMatrix4(new THREE.Matrix4().makeShear(.2, .1, -.15, .1, .12, -.1)); add(s, 0); const bx = new THREE.BoxGeometry(2, 2, 2), q = bx.attributes.position; for (let i = 0; i < q.count; i++) if (q.getZ(i) > 0) q.setXYZ(i, q.getX(i) * .7, q.getY(i) * (q.getX(i) > 0 ? .2 : 1), q.getZ(i) * (q.getX(i) > 0 ? .8 : 1.1)); add(bx, 1);
-  const hd = new THREE.CircleGeometry(1.03, 7, 0, Math.PI), bk = hd.clone().rotateY(Math.PI); add(hd.translate(0, 0, .05), 2, i => (i / 3 | 0) % 2 ? .9 : 1.08); add(bk.translate(0, 0, -.05), 2, () => .7); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(N, 3)); g.setAttribute('sh', new THREE.Float32BufferAttribute(H, 2));
-}
-/** 把靠得很近的頂點併在一起，拿掉變成一條線的三角形。只換索引，蒙皮照用。給殘影這種看剪影的東西 */
-export function slimGeo(g, cell = .055) {
-  const p = g.attributes.position, at = new Map(), rep = new Uint32Array(p.count), ix = g.index, n = ix ? ix.count : p.count, out = []; for (let i = 0; i < p.count; i++) { const k = Math.round(p.getX(i) / cell) + ',' + Math.round(p.getY(i) / cell) + ',' + Math.round(p.getZ(i) / cell); if (!at.has(k)) at.set(k, i); rep[i] = at.get(k); }
-  const seen = new Set(); for (let i = 0; i < n; i += 3) { const [a, b, c] = [0, 1, 2].map(j => rep[ix ? ix.getX(i + j) : i + j]); if (a === b || b === c || a === c) continue; const k = [a, b, c].sort((x, y) => x - y).join(); if (seen.has(k)) continue; seen.add(k); out.push(a, b, c); }
-  const q = new THREE.BufferGeometry(); for (const k in g.attributes) q.setAttribute(k, g.attributes[k]); q.setIndex(out); q.boundingSphere = g.boundingSphere; return q;
-}

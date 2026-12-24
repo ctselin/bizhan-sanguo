@@ -2,7 +2,7 @@
 // 瀏覽器會當場編譯一個小著色器，平常 10～30 毫秒，電腦忙時實測 500～2000 毫秒，而且會把遊戲畫面一起卡住。
 // 做法：讀網頁上所有 CSS 規則，照選擇器各做一個樣品（「.h-rank.up b」→ 真的做一個），在讀取畫面上用 1% 透明度畫一次。
 // 三關不用做任何事；engine.warm() 會自己叫。之後才加的 <style> 要再叫一次 warmUI()。
-const SVG = 'http://www.w3.org/2000/svg', SV = new Set(['svg', 'g', 'path', 'circle', 'rect', 'line', 'polyline', 'polygon', 'ellipse', 'use', 'text', 'defs', 'mask', 'clipPath']), done = new Set();
+const SVG = 'http://www.w3.org/2000/svg', SV = new Set(['svg', 'g', 'path', 'circle', 'rect', 'line', 'polyline', 'polygon', 'ellipse', 'use', 'text', 'defs', 'mask', 'clipPath']), done = new Set(), doneLive = new Set();
 const PAINT = /background|border|shadow|filter|opacity|transform|clip-path|mask|blend|stroke|fill|color|font|outline|animation|transition|text-decoration/;
 function* rules(list) { for (const r of list) { if (r.type === 1) { yield r; if (r.cssRules?.length) yield* rules(r.cssRules); } else if (r.type === 4) { if (matchMedia(r.conditionText || r.media.mediaText).matches) yield* rules(r.cssRules); } else if (r.cssRules && r.type !== 7) yield* rules(r.cssRules); } }
 // 把「.a.b > c[d=e]:last-child」拆成一串 {tag, cls, id, attr}
@@ -31,10 +31,11 @@ function live(sel, root) {
   } return out;
 }
 const state = c => ({ hid: c.display === 'none', zero: c.opacity === '0' && c.animationName === 'none', vis: c.visibility === 'hidden', anim: c.animationName, dur: parseFloat(c.animationDuration) || 0, tr: /transform|opacity|filter|all/.test(c.transitionProperty) && parseFloat(c.transitionDuration) > 0, lay: c.filter !== 'none' || c.willChange !== 'auto' || +c.opacity < 1 || c.mixBlendMode !== 'normal' });
-export async function warmUI(root = document.body, { cap = 1200, sync = null, max = 260 } = {}) {
+// early：樣式表一載好就能先做的部分（照選擇器做假元素），趁下載模型的空檔先畫；最後再叫一次，補上畫面真的長出來之後才有的
+export async function warmUI(root = document.body, { cap = 1200, sync = null, max = 260, early = false } = {}) {
   const t0 = performance.now(), A = [], B = [], K = new Map(); if (document.hidden) return { n: 0, ms: 0 };
-  for (const sh of document.styleSheets) { let R; try { R = sh.cssRules; } catch { continue; } for (const k of R) if (k.type === 7) K.set(k.name, /blur|drop-shadow/.test(k.cssText) ? 2 : /transform|opacity|filter|translate|scale|rotate/.test(k.cssText) ? 1 : 0); for (const r of rules(R)) { const css = r.style?.cssText || ''; if (!css || !PAINT.test(css)) continue; for (const sel of r.selectorText.split(/,(?![^(]*\))/)) { const key = sel + '{' + css; if (done.has(key) || /&|\*\s*$/.test(sel)) continue; done.add(key); try { const a = sample(sel); if (a) { a.sel = sel; A.push(a); } for (const l of live(sel, root)) B.push(l); } catch { } } } }
-  if (!A.length) return { n: 0, ms: 0 }; const div = css => { const d = document.createElement('div'); d.style.cssText = css; return d; }, box = div(HIDE + 'z-index:95;opacity:.01'), back = div(HIDE), front = div(HIDE); box.setAttribute('aria-hidden', 'true'); box.append(back, front); back.append(...A.map(a => a[0])); front.append(...B.map(b => b[0])); root.append(box);
+  for (const sh of document.styleSheets) { let R; try { R = sh.cssRules; } catch { continue; } for (const k of R) if (k.type === 7) K.set(k.name, /blur|drop-shadow/.test(k.cssText) ? 2 : /transform|opacity|filter|translate|scale|rotate/.test(k.cssText) ? 1 : 0); for (const r of rules(R)) { const css = r.style?.cssText || ''; if (!css || !PAINT.test(css)) continue; for (const sel of r.selectorText.split(/,(?![^(]*\))/)) { const key = sel + '{' + css; if (/&|\*\s*$/.test(sel)) continue; try { if (!done.has(key)) { done.add(key); const a = sample(sel); if (a) { a.sel = sel; A.push(a); } } if (!early && !doneLive.has(key)) { doneLive.add(key); for (const l of live(sel, root)) B.push(l); } } catch { } } } }
+  if (!A.length && !B.length) return { n: 0, ms: 0 }; const div = css => { const d = document.createElement('div'); d.style.cssText = css; return d; }, box = div(HIDE + 'z-index:95;opacity:.01'), back = div(HIDE), front = div(HIDE); box.setAttribute('aria-hidden', 'true'); box.append(back, front); back.append(...A.map(a => a[0])); front.append(...B.map(b => b[0])); root.append(box);
   // 後層：照真的位置和大小，全部疊在一起（畫樣式用的著色器）。前層：會動的、有濾鏡的、真的複製品，一格一格排開，
   // 因為被蓋住的圖層瀏覽器不會去疊，疊圖層用的著色器就沒準備到。
   // 動畫停在幾個時間點各放一個，不用等它跑：模糊大小不同就是不同的著色器，所以有模糊的放 7 個，其他 3 個。

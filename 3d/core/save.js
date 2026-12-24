@@ -27,13 +27,29 @@ const fill = (o, d) => {
   }
   return o;
 };
+// 每個詞、每關成績逐一檢查：缺的或不是有限數字的補預設值，其他進度照留。整格壞掉（例如 "柵": 1）就當成沒學過
+const WORD = { seen: 0, use: 0, fast: 0, miss: 0, en: 2 }, num = v => typeof v === 'number' && Number.isFinite(v) && v >= 0;
+const clean = o => {
+  { const p = o.player, d = blank().player; for (const k of Object.keys(p)) if (typeof p[k] !== 'string') { if (k in d) p[k] = d[k]; else delete p[k]; } if (!p.name.trim()) { Object.assign(p, { name: d.name, flag: d.flag, src: d.src }); for (const k of ['pinyin', 'zhuyin', 'why', 'whyEn']) delete p[k]; } }      // 姓名欄壞掉：個別換回預設，裝備和進度照留
+  for (const w of Object.keys(o.words)) {
+    const x = isObj(o.words[w]) ? o.words[w] : (o.words[w] = {});
+    for (const k in WORD) if (!num(x[k])) x[k] = WORD[k];
+    if ('lost' in x && !num(x.lost)) delete x.lost;
+  }
+  for (const m of Object.keys(o.best)) {
+    const b = o.best[m]; if (b === null) continue; if (!isObj(b)) { o.best[m] = null; continue; }
+    for (const k of ['rank', 'score', 'clears']) if (!num(b[k])) b[k] = 0;
+    if (!num(b.sec)) b.sec = null;
+  }
+  return o;
+};
 let mem = null; // 無痕模式存不進去時，至少這一次玩得下去
 
 export function load() {
   if (mem) return mem;
   try {
     const o = JSON.parse(localStorage.getItem(KEY));
-    if (isObj(o) && o.v === 1) return fill(o, blank());
+    if (isObj(o) && o.v === 1) return clean(fill(o, blank()));
   } catch {}
   return blank();
 }

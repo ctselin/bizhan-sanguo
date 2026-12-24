@@ -9,6 +9,8 @@ export async function loadHorses(g) {
   const meta = info?.clips || {}; SRC = { full: full.scene, lod: lod.scene, tack: tack.scene, clips: full.animations, ride: ride.animations, meta }; for (const c of SRC.ride) g.chars._addClip(c.name, c.clone(), meta[c.name]); for (const s of [SRC.full, SRC.lod, SRC.tack]) g.engine.art.applyCharacter?.(s, { outline: false }); return SRC;
 }
 export const warmHorses = () => SRC ? [SRC.full, SRC.tack, SRC.lod].map(s => skClone(s)) : [];
+// 每個複製出來的人馬都有自己的骨頭貼圖，拿掉時要一起丟
+export const freeBones = r => r.traverse(o => { if (o.isSkinnedMesh) o.skeleton?.dispose(); });
 export class Horse {
   constructor(g, general = false) {
     this.g = g; const r = this.root = skClone(general ? SRC.full : SRC.lod); this.bones = {}; r.traverse(o => { if (o.isBone) this.bones[o.name] = o; }); this.meshes = [];
@@ -25,5 +27,5 @@ export class Horse {
   }
   // 騎士落馬後：倒完動作再往外跑掉
   leave(clip, x, z, hold = 1.7) { this.play(clip, .06); this.free = hold; const l = Math.hypot(x, z) || 1; this.to = { x: x / l, z: z / l }; }
-  dispose() { this.dead = true; this.g.shade.extra.delete(this); this.mix.stopAllAction(); this.root.removeFromParent(); }
+  dispose() { this.dead = true; this.g.shade.extra.delete(this); this.mix.stopAllAction(); this.root.removeFromParent(); freeBones(this.root); }
 }

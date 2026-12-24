@@ -2,7 +2,7 @@
 import * as THREE from 'three';
 import { clamp, wrapPi } from '../core/engine.js';
 import { G } from '../core/physics.js';
-import { BOSS, MODEL, RULE } from './tune.js';
+import { BOSS, MODEL, RULE, COMIC } from './tune.js';
 import { Jolt } from './react.js';
 import { Foe } from './foes.js';
 
@@ -18,7 +18,7 @@ export class Boss {
   get hittable() { return !SAFE.includes(this.st); } get weakCh() { return this.st === 'break' && !this.lifted ? '天' : ''; } get weak() { return !!this.weakCh; } get fast() { return this.phase === 2 ? BOSS.phase2 : 1; }
   set(st, t = 0) { this.st = st; this.t = 0; this.recT = t; }
   go() { if (this.st === 'idle') { this.set('move'); this.wait = this.tone === 'taunt' ? .35 : .7; } }
-  cancelAtk() { this.warn?.end(); this.warn = null; this.tr?.stop(); this.tr = null; this.mv = null; this.A = null; this.combo = false; this.g.hud.uncall(this); this.b.gravity = 1; this.b.noPush = false; }
+  cancelAtk() { this.first = null; this.warn?.end(); this.warn = null; this.tr?.stop(); this.tr = null; this.mv = null; this.A = null; this.combo = false; this.g.hud.uncall(this); this.b.gravity = 1; this.b.noPush = false; }
 
   tick() {
     const c = this.c, dt = c.clock.dt, g = this.g, h = g.hero; this.b.vel.x = this.b.vel.z = 0; const sc = g.rig.toScreen({ x: this.pos.x, y: this.pos.y + 1.2, z: this.pos.z }); this.seat.onScreen = sc.on; if (dt === 0) return; this.t += dt; this.j.tick(dt);
@@ -61,8 +61,8 @@ export class Boss {
   // 各招自己的起手，地上畫出範圍
   windup(span) {
     const g = this.g, c = this.c, A = this.A, f = c.fwd, h = g.hero; this.wound = true; const left = this.tell - this.t;
-    if (this.mv === '跳劈') { if (!this.fake) c.play('poleHeavy', { fade: .1, speed: A.pose / (A.up * .85), stopAt: A.pose }); this.to = this.spot(); this.warn = g.fx.warn({ shape: 'circle', pos: this.to, r: A.r, time: left }); } else {
-      c.play(A.clip, { fade: .09, speed: A.pose / (span * .55), stopAt: A.pose }); const col = this.fake ? null : null; this.warn = this.mv === '橫掃' ? g.fx.warn({ shape: 'fan', pos: this.pos, dir: f, r: A.r, ang: A.deg * D, time: left, fill: 'out', color: '#ffe2a8' }) : g.fx.warn({ shape: 'line', pos: this.pos, dir: f, len: A.dash + A.reach, w: A.w, time: left, fill: 'out', color: '#ffe2a8' });
+    if (this.mv === '跳劈') { if (!this.fake) c.play('poleHeavy', { fade: .1, speed: A.pose / (A.up * .85), stopAt: A.pose }); this.to = this.spot(); this.warn = g.fx.warn({ shape: 'circle', pos: this.to, r: A.r, time: left, clock: c }); } else {
+      c.play(A.clip, { fade: .09, speed: A.pose / (span * .55), stopAt: A.pose }); const col = this.fake ? null : null; this.warn = this.mv === '橫掃' ? g.fx.warn({ shape: 'fan', pos: this.pos, dir: f, r: A.r, ang: A.deg * D, time: left, fill: 'out', color: '#ffe2a8', clock: c }) : g.fx.warn({ shape: 'line', pos: this.pos, dir: f, len: A.dash + A.reach, w: A.w, time: left, fill: 'out', color: '#ffe2a8', clock: c });
     } window.__t.log('area', { by: 'boss', type: this.mv, at: Math.round(this.t * 1000) });
   }
   spot() { const A = this.A, h = this.g.hero.pos, P = this.pos, d = Math.hypot(h.x - P.x, h.z - P.z) || 1, k = Math.min(1, A.far / d); return { x: clamp(P.x + (h.x - P.x) * k, -10.4, 10.4), y: 0, z: clamp(P.z + (h.z - P.z) * k, this.g.zone.z0 + 1, this.g.zone.z1 - 1) }; }
@@ -77,16 +77,16 @@ export class Boss {
     if (t >= A.up) {
       if (!this.up) { this.up = true; this.y0 = this.pos.y; this.b.gravity = 0; this.b.noPush = true; this.b.grounded = false; this.b.vel.y = 0; c.play('poleHeavy', { part: 'upper', from: A.pose, stopAt: A.pose + .02, fade: .08 }); c.play('jump', { part: 'lower', fade: .08 }); g.fx.launch(this.pos, { h: 1.6 }); g.fx.dustRing(this.pos, 1); g.sfx.play('jump', { pos: this.pos }); }
       const k = clamp((t - A.up) / (T - A.up)), q = Math.min(1, dt / Math.max(dt, T - t + dt)), P = this.pos, bx = this.to.x - P.x, bz = this.to.z - P.z, bl = Math.hypot(bx, bz) || 1, s = Math.max(0, 1 - 1.35 / bl); this.b.shift.x += bx * s * q * .97; this.b.shift.z += bz * s * q * .97; const fl = g.physics.floorAt(P.x, P.z, P.y + .4); P.y = fl + 4 * A.h * k * (1 - k); this.b.vel.y = 0; if (k < .8) c.face(this.to.x - P.x || c.fwd.x, this.to.z - P.z || c.fwd.z, 10);
-      if (!this.rel && t >= T - .1) { this.rel = true; c.release(); this.swing(A.hit + .2); }
+      if (!this.rel && t >= T - .15) { this.rel = true; c.release(); this.swing(A.hit + .25); }
     }
-    if (t >= T) { this.set('strike'); this.warn?.end(); this.warn = null; const P = this.pos; this.hitC = { x: this.to.x, z: this.to.z }; P.y = g.physics.floorAt(P.x, P.z, P.y + .5); this.b.gravity = 1; this.b.grounded = true; c.play('poleHeavy', { from: .34, stopAt: .42, fade: .05 }); const p = { x: P.x + c.fwd.x * .9, y: P.y, z: P.z + c.fwd.z * .9 }; g.fx.crack(p, { r: 2.6, level: 4 }); g.fx.dustRing(P, A.r * .8); g.fx.inkMark(p, { r: 2.2 }); g.rig.hit('l', { x: 0, y: -1, z: 0 }); g.sfx.play('crack', { pos: P, level: 5 }); g.input.vibrate(40); this.strikeT(0); }
+    if (t >= T) { this.set('strike'); this.warn?.end(); this.warn = null; const P = this.pos; this.hitC = { x: this.to.x, z: this.to.z }; P.y = g.physics.floorAt(P.x, P.z, P.y + .5); this.b.gravity = 1; this.b.grounded = true; c.play('poleHeavy', { from: .355, stopAt: .42, fade: 0 }); const p = { x: P.x + c.fwd.x * .9, y: P.y, z: P.z + c.fwd.z * .9 }; g.fx.crack(p, { r: 2.6, level: 4 }); g.fx.dustRing(P, A.r * .8); g.fx.inkMark(p, { r: 2.2 }); g.rig.hit('l', { x: 0, y: -1, z: 0 }); g.sfx.play('crack', { pos: P, level: 5 }); g.input.vibrate(40); this.strikeT(0); }
   }
   strikeT(dt) {
     const g = this.g, A = this.A, c = this.c, h = g.hero, f = c.fwd, P = this.pos, dx = h.pos.x - P.x, dz = h.pos.z - P.z, d = Math.hypot(dx, dz), hr = h.b.r, atk = { foe: this, from: P, dmg: A.dmg, guard: A.guard, push: A.push, down: true, kind: this.mv, red: A.kind === 'red' }, inFan = (x, z) => { const ex = x - P.x, ez = z - P.z, l = Math.hypot(ex, ez); return l < A.r + hr && (l < .8 || Math.abs(wrapPi(Math.atan2(ex, ez) - c.yaw)) < A.deg / 2 * D); };
     if (this.mv === '突刺') {
       const v = A.dash / A.hit; if (this.t < A.hit && Math.abs(P.x + f.x * .6) < 11.2 && P.z + f.z * .6 > g.zone.z0 + .6 && P.z + f.z * .6 < g.zone.z1 - .6) { this.b.vel.x = f.x * v; this.b.vel.z = f.z * v; } const on = (x, z) => { const ex = x - P.x, ez = z - P.z, s = ex * f.x + ez * f.z; return s > -.9 && s < A.reach && Math.abs(ex * f.z - ez * f.x) < A.w / 2 + hr; };
-      if (!this.hitDone && (on(h.pos.x, h.pos.z) || h.st === 'dodge' && on(h.from.x, h.from.z))) { const r = h.struck(atk); if (r !== 'miss') { this.hitDone = true; this.result = r; } }
-    } else if (!this.hitDone && (this.mv === '跳劈' ? Math.hypot(h.pos.x - this.hitC.x, h.pos.z - this.hitC.z) < A.r + hr : inFan(h.pos.x, h.pos.z) || h.st === 'dodge' && inFan(h.from.x, h.from.z))) { const r = h.struck(atk); if (r !== 'miss') { this.hitDone = true; this.result = r; } }
+      const in1 = on(h.pos.x, h.pos.z); atk.ghost = !in1; if (!this.hitDone && (in1 || h.st === 'dodge' && on(h.from.x, h.from.z))) { const r = h.struck(atk); if (r !== 'miss') { this.hitDone = true; this.result = r; } }
+    } else if (!this.hitDone && (this.mv === '跳劈' ? Math.hypot(h.pos.x - this.hitC.x, h.pos.z - this.hitC.z) < A.r + hr : !(atk.ghost = !inFan(h.pos.x, h.pos.z)) || h.st === 'dodge' && inFan(h.from.x, h.from.z))) { const r = h.struck(atk); if (r !== 'miss') { this.hitDone = true; this.result = r; } }
     if (this.st !== 'strike') return; if (this.t < A.hit) return;
     if (!this.hitDone) window.__t.log('enemyAtk', { type: this.mv, by: 'boss', result: 'miss' }); this.row = this.result === 'hit' && this.hitDone ? (this.row || 0) + 1 : 0; if (this.row === 2 && !this.tip) { this.tip = true; g.after(1, () => this.alive && g.hud.sub('關羽', '別急，等他先動。', 'Easy. Let him move first.', 2.6)); } const was = this.mv, miss = !this.hitDone || this.result === 'pdodge' || this.result === 'miss'; this.b.noPush = false; g.hud.uncall(this);
     if (this.combo && was === '突刺') { this.combo = false; c.faceTo(h.pos); return this.begin('橫掃', { second: true }); }
@@ -95,33 +95,33 @@ export class Boss {
 
   // ── 受擊：平常霸體，看得到身體被震，但不會停下來 ──
   hurt(m, o) {
-    const g = this.g, c = this.c, dir = o.dir, R = { dmg: 0, killed: false, blocked: false, broke: false, weak: false, crit: false, mat: 'armor' }; if (!this.hittable) { R.blocked = true; return R; }
+    const g = this.g, c = this.c, dir = o.dir, R = { dmg: 0, killed: false, blocked: false, broke: false, weak: false, crit: false, mat: 'armor' }; if (!this.hittable || g.hero.st === 'dead' || g.over) { R.blocked = true; return R; }
     const open = OPEN.includes(this.st), big = m.lv >= 3, w = this.st; let dmg = o.dmg; if (open) { dmg *= BOSS.breakDmg; R.crit = true; R.mat = 'flesh'; R.weak = this.st === 'break' && !this.lifted && m.react === 'launch'; } else if (this.stuck && o.hero && Math.abs(wrapPi(Math.atan2(o.hero.pos.x - this.pos.x, o.hero.pos.z - this.pos.z) - c.yaw)) > 90 * D) { dmg *= BOSS.backDmg; R.crit = true; }
-    R.dmg = dmg = Math.round(dmg); this.hp -= dmg; this.last = dir; if (o.big !== false) c.flash(0xffffff, .045); R.stop = open || w === 'stun' ? undefined : big ? BOSS.bigStop : BOSS.armorStop;
+    R.dmg = dmg = Math.round(dmg); this.hp -= dmg; this.last = dir; Foe.prototype.lit.call(this, o, m.lv || 1); R.stop = open || w === 'stun' ? undefined : big ? BOSS.bigStop : BOSS.armorStop;
     if (this.phase === 1 && this.hp <= BOSS.hp * BOSS.half) { this.turnUp = true; this.hp = Math.max(this.hp, BOSS.hp * BOSS.half - 300); } if (this.hp <= 0) { R.killed = true; this.kill(dir); return R; }
     if (this.st === 'air') { this.airHurt(dir); return R; } if (!open) { this.cut(BOSS.cut[o.key] ?? BOSS.cut.def); if (this.posture <= 0) { this.shatter(dir); R.broke = R.crit = true; R.stop = undefined; return R; } }
-    if (this.st === 'break' && m.react === 'launch' && !this.lifted) { this.lifted = true; this.launch(dir); return R; } if (this.st === 'down') { c.flinch(dir.x, dir.z, .6); return R; }
+    if (this.st === 'break' && m.react === 'launch' && !this.lifted) { this.lifted = true; this.tag?.hit(); this.tag = null; this.launch(dir); return R; } if (this.st === 'down') { c.flinch(dir.x, dir.z, .6); return R; }
     if (this.st === 'break') { this.j.hit(dir.x, dir.z, { tw: .7, back: .4, arm: .5, roll: .35 }); return R; } if (this.turnUp && ['rec', 'hurt', 'stun'].includes(w)) { this.call(); return R; }
     if (big && this.hurtCd <= 0 && ['move', 'rec'].includes(this.st)) { this.hurtCd = 1.1; if (this.st !== 'rec' || this.recT < .2) { const l = this.recT; this.set('hurt', this.st === 'rec' ? Math.max(l, .2) : .2); } c.stopUpper(0); c.react(dir.x, dir.z, { power: 1.1, speed: 1.4 }); this.j.hit(dir.x, dir.z, { tw: .7, back: .4, arm: .6 }); this.b.push(dir.x, dir.z, 2); } else this.j.hit(dir.x, dir.z, { tw: .42, back: .16, arm: .22, roll: .16, snap: .7 }); return R;
   }
   cut(n) { this.posture = Math.max(0, this.posture - n); this.postT = BOSS.regenWait; this.g.hud.bossCut?.(); }
   // 架勢打光：跪下來喘氣 4 秒，頭上亮「天」
   shatter(dir) {
-    const g = this.g, c = this.c; this.cancelAtk(); this.stuck = false; this.posture = 0; this.lifted = false; if (this.pos.y > .4) this.pos.y = g.physics.floorAt(this.pos.x, this.pos.z, this.pos.y); this.set('break', BOSS.breakT); c.stopUpper(0); c.play('scoop', { fade: .16, speed: .9, stopAt: .3 }); this.j.hit(dir.x, dir.z, { tw: .8, back: .5, arm: 1 }); this.tag?.remove(); this.tag = g.tag('天', c, 'red');
-    const p = { x: this.pos.x, y: this.pos.y + 1.3, z: this.pos.z }; g.fx.shieldBreak(p, dir); g.sfx.play('shieldBreak', { pos: p }); g.sfx.play('gong', { vol: .6 }); g.rig.hit('l', dir); g.engine.time.slow(.3, .35, { out: .2 }); g.hud.banner(g.zh.show('破綻！')); window.__t.log('bossBreak', { hp: this.hp }); g.hud.show('LLLH', 'tian');
+    const g = this.g, c = this.c; g.comic(COMIC.broke); this.cancelAtk(); this.stuck = false; this.posture = 0; this.lifted = false; if (this.pos.y > .4) this.pos.y = g.physics.floorAt(this.pos.x, this.pos.z, this.pos.y); this.set('break', this.breakLen = BOSS.breakT); c.stopUpper(0); c.play('scoop', { fade: .16, speed: .9, stopAt: .3 }); this.j.hit(dir.x, dir.z, { tw: .8, back: .5, arm: 1 }); this.tag?.remove(); this.tag = g.tag('天', c, 'red', 1.62);
+    const p = { x: this.pos.x, y: this.pos.y + 1.3, z: this.pos.z }; g.fx.hit(p, { x: -dir.x, y: .2, z: -dir.z }, 1, 'armor', { dir, floor: false }); g.fx.items = g.fx.items.filter(i => i.st !== 'pop'); g.after(.1, () => { g.fx.debris(p, { x: dir.x * .5, y: .8, z: dir.z * .5 }, 12, 5, 'shield', 1.4, .9); g.ringBack(p, 1.5); }, g.engine.time.real); g.sfx.play('shieldBreak', { pos: p }); g.sfx.play('gong', { vol: .6 }); g.rig.hit('l', dir); g.engine.time.slow(.3, .35, { out: .2 }); g.hud.open(true, BOSS.breakT); window.__t.log('bossBreak', { hp: this.hp }); g.hud.show('LLLH', 'tian');
   }
   // 被完美格擋
   stunned(sec, dir) { if (!this.alive || SAFE.includes(this.st)) return; const g = this.g, c = this.c; this.cancelAtk(); this.cut(BOSS.cut.完美格擋); if (this.pos.y > .3) this.pos.y = g.physics.floorAt(this.pos.x, this.pos.z, this.pos.y); if (this.posture <= 0) return this.shatter({ x: -dir.x, z: -dir.z }); c.stopUpper(0); c.react(-dir.x, -dir.z, { power: 1.6, speed: .42 / sec }); this.j.hit(-dir.x, -dir.z, { tw: .6, back: .8, arm: 1.2 }); this.b.push(-dir.x, -dir.z, 4); this.set('stun', sec); if (!this.said) { this.said = true; g.after(.5, () => this.alive && g.hud.sub('程遠志', '你擋得了一次，擋不了兩次！', "You won't block me twice!", 2.2)); } }
-  launch(dir) { const g = this.g; this.set('air'); const vy = Math.sqrt(2 * RULE.gravity * BOSS.lift); this.air = { v: vy, held: false }; this.b.kb.set(0, 0, 0); this.b.push(dir.x, dir.z, .8); this.b.launch(vy); this.b.noPush = true; this.c.faceTo(g.hero.pos); this.c.play('knockdown', { fade: .05, speed: .5, stopAt: .22 }); this.j.hit(dir.x, dir.z, { tw: .3, back: .7, arm: 1.2 }); g.fx.launch(this.pos, { h: 2 }); g.sfx.play('launch', { pos: this.pos }); }
+  launch(dir) { const g = this.g; g.hud.open(false); this.set('air'); const vy = Math.sqrt(2 * RULE.gravity * BOSS.lift); this.air = { v: vy, held: false }; this.b.kb.set(0, 0, 0); this.b.push(dir.x, dir.z, .8); this.b.launch(vy); this.b.noPush = true; this.c.faceTo(g.hero.pos); this.c.play('knockdown', { fade: .05, speed: .5, stopAt: .22 }); this.j.hit(dir.x, dir.z, { tw: .3, back: .7, arm: 1.2 }); g.fx.launch(this.pos, { h: 2 }); g.sfx.play('launch', { pos: this.pos }); }
   airHurt(dir) { Foe.prototype.airHurt.call(this, dir); }
   onLand(imp) { if (this.st === 'air') { this.set('down', .6); this.b.gravity = 1; this.c.base.stopAt = Infinity; this.c.base.speed = 1; } else return; const g = this.g; if (imp > 2) { g.fx.dust(this.pos, { r: 1, n: 8 }); g.fx.dustRing(this.pos, .9, 0, .6); g.sfx.play('bodyHit', { pos: this.pos, level: 3 }); } }
   // 大吼：把人震開，不傷害
-  roar() { const g = this.g; this.cancelAtk(); this.tag?.remove(); this.tag = null; this.set('roar', 1); this.boom = false; this.c.stopUpper(0); this.c.play('cheer', { fade: .12, speed: 1.2 }); g.sfx.play('shout', { pos: this.pos }); }
+  roar() { const g = this.g; g.hud.open(false); this.cancelAtk(); this.tag?.remove(); this.tag = null; this.set('roar', 1); this.boom = false; this.c.stopUpper(0); this.c.play('cheer', { fade: .12, speed: 1.2 }); g.sfx.play('shout', { pos: this.pos }); }
   shock(m) { const g = this.g, h = g.hero, dx = h.pos.x - this.pos.x, dz = h.pos.z - this.pos.z, d = Math.hypot(dx, dz) || 1; g.fx.dustRing(this.pos, 3); g.fx.dustRing(this.pos, 1.5, .06); g.fx.crack(this.pos, { r: 1.6, level: 2 }); g.fx.onPunch?.(.5, .5, .5); g.rig.hit('l'); g.sfx.play('drum', { level: 4 }); g.sfx.play('crowd', { vol: .6 }); if (d < 6) h.shove({ x: dx / d, z: dz / d }, m); }
   // 血剩一半：「來人！」
-  call() { const g = this.g; this.cancelAtk(); this.tag?.remove(); this.tag = null; this.turnUp = false; this.phase = 2; this.posture = BOSS.posture; this.moreT = BOSS.moreEvery; this.stuck = false; if (this.pos.y > .3) this.pos.y = g.physics.floorAt(this.pos.x, this.pos.z, this.pos.y); this.set('call', 2); this.boom = false; this.c.stopUpper(0); this.c.play('cheer', { fade: .12 }); g.waves.phase2(this); }
+  call() { const g = this.g; g.hud.open(false); this.cancelAtk(); this.tag?.remove(); this.tag = null; this.turnUp = false; this.phase = 2; this.posture = BOSS.posture; this.moreT = BOSS.moreEvery; this.stuck = false; if (this.pos.y > .3) this.pos.y = g.physics.floorAt(this.pos.x, this.pos.z, this.pos.y); this.set('call', 2); this.boom = false; this.c.stopUpper(0); this.c.play('cheer', { fade: .12 }); g.waves.phase2(this); }
   kill(dir) { if (this.st === 'dead') return; this.cancelAtk(); this.tag?.remove(); this.tag = null; this.hp = 0; this.dying = true; this.st = 'dead'; this.t = 0; this.b.noHit = this.b.noPush = true; this.b.gravity = 1; this.c.stopUpper(0); this.g.waves.bossDown(this, dir); }
-  remove() { this.cancelAtk(); this.tag?.remove(); this.c.foe = null; this.c.remove(); }
+  remove() { this.cancelAtk(); this.tag?.remove(); this.c.foe = null; const L = []; this.c.root.traverse(o => { if (o.isSkinnedMesh) L.push(o.skeleton); }); this.c.remove(); for (const s of L) s.dispose(); }      // 骨架的貼圖要自己還，不然每重打一次多三張
 }
 for (const k of ['hold', 'drag']) Boss.prototype[k] = Foe.prototype[k];
 // 被「降」帶到地上：躺一下才爬起來，這段時間照樣是破綻

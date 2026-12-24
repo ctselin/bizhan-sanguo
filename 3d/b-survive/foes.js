@@ -6,7 +6,9 @@ import { T } from './tune.js';
 import { club, doorShield, pick, stuckGeo, boltGeo } from './models.js';
 
 const D = Math.PI / 180, v3 = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z), COLORS = { inf: ['#ffffff', '#e6d3b4', '#cfd6c4', '#e0c2a8'], shield: ['#c9b6a6', '#bfb29a'], archer: ['#cfe0c0', '#dbe6cc'], bomber: ['#ffd2a8', '#f6c08c'] }, RED = [3.4, .5, .36], ORANGE = [3.6, 1.5, .3], MELEE = new Set(['inf', 'shield']);
-const LIFT = { real: 2, paint: 1.5, cel: 1.5 };                       // 夜裡把敵人提亮，一眼看得到
+// 兵種站姿：縮小看也分得出來。盾兵舉盾、弓手持弓、油罐兵抱著重東西；盾被打掉就回到一般站姿
+const GAIT = { shield: { idle: 'idleShield', run: 'runShield' }, archer: { idle: 'idleBow', run: 'runBow' }, bomber: { idle: 'idleHeavy', run: 'runHeavy' } }, WALK = { idle: 'idleShield', run: 'walk' };
+export const LIFT = { real: 2.5, paint: 1.9, cel: 1.9 };                       // 夜裡把敵人提亮，一眼看得到
 let uid = 0;
 
 export class Foes {
@@ -18,6 +20,7 @@ export class Foes {
     await chars.define('bare', { url: await url('-shield'), crowd: true, max: 14, scale: 1.06, gear: { main: club() } });       // 盾被燒掉以後
     await chars.define('archer', { url: await url('-archer'), crowd: true, max: 14, gear: { offhand: 'gear/en_bow.glb' } });
     await chars.define('bomber', { url: await url('-bomber'), crowd: true, max: 14, gear: { main: 'gear/en_torch.glb', offhand: 'gear/en_jar.glb' } });
+    await chars.define('flee', { url: await url(''), crowd: true, max: 26, gear: {} });          // 打贏以後丟下兵器逃跑的人
     // 弓手的箭：紅尾，和自己的箭分得開
     { const m = physics.view('earrow', boltGeo(1.1, .06), new THREE.MeshBasicMaterial({ color: new THREE.Color(...(art === 'real' ? [3, .7, .45] : [1.2, .32, .22])), vertexColors: true, transparent: true, depthWrite: false, side: THREE.DoubleSide, toneMapped: false }), 30); m.userData.artSkip = true; m.renderOrder = 4; }
     // 瞄準線（弓手）和橘色虛線（油罐兵衝糧倉）：同一片長方形，各 1 個 draw call
@@ -29,11 +32,11 @@ export class Foes {
     const f = this.flow = new Flow(E, { size: 56, cell: 1, x0: -28, z0: -28 }), hw = T.camp.w / 2, hd = T.camp.d / 2;
     for (const s of [-1, 1]) { f.terrain(s * 11.5, -hd, 19, 2, Infinity); f.terrain(s * 11.5, hd, 19, 2, Infinity); f.terrain(hw, s * 8.5, 2, 13, Infinity); f.terrain(-hw, s * 8.5, 2, 13, Infinity); }
     f.terrain(0, 0, 6, 5, Infinity); for (const s of physics.solids) if (!s.box && s.R < 2 && s.R > .5 && Math.abs(s.x) < hw && Math.abs(s.z) < hd) f.terrain(s.x, s.z, s.R * 2, s.R * 2, Infinity);
-    f.type('hero', { goal: { x: 6, z: 0 }, speed: 3.2, dps: 0 }); f.type('gran', { goal: [{ x: 3.5, z: 0 }, { x: -3.5, z: 0 }, { x: 0, z: 3.5 }, { x: 0, z: -3.5 }], speed: 4.4, dps: 0 });
+    f.type('hero', { goal: { x: 6, z: 0 }, speed: 3.2, dps: 0 }); f.type('gran', { goal: [{ x: 3.5, z: 0 }, { x: -3.5, z: 0 }, { x: 0, z: 3.5 }, { x: 0, z: -3.5 }], speed: 4.4, dps: 0 }); f.type('out', { goal: Object.values(T.gates).map(g => ({ x: g.x - g.nx, z: g.z - g.nz })), speed: 4.4, dps: 0 });
   }
   pathChanged() { const f = this.flow; for (const [x, z] of T.sacksAt) f.terrain(x, z, 2, 2, this.S.camp.sacks.some(s => s.alive && s.x === x && s.z === z) ? Infinity : 1); }
   reset() { for (const f of [...this.list]) this.remove(f); for (const c of this.corpses) c.c.remove(); this.corpses.length = 0; this.stuck.length = 0; this.pathChanged(); this._goal = 0; this._sort = 0; this._gx = null; this.beepT = 0; }
-  remove(f) { const i = this.list.indexOf(f); if (i >= 0) this.list.splice(i, 1); f.tag?.remove(); f.flame?.stop(); f.gone = true; this.stuck = this.stuck.filter(s => s.f !== f); f.c.remove(); }
+  remove(f) { const i = this.list.indexOf(f); if (i >= 0) this.list.splice(i, 1); if (f.boss) { f.gone = true; f.flame?.stop(); this.stuck = this.stuck.filter(s => s.f !== f); return this.S.boss.show(false); } f.tag?.remove(); f.flame?.stop(); f.gone = true; this.stuck = this.stuck.filter(s => s.f !== f); f.c.remove(); }
   get count() { return this.list.length; }
   // ── 進場 ── 從門外黑處跑進來，剛好在 at 秒後跨過門檻
   spawn(type, gate, lane, at, squad, goal = null) {
@@ -61,12 +64,20 @@ export class Foes {
     // 圍主角的攻擊位最多 6 個，近的先
     if ((this._sort -= dt) <= 0) { this._sort = .15; const l = this.list.filter(f => MELEE.has(f.type) && (f.st === 'run' || f.st === 'wind' || f.st === 'rec')); for (const f of l) f.d = Math.hypot(f.c.pos.x - h.x, f.c.pos.z - h.z) - (f.near ? .8 : 0); l.sort((a, b) => a.d - b.d).forEach((f, i) => { f.near = i < T.slots; }); }
     for (const f of this.list.slice()) if (!f.gone) this.think(f, f.c.clock.dt, h);
-    for (let i = this.corpses.length; i--;) { const q = this.corpses[i]; if ((q.t -= dt) < 0) { q.c.sink = (q.c.sink || 0) + dt * 1.1; if (q.t < -.75) { q.c.remove(); this.corpses.splice(i, 1); this.stuck = this.stuck.filter(s => s.f.c !== q.c); } } }
+    for (let i = this.corpses.length; i--;) { const q = this.corpses[i]; if ((q.t -= dt) < 0) { const many = this.list.length > T.corpses.busy, far = many ? T.corpses.sink : .75; q.c.sink = (q.c.sink || 0) + dt * .825 / far; if (q.t < -far) { q.c.remove(); this.corpses.splice(i, 1); this.stuck = this.stuck.filter(s => s.f.c !== q.c); } } }
     for (const s of this.stuck) s.t -= dt; while (this.stuck.length && (this.stuck[0].t <= 0 || this.stuck.length > 40)) this.stuck.shift();
   }
+  gait(f, sp = f.speed) { return f.bare ? undefined : f.type === 'shield' && sp <= 2.4 ? WALK : GAIT[f.type]; }
+  // 盾兵是用走的：腳走路，上半身照樣舉盾
+  hold(f) { const c = f.c, on = f.type === 'shield' && !f.bare && c.base?.name === 'walk'; if (on) { if (!c.over) c.play('idleShield', { part: 'upper', fade: .12 }); } else if (c.over?.name === 'idleShield') c.stopUpper(.12); }
+  // 挨打：照受力方向挑左右，只動上半身，腳照跑。出招中不蓋掉，才看得到預備動作
+  wince(f, x, z, power, src) {
+    const c = f.c, t = this.S.engine.time.world.t; if (!['run', 'enter', 'rec', 'stun'].includes(f.st) || t - (f.wt ?? -9) < .16 || !c.base?.loop) return; f.wt = t; const s = Math.sin(c.yaw), k = Math.cos(c.yaw), clip = power >= 2 ? /kick|crash|wall|dengmao/.test(src) ? 'hitLow' : 'hitOut' : x * s + z * k > .5 ? 'hitB' : x * k - z * s > 0 ? 'hitL' : 'hitR'; c.play(clip, { part: 'upper', fade: .02 });
+  }
   think(f, dt, h) {
-    if (!dt) return; let c = f.c, b = c.body; const K = f.K, S = this.S; f.t += dt; if (f.slow > 0) f.slow -= dt; if (f.hot > 0) f.hot -= dt; if (f.burn > 0) this.burning(f, dt); if (f.gone || f.st === 'die') return;
-    c = f.c; b = c.body; const dx = h.x - c.pos.x, dz = h.z - c.pos.z, d = Math.hypot(dx, dz) || .01, sp = f.speed * (f.slow > 0 ? 1 - T.repeater.slow : 1), go = (x, z, s) => { b.vel.x = x * s; b.vel.z = z * s; }, gait = f.type === 'shield' && !f.bare ? { run: 'walk' } : undefined;
+    if (!dt) return; let c = f.c, b = c.body; const K = f.K, S = this.S; f.t += dt; if (f.slow > 0) f.slow -= dt; if (f.hot > 0) f.hot -= dt; if (f.burn > 0) this.burning(f, dt); if (f.gone || f.st === 'die') return; if (f.boss) return S.boss.think(f, dt, h);
+    c = f.c; b = c.body; const dx = h.x - c.pos.x, dz = h.z - c.pos.z, d = Math.hypot(dx, dz) || .01, sp = f.speed * (f.slow > 0 ? 1 - T.repeater.slow : 1), go = (x, z, s) => { b.vel.x = x * s; b.vel.z = z * s; }, gait = this.gait(f, sp); this.hold(f);
+    if (f.st === 'flee') return this.fleeing(f, dt, go);
     if (f.st === 'enter') { const g = T.gates[f.gate], inside = g.nx ? (g.x - c.pos.x) * g.nx : (g.z - c.pos.z) * g.nz; go(-g.nx, -g.nz, sp); c.face(-g.nx, -g.nz, 8); c.locomote(b.vel.x, b.vel.z, gait); if (inside > 1.4) { f.st = 'run'; f.t = 0; } return; }
     if (f.st === 'run' && f.type === 'archer') return this.archer(f, dt, h, dx, dz, d, go);
     if (f.st === 'run' && f.type === 'bomber') return this.bomber(f, dt, h, dx, dz, d, go);
@@ -78,29 +89,39 @@ export class Foes {
       go(x, z, s); if (f.type === 'shield') c.face(d < 9 ? dx : x, d < 9 ? dz : z, K.turn); else if (d < 3.4) c.faceTo(h, 9); else c.face(x, z, 9); c.locomote(b.vel.x, b.vel.z, gait); return;
     }
     if (f.st === 'wind' && f.type === 'archer') {        // 瞄準 1 秒：細紅線跟著你，最後 0.25 秒鎖住
-      go(0, 0, 0); if (f.t < K.wind - K.lock) { f.aim = Math.atan2(dx, dz); c.face(dx, dz, 12); } if (c.base.loop) c.locomote(0, 0); c.aimAt(f.aim); c.color.lerpColors(f.tint, _red, .25 + .75 * Math.min(1, f.t / K.wind)); if (f.t >= K.wind) this.loose(f); return;
+      go(0, 0, 0); if (f.t < K.wind - K.lock) { f.aim = Math.atan2(dx, dz); c.face(dx, dz, 12); } if (c.base.loop) c.locomote(0, 0, gait); c.aimAt(f.aim); c.color.lerpColors(f.tint, _red, .25 + .75 * Math.min(1, f.t / K.wind)); if (f.t >= K.wind) this.loose(f); return;
     }
     if (f.st === 'wind' && f.type === 'bomber') {        // 0.7 秒：全身閃橘、嗶聲越來越快
-      go(0, 0, 0); c.locomote(0, 0); const k = f.t / K.wind; if ((f.beep = (f.beep ?? 0) - dt) <= 0) { f.beep = .17 - .11 * k; f.lit = !f.lit; S.sfx.play('ding', { pos: c.pos, vol: .6, pitch: 4 + k * 8 }); } if (f.lit) c.color.setRGB(...ORANGE); else c.color.copy(f.tint); if (f.t >= K.wind) this.detonate(f); return;
+      go(0, 0, 0); c.locomote(0, 0, gait); const k = f.t / K.wind; if ((f.beep = (f.beep ?? 0) - dt) <= 0) { f.beep = .17 - .11 * k; f.lit = !f.lit; S.sfx.play('ding', { pos: c.pos, vol: .6, pitch: 4 + k * 8 }); } if (f.lit) c.color.setRGB(...ORANGE); else c.color.copy(f.tint); if (f.t >= K.wind) this.detonate(f); return;
     }
     if (f.st === 'wind') { go(0, 0, 0); if (f.t < K.wind - .14) c.faceTo(h, 5); c.color.setRGB(RED[0] * (.75 + .25 * Math.sin(f.t * 40)), RED[1], RED[2]); if (f.t >= K.wind) this.strike(f); return; }
-    if (f.st === 'rec') { go(0, 0, 0); if (f.t > .3) c.faceTo(h, 4); if (c.base.loop) c.locomote(0, 0); if (f.t >= K.rec) { f.st = 'run'; f.t = 0; } return; }
-    if (f.st === 'stun') { go(0, 0, 0); if (c.base.loop) c.locomote(0, 0); if (f.t >= f.dur) { f.st = 'run'; f.t = 0; } return; }
+    if (f.st === 'rec') { go(0, 0, 0); if (f.t > .3) c.faceTo(h, 4); if (c.base.loop) c.locomote(0, 0, gait); if (f.t >= K.rec) { f.st = 'run'; f.t = 0; } return; }
+    if (f.st === 'stun') { go(0, 0, 0); if (c.base.loop) c.locomote(0, 0, gait); if (f.t >= f.dur) { f.st = 'run'; f.t = 0; } return; }
     if (f.st === 'fly') return this.flying(f, dt);
     if (f.st === 'down') { go(0, 0, 0); if (f.t >= f.dur) { f.st = 'up'; f.t = 0; c.moveScale = 1; c.play('getup', { fade: .1, speed: 1.25 }); } return; }
     if (f.st === 'up' && f.t >= .52) { f.st = 'run'; f.t = 0; b.noPush = false; }
   }
+  // 打贏以後：丟下兵器，往最近的門逃
+  rout(f) {
+    const { chars, fx, sfx, engine: E } = this.S, o = f.c; if (f.st === 'die' || f.gone || f.boss) return; const p = v3(o.pos.x, o.pos.y + 1.1, o.pos.z); fx.debris(p, v3(0, 1, 0), 5, 4, f.type === 'shield' ? 'wood' : 'metal', 1.4, .9); sfx.play('equip', { pos: p, vol: .5, pitch: 3 }); f.tag?.remove(); f.tag = null; f.flame?.stop(); f.flame = null; f.burn = f.shield = 0; f.fly = null; this.stuck = this.stuck.filter(s => s.f !== f);
+    const c = chars.spawn('flee', { x: o.pos.x, y: 0, z: o.pos.z, yaw: o.yaw, anim: 'run' }); c.data = f; f.c = c; f.tint = new THREE.Color(1, 1, 1).multiplyScalar(LIFT[E.art.name] || 1); c.setTint(f.tint); this.body(f); c.body.noPush = true; chars.remove(o); f.type = 'flee'; f.K = T.foes.inf; f.hp = 10; f.st = 'flee'; f.t = 0; f.wait = E.rand(.05, .5); f.speed = T.end.flee * E.rand(.9, 1.15);
+  }
+  fleeing(f, dt, go) {
+    const c = f.c, p = c.pos; if (f.t < f.wait) { go(0, 0, 0); c.locomote(0, 0); return; } let x, z; if (!f.exit) for (const k in T.gates) { const g = T.gates[k]; if (Math.hypot(p.x - g.x + g.nx, p.z - g.z + g.nz) < 1.9 || Math.abs(p.x) > 19.4 || Math.abs(p.z) > 13.4) { f.exit = Math.abs(p.x) > 19.4 ? T.gates[p.x > 0 ? 'east' : 'west'] : Math.abs(p.z) > 13.4 ? T.gates[p.z > 0 ? 'south' : 'north'] : g; break; } }
+    if (f.exit) { x = f.exit.nx || -p.x * .4; z = f.exit.nz || -p.z * .4; const l = Math.hypot(x, z); x /= l; z /= l; if (Math.abs(p.x) > 20 + T.end.out || Math.abs(p.z) > 14 + T.end.out) return this.remove(f); } else { const q = this.flow.dir('out', c); x = q.x; z = q.z; if (q.stuck || !x && !z) { x = Math.sign(p.x || 1); z = 0; } }
+    go(x, z, f.speed); c.face(x, z, 9); c.locomote(c.body.vel.x, c.body.vel.z); if ((f.puff = (f.puff || 0) - dt) <= 0) { f.puff = .22; this.S.fx.dust(v3(p.x, 0, p.z), { r: .4, n: 1, dir: v3(-x, 0, -z) }); }
+  }
   // 弓手：保持 9～12 公尺，有視線才瞄；你靠太近就逃
   archer(f, dt, h, dx, dz, d, go) {
-    const c = f.c, K = f.K, S = this.S, b = c.body; f.cdT -= dt; if ((f.lookT -= dt) <= 0) { f.lookT = .2; f.sees = d < K.see + 2 && S.physics.sees(c.pos.x, 1.15, c.pos.z, h.x, 1.15, h.z); }
+    const c = f.c, K = f.K, S = this.S, b = c.body; f.cdT -= dt; if ((f.lookT -= dt) <= 0) { f.lookT = .2; f.sees = d < K.see + 2 && (d < K.blind || S.rig.sees(c.pos, -.02)) && S.physics.sees(c.pos.x, 1.15, c.pos.z, h.x, 1.15, h.z); }          // 玩家看不到他的時候不射，先走進畫面；很近了才例外（直式左右窄）
     const alive = !S.hero.dead, ux = dx / d, uz = dz / d, side = f.id & 1 ? 1 : -1; let x = 0, z = 0, s = f.speed;
     if (d < K.near) { x = -ux; z = -uz; s = K.flee; f.run = 1; }                                                              // 逃
     else if (!f.sees || d > K.keep[1]) { const q = this.flow.dir('hero', c); if (!q.stuck && (q.x || q.z)) { x = q.x; z = q.z; } else { x = ux; z = uz; } }
-    else if (alive && f.cdT <= 0 && this.aiming < 5 && Math.abs(c.pos.x) < 18.6 && Math.abs(c.pos.z) < 12.6) { f.st = 'wind'; f.t = 0; f.aim = Math.atan2(dx, dz); c.play('bowDraw', { part: 'upper', fade: .1, speed: .8 / (K.wind - .1) }); S.sfx.play('reload', { pos: c.pos, vol: .35, pitch: -4 }); window.__t.log('windup', { id: f.id, foe: 'archer' }); return; }
+    else if (alive && f.cdT <= 0 && this.aiming < 5 && Math.abs(c.pos.x) < 18.6 && Math.abs(c.pos.z) < 12.6 && (d < K.blind || S.rig.sees(c.pos, -.02))) { f.st = 'wind'; f.t = 0; f.aim = Math.atan2(dx, dz); c.play('bowDraw', { part: 'upper', fade: .1, speed: .8 / (K.wind - .1) }); S.sfx.play('reload', { pos: c.pos, vol: .35, pitch: -4 }); window.__t.log('windup', { id: f.id, foe: 'archer' }); return; }
     else if (d < K.keep[0]) { x = -ux * .8 - uz * side * .5; z = -uz * .8 + ux * side * .5; s *= .7; } else { x = -uz * side; z = ux * side; s *= .35; }
     // 不要退到牆角：靠牆時往場內帶
     if (Math.abs(c.pos.x) > 16.8 && x * c.pos.x > 0) { x *= .1; z += -Math.sign(c.pos.z || side) * .7; } if (Math.abs(c.pos.z) > 11 && z * c.pos.z > 0) { z *= .1; x += -Math.sign(c.pos.x || side) * .7; } const l = Math.hypot(x, z) || 1; x /= l; z /= l;
-    go(x, z, s); if (d < K.near || !f.sees) c.face(x, z, 9); else c.face(dx, dz, 9); c.locomote(b.vel.x, b.vel.z);
+    go(x, z, s); if (d < K.near || !f.sees) c.face(x, z, 9); else c.face(dx, dz, 9); c.locomote(b.vel.x, b.vel.z, GAIT.archer);
   }
   get aiming() { let n = 0; for (const f of this.list) if (f.type === 'archer' && f.st === 'wind') n++; return n; }
   loose(f) {
@@ -112,7 +133,7 @@ export class Foes {
   bomber(f, dt, h, dx, dz, d, go) {
     const c = f.c, K = f.K, g = f.goal === 'g'; if (g ? this.far(f) < 1.15 : !this.S.hero.dead && d < K.reach) { f.st = 'wind'; f.t = 0; f.beep = 0; this.S.fx.tell(v3(c.pos.x, 2, c.pos.z), 'danger'); window.__t.log('windup', { id: f.id, foe: 'bomber', at: g ? 'granary' : 'hero' }); return; }
     let x = dx / d, z = dz / d; if (g || d > 3) { const q = this.flow.dir(g ? 'gran' : 'hero', c); if (!q.stuck && (q.x || q.z)) { x = q.x; z = q.z; } else if (g) { const l = Math.hypot(c.pos.x, c.pos.z) || 1; x = -c.pos.x / l; z = -c.pos.z / l; } }
-    go(x, z, f.speed * (f.slow > 0 ? 1 - T.repeater.slow : 1)); c.face(x, z, 10); c.locomote(c.body.vel.x, c.body.vel.z);
+    go(x, z, f.speed * (f.slow > 0 ? 1 - T.repeater.slow : 1)); c.face(x, z, 10); c.locomote(c.body.vel.x, c.body.vel.z, GAIT.bomber);
   }
   detonate(f) {                                       // 自己點爆：只有這一種會傷到糧倉
     const K = f.K, p = f.c.pos, x = p.x, z = p.z, near = this.far(f) < K.r; window.__t.log('strike', { id: f.id, foe: 'bomber', granary: near }); this.S.onGone(f); this.remove(f); this.S.jars.blow({ x, z, r: K.r, dmg: K.foes, hero: K.dmg, by: 'bomber', granary: near ? K.granary : 0 });
@@ -128,29 +149,32 @@ export class Foes {
     const hit = d < K.reach + .55 && a < 1.15 && hero.hurt(K.dmg, { x: dx, z: dz }, f.type, sh ? K.push * 6 : 2.6); window.__t.log('strike', { id: f.id, foe: f.type, hit: !!hit });
   }
   // ── 受傷 ── dir 是力往哪推
-  damage(f, v, dir, { src = 'bolt', p = null, weak = false, stop = 0, power = 1, push = 0, crit = weak } = {}) {
-    if (f.st === 'die' || f.gone) return 0; const { fx, engine: E } = this.S, c = f.c, l = Math.hypot(dir.x, dir.z) || 1, x = dir.x / l, z = dir.z / l; if (f.squad?.fast > 0) v *= 1 + T.heard.bonus; v = Math.round(v * 10) / 10; f.hp -= v;
-    fx.number(Math.max(1, Math.round(v)), p || v3(c.pos.x, c.pos.y + 1.9, c.pos.z), { crit, key: f.id });
-    if (src !== 'burn') { c.flash(0xffffff, .06); c.flinch(x, z, power); if (stop) E.time.hitstop([c], stop); if (push) c.body.push(x, z, push * 6); }
-    window.__t.log('hit', { id: f.id, foe: f.type, src, dmg: v, hp: Math.max(0, +f.hp.toFixed(1)), weak }); if (weak) { window.__t.log('weak', { id: f.id }); this.S.onWeak(f); } if (f.hp <= 0) this.kill(f, { x, z }, src); return v;
+  damage(f, v, dir, { src = 'bolt', p = null, weak = false, stop = 0, power = 1, push = 0, crit = weak, quiet = false } = {}) {
+    if (f.st === 'die' || f.gone) return 0; const { fx, engine: E } = this.S, c = f.c, l = Math.hypot(dir.x, dir.z) || 1, x = dir.x / l, z = dir.z / l; if (f.squad?.fast > 0) v *= 1 + T.heard.bonus; if (f.boss) { if (f.open > 0) { if (!weak) { v *= T.boss.weak; crit = true; } } else { const A = T.boss.armor, t = E.time.world.t; f.heat = Math.max(0, (f.heat || 0) - (t - (f.heatT ?? t)) * A.rate); f.heatT = t; if (f.heat > A.full) v *= A.k; f.heat += v; } if (f.st === 'kneel' && this.S.boss.stage === 2) v = Math.max(.1, Math.min(v, f.hp - T.boss.hp * T.boss.stages[1] - 1)); } /* 他有甲：沒有破綻時，打再快也只算一部分；破綻才吃滿 */ v = Math.round(v * 10) / 10; f.hp -= v;
+    if (!quiet) fx.number(Math.max(1, Math.round(v)), p || v3(c.pos.x, c.pos.y + (f.boss ? 2.7 : 1.9), c.pos.z), { crit, key: f.id });
+    if (f.boss) { if (src !== 'burn') { if (f.st !== 'wind') c.flash(0xffffff, .05); c.flinch(x, z, power * .3); } } else if (src !== 'burn') { c.flash(0xffffff, .06); c.flinch(x, z, power * .8); this.wince(f, x, z, power, src); if (stop) E.time.hitstop([c], stop); if (push) c.body.push(x, z, push * 6); }
+    window.__t.log('hit', { id: f.id, foe: f.type, src, dmg: v, hp: Math.max(0, +f.hp.toFixed(1)), weak }); if (weak) { window.__t.log('weak', { id: f.id }); if (!f.boss) this.S.onWeak(f); } if (f.hp <= 0) this.kill(f, { x, z }, src); else if (f.boss) this.S.boss.onHurt(f); return v;
   }
   // 打到哪一面：盾兵正面 120° 擋、背後 120° 弱點
-  side(f, dir) { if (f.type !== 'shield') return 'body'; const a = Math.abs(wrapPi(Math.atan2(-dir.x, -dir.z) - f.c.yaw)) / D; return a <= f.K.front + .001 && f.shield > 0 && !['fly', 'down', 'up'].includes(f.st) ? 'shield' : a >= 180 - f.K.back - .001 ? 'back' : 'body'; }
+  side(f, dir) { if (f.boss) return f.open > 0 ? 'back' : 'body'; if (f.type !== 'shield') return 'body'; const a = Math.abs(wrapPi(Math.atan2(-dir.x, -dir.z) - f.c.yaw)) / D; return a <= f.K.front + .001 && f.shield > 0 && !['fly', 'down', 'up'].includes(f.st) ? 'shield' : a >= 180 - f.K.back - .001 ? 'back' : 'body'; }
   // 連弩的箭打到人
   bolt(f, shot, hit) {
     const { fx, sfx, rig, hero } = this.S, d = shot.data, dir = { x: shot.dir.x, z: shot.dir.z }, p = v3(hit.x, hit.y, hit.z), n = v3(-dir.x, .15, -dir.z), side = this.side(f, dir), vary = 1 + (Math.random() - .5) * .12;
     if (side === 'shield') { fx.block(v3(p.x - dir.x * .25, p.y, p.z - dir.z * .25), n, 1, {}); fx.debris(p, n, 3, 3.4, 'wood', .8); sfx.play('hitShield', { pos: p, vol: .7, pitch: vary }); f.c.flinch(dir.x, dir.z, .35); window.__t.log('block', { id: f.id }); this.S.onBlocked?.(f); return; }
     const weak = side === 'back'; if (weak) { sfx.play('clang', { pos: p, vol: .8, pitch: 1.5 }); rig.shakePx(4, .1, dir); }
-    fx.hit(p, n, 1, 'flesh', { dir: v3(dir.x, 0, dir.z), crit: weak, ink: false }); fx.debris(p, n, 4, 3, 'wood', .9); sfx.play('arrowHit', { pos: p, vol: .8, pitch: vary }); if (d.fire) this.ignite(f); f.slow = T.repeater.slowSec; hero.hits++;
-    const oil = hero.cards[6] && this.onFire(f) ? 2 : 1; if (weak && hero.cards[4]) hero.refund();
-    this.stick(f, p, dir); this.damage(f, d.dmg * (weak ? T.weak : 1) * oil, dir, { src: 'bolt', p: v3(p.x, p.y + .55, p.z), weak, stop: .04 + (weak ? .03 : 0), push: d.push ?? T.repeater.knock, crit: weak || oil > 1 });
+    fx.hit(p, n, 1, 'flesh', { dir: v3(dir.x, 0, dir.z), ink: false });          /* 不給 crit：共用檔會每一箭都跳一個「破！」，十矢齊發會疊成一串；這關的「破！」由 S.onWeak 限次數 */
+    fx.debris(p, n, 4, 3, 'wood', .9); sfx.play('arrowHit', { pos: p, vol: .8, pitch: vary }); if (d.fire) this.ignite(f); f.slow = T.repeater.slowSec; hero.hits++;
+    const oil = hero.cards[6] && this.onFire(f) ? 2 : 1; if (weak && hero.cards[4] && !d.back) { d.back = true; hero.refund(d.lot); } const thru = (d.n = (d.n || 0) + 1) > 1 && d.ten ? T.ten.through : f.boss && d.ten ? T.boss.ten : 1;
+    this.stick(f, p, dir); this.damage(f, d.dmg * (weak ? T.weak : 1) * oil * thru, dir, { src: 'bolt', p: v3(p.x, p.y + .55, p.z), weak, stop: .04 + (weak ? .03 : 0), push: d.push ?? T.repeater.knock, crit: weak || oil > 1 }); this.triple(f, d, p);
   }
+  // 一箭射倒三個：砰
+  triple(f, d, p) { if (f.hp <= 0 && (d.down = (d.down || 0) + 1) === 3) this.S.big('砰', p, .4); }
   // 火箭弓的箭：盾擋得住人、擋不住火
   farrow(f, shot, hit) {
     const { fx, sfx, rig, hero } = this.S, d = shot.data, dir = { x: shot.dir.x, z: shot.dir.z }, p = v3(hit.x, hit.y, hit.z), n = v3(-dir.x, .2, -dir.z), side = this.side(f, dir), weak = side === 'back'; hero.hits++; fx.p?.(fx.K.flash, p.x, p.y, p.z, 0, 0, 0, .9, .8);
     if (side === 'shield') { fx.block(p, n, 2, {}); sfx.play('hitShield', { pos: p }); this.ignite(f); f.c.flinch(dir.x, dir.z, 1.2); f.c.body.push(dir.x, dir.z, d.knock * 3); shot.pierce = 0; window.__t.log('block', { id: f.id, fire: true }); return; }
-    const was = this.onFire(f); fx.hit(p, n, d.k > .9 ? 3 : 2, 'flesh', { dir: v3(dir.x, 0, dir.z), crit: weak || d.good, ink: false }); sfx.play('arrowHit', { pos: p, pitch: -3 }); sfx.play('ignite', { pos: p, vol: .7 }); rig.shakePx(2 + 3 * d.k, .12, dir); hero.pierced = (hero.pierced || 0) + 1; this.ignite(f);
-    this.damage(f, d.dmg * (weak ? T.weak : 1) * (hero.cards[6] && was ? 2 : 1), dir, { src: 'arrow', p: v3(p.x, p.y + .6, p.z), weak, stop: d.k > .9 ? T.bow.freeze : .045, push: d.knock, power: 1.6, crit: weak || d.good });
+    const was = this.onFire(f); fx.hit(p, n, d.k > .9 ? 3 : 2, 'flesh', { dir: v3(dir.x, 0, dir.z), ink: false }); sfx.play('arrowHit', { pos: p, pitch: -3 }); sfx.play('ignite', { pos: p, vol: .7 }); rig.shakePx(2 + 3 * d.k, .12, dir); hero.pierced = (hero.pierced || 0) + 1; this.ignite(f);
+    this.damage(f, d.dmg * (weak ? T.weak : 1) * (hero.cards[6] && was ? 2 : 1), dir, { src: 'arrow', p: v3(p.x, p.y + .6, p.z), weak, stop: d.k > .9 ? T.bow.freeze : .045, push: d.knock, power: 1.6, crit: weak || d.good }); this.triple(f, d, p);
   }
   onFire(f) { return f.burn > 0 || f.hot > 0; }
   stick(f, p, dir) { const c = f.c, co = Math.cos(c.yaw), si = Math.sin(c.yaw), x = p.x + dir.x * .12 - c.pos.x, z = p.z + dir.z * .12 - c.pos.z, r = () => (Math.random() - .5) * .3; this.stuck.push({ f, x: x * co - z * si, y: p.y - c.pos.y + r(), z: x * si + z * co, a: Math.atan2(dir.x, dir.z) - c.yaw + r(), b: r(), t: 1.5 }); }
@@ -163,21 +187,21 @@ export class Foes {
   }
   // 站在火池裡：本體照算，盾也著火
   burnArea(x, z, r, dmg) { for (const f of this.list.slice()) if (Math.hypot(f.c.pos.x - x, f.c.pos.z - z) < r) { f.hot = .4; if (f.shield > 0) this.scorch(f, dmg); if (!f.gone) this.damage(f, dmg, { x: 0, z: 0 }, { src: 'pool' }); } }
-  blast(x, z, r, dmg, { src = 'oil', push = 0 } = {}) {
+  blast(x, z, r, dmg, { src = 'oil', push = 0, quiet = false } = {}) {
     let n = 0; for (const f of this.list.slice()) {
       const dx = f.c.pos.x - x, dz = f.c.pos.z - z, d = Math.hypot(dx, dz) || .1; if (d > r + .3) continue; n++; if (f.shield > 0) this.ignite(f);
-      this.launch(f, dx / d, dz / d, { speed: 5.5 + Math.max(0, r - d) * 1.6, up: 5.5, sec: .5, down: 1 }); this.damage(f, dmg, { x: dx, z: dz }, { src, power: 2, crit: true }); } return n;
+      this.launch(f, dx / d, dz / d, { speed: 5.5 + Math.max(0, r - d) * 1.6, up: 5.5, sec: .5, down: 1 }); this.damage(f, dmg, { x: dx, z: dz }, { src, power: 2, crit: true, quiet }); } return n;
   }
   // ── 踢飛、撞人、撞牆 ──
   kicked(f, dir) {
     const { fx, sfx, rig, hero, engine: E } = this.S, K = T.hero.kick, c = f.c, p = v3(c.pos.x - dir.x * .3, 1.05, c.pos.z - dir.z * .3), up = v3(p.x, 2, p.z); fx.bump(p, v3(dir.x, .1, dir.z), 2); sfx.play('bodyHit', { pos: p }); rig.shakePx(4, .14, dir); E.time.hitstop([c, hero.c], .06);
-    const B = this.S.hero.bracer ? 2 : 1, far = this.S.hero.bracer ? 1.5 : 1;
+    const B = this.S.hero.bracer ? 2 : 1, far = this.S.hero.bracer ? 1.5 : 1; if (f.boss) { this.damage(f, K.dmg * B, dir, { src: 'kick', p: v3(p.x, 2.2, p.z), power: 2, crit: true }); this.S.drift(f, dir); return; }
     if (f.type === 'bomber') { f.goal = null; this.red(f, true); this.launch(f, dir.x, dir.z, { speed: f.K.kick / .5 * far, up: 5.4, sec: .5, down: 1, bowl: true, bomb: true }); window.__t.log('hit', { id: f.id, foe: 'bomber', src: 'kick', dmg: 0, hp: f.hp }); return; }      // 油罐兵：踢飛 6 公尺，落地爆
-    if (f.type === 'shield' && !f.bare && f.hp > K.dmg * B) { this.damage(f, K.dmg * B, dir, { src: 'kick', p: up, power: 2, push: 1.1 * far }); this.red(f, false); f.st = 'stun'; f.t = 0; f.dur = f.K.show; c.yaw = Math.atan2(dir.x, dir.z); c.moveScale = 1; c.play('hitB', { fade: .03 }); sfx.play('hitShield', { pos: p }); fx.dustRing(v3(c.pos.x, 0, c.pos.z), .7); return; }      // 盾兵：轉身露背
-    this.launch(f, dir.x, dir.z, { speed: K.knock / K.fly * far, up: 2.4, sec: K.fly, down: K.down, bowl: true }); this.damage(f, K.dmg * B, dir, { src: 'kick', p: up, power: 2 });
+    if (f.type === 'shield' && !f.bare && f.hp > K.dmg * B) { this.damage(f, K.dmg * B, dir, { src: 'kick', p: up, power: 2, push: 1.1 * far }); this.S.drift(f, dir); this.red(f, false); f.st = 'stun'; f.t = 0; f.dur = f.K.show; c.yaw = Math.atan2(dir.x, dir.z); c.moveScale = 1; c.play('hitB', { fade: .03 }); sfx.play('hitShield', { pos: p }); fx.dustRing(v3(c.pos.x, 0, c.pos.z), .7); return; }      // 盾兵：轉身露背
+    this.launch(f, dir.x, dir.z, { speed: K.knock / K.fly * far, up: 2.4, sec: K.fly, down: K.down, bowl: true }); this.damage(f, K.dmg * B, dir, { src: 'kick', p: up, power: 2 }); this.S.drift(f, dir);
   }
   launch(f, x, z, { speed, up = 0, sec, down, bowl = false, bomb = false }) {
-    const c = f.c, b = c.body; if (!b || f.st === 'die') return; if (!bomb) this.red(f, false); c.aimAt?.(null); f.st = 'fly'; f.t = 0; f.fly = { x, z, sp: speed, sec, hit: new Set([f.id]), dust: 0, bowl, bomb }; f.dur = down;
+    const c = f.c, b = c.body; if (!b || f.st === 'die' || f.boss) return; if (!bomb) this.red(f, false); c.aimAt?.(null); f.st = 'fly'; f.t = 0; f.fly = { x, z, sp: speed, sec, hit: new Set([f.id]), dust: 0, bowl, bomb }; f.dur = down;
     c.yaw = Math.atan2(-x, -z); c.moveScale = 0; c.stopUpper(0); c.play('knockdown', { fade: .04, speed: 1.15 }); b.vel.x = x * speed; b.vel.z = z * speed; b.kb.set(0, 0, 0); if (up) { b.vel.y = up; b.grounded = false; } b.noPush = true;
   }
   flying(f, dt) {
@@ -188,11 +212,11 @@ export class Foes {
     if (f.t >= F.sec && c.pos.y < .1) { b.vel.x = b.vel.z = 0; f.st = 'down'; f.t = 0; f.fly = null; this.S.fx.dustRing(v3(c.pos.x, 0, c.pos.z), .6); }
   }
   // 被踢飛的油罐兵：落地、撞人、撞牆就爆，不傷糧倉
-  burst(f) { const p = f.c.pos, x = p.x, z = p.z, K = f.K; f.fly = null; this.kill(f, { x: 0, z: 0 }, 'kickbomb', true); this.S.jars.blow({ x, z, r: K.r, dmg: K.foes, hero: K.dmg, by: 'jar', granary: 0 }); }
+  burst(f) { const p = f.c.pos, x = p.x, z = p.z, K = f.K; f.fly = null; this.kill(f, { x: 0, z: 0 }, 'kickbomb', true); this.S.jars.blow({ x, z, r: K.r * (this.S.hero.cards[14] ? 2 : 1), dmg: K.foes, hero: this.S.hero.cards[14] ? 0 : K.dmg, by: 'jar', granary: 0 }); }
   crash(f, o, F) {
     const { fx, sfx, rig, engine: E } = this.S, K = T.hero.kick, p = v3((f.c.pos.x + o.c.pos.x) / 2, 1, (f.c.pos.z + o.c.pos.z) / 2), dx = o.c.pos.x - f.c.pos.x, dz = o.c.pos.z - f.c.pos.z, l = Math.hypot(dx, dz) || 1, d = { x: F.x * .7 + dx / l * .5, z: F.z * .7 + dz / l * .5 };
     fx.bump(p, v3(d.x, .2, d.z), 1); sfx.play('bodyHit', { pos: p, pitch: 1.15 }); rig.shakePx(5, .14, d); E.time.hitstop([f.c, o.c], .05); window.__t.log('crash', { a: f.id, b: o.id }); F.sp *= .75;
-    this.launch(o, d.x, d.z, { speed: 8, up: 2, sec: .2, down: K.down }); if (o.type === 'bomber' && !o.gone && o.st !== 'die') this.damage(o, K.bump, d, { src: 'crash', power: 2 }); else this.damage(o, K.bump, d, { src: 'crash', p: v3(p.x, 2, p.z), power: 2 }); this.damage(f, K.bump, d, { src: 'crash', power: 2 });
+    this.launch(o, d.x, d.z, { speed: 8, up: 2, sec: .2, down: K.down }); if (o.type === 'bomber' && !o.gone && o.st !== 'die') this.damage(o, K.bump, d, { src: 'crash', power: 2 }); else this.damage(o, K.bump, d, { src: 'crash', p: v3(p.x, 2, p.z), power: 2 }); this.damage(f, K.bump, d, { src: 'crash', power: 2 }); this.S.drift(o, d); this.S.drift(f, d);
   }
   hitWall(f, s, nx, nz) {
     const F = f.fly; if (!F || f.st !== 'fly' || F.wall || F.x * nx + F.z * nz > -.4) return; F.wall = true; F.sp = 0; if (F.bomb) return this.burst(f); const { fx, sfx, rig, camp } = this.S, p = v3(f.c.pos.x - nx * .4, 1, f.c.pos.z - nz * .4);
@@ -200,13 +224,13 @@ export class Foes {
   }
   // ── 倒下 ──
   kill(f, dir, src, quiet = false) {
-    if (f.st === 'die') return; const lit = this.onFire(f), wild = this.S.hero.cards[7];
+    if (f.st === 'die') return; if (f.boss) { f.flame?.stop(); f.flame = null; f.burn = 0; f.c.body.noHit = f.c.body.noPush = true; window.__t.log('kill', { id: f.id, foe: 'boss', src }); return this.S.boss.fall(f, dir); } const lit = this.onFire(f), wild = this.S.hero.cards[7];
     const { fx, sfx, rig, engine: E } = this.S, c = f.c, b = c.body, p = v3(c.pos.x, c.pos.y + 1.2, c.pos.z); f.st = 'die'; this.red(f, false); b.noHit = b.noPush = true; f.tag?.remove(); f.tag = null; f.flame?.stop(); f.flame = null; c.stopUpper(0); c.aimAt?.(null);
     if (lit && wild) this.wildfire(f, wild > 1 ? 3 : 2); if (f.type === 'bomber' && !quiet) this.S.jars.drop(c.pos.x, c.pos.z);
     fx.kill(p, v3(dir.x, .35, dir.z), { level: 1, cloth: '#ffbf32' }); sfx.play('arrowKill', { pos: p, pitch: 1 + (Math.random() - .5) * .1 }); rig.shakePx(2, .08);
     if (f.fly) { const F = f.fly; b.vel.x = F.x * F.sp * .7; b.vel.z = F.z * F.sp * .7; this.S.after(.22, () => { if (c.alive && c.body) c.body.vel.x = c.body.vel.z = 0; }); }          // 飛行中倒下：繼續飛完
     else { b.vel.x = b.vel.z = 0; const front = dir.x * Math.sin(c.yaw) + dir.z * Math.cos(c.yaw) < .25; if (front) { c.yaw = Math.atan2(-dir.x, -dir.z); c.moveScale = .35; c.play('knockdown', { fade: .04, speed: 1.2 }); } else { c.moveScale = .3; c.play('death', { fade: .05, speed: 1.7 }); b.push(dir.x, dir.z, 4.2); } }
-    const i = this.list.indexOf(f); if (i >= 0) this.list.splice(i, 1); this.corpses.push({ c, t: T.corpses.sec + .35 }); const live = this.corpses.filter(q => q.t > 0); while (live.length > T.corpses.max) live.shift().t = 0;
+    const i = this.list.indexOf(f); if (i >= 0) this.list.splice(i, 1); this.corpses.push({ c, t: T.corpses.sec + .35 }); const live = this.corpses.filter(q => q.t > 0); while (live.length > (this.list.length > T.corpses.busy ? T.corpses.few : T.corpses.max)) live.shift().t = 0;
     window.__t.log('kill', { id: f.id, foe: f.type, src }); this.S.onKill(f, src);
   }
   // 卡「野火」：火跳到最近的兩個人身上

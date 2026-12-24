@@ -2,7 +2,7 @@
 // 命中時間不寫在這裡：讀 chars/anim.json（以它為準）。
 
 // 模型：檔案一到，改這裡就換上（檔案不在會自動用替代人偶）
-export const MODEL = { hero: 'hero.glb', foot: 'bandit-lod.glb', shield: 'bandit-shield.glb', archer: 'bandit-archer.glb', cape: 'gear/cape_daqin.glb', chest: 'gear/chest_daqin.glb', main: 'gear/main_daqin.glb', mainScale: 1.32, boss: 'chengyuanzhi.glb', bossBlade: 'gear/cyz_dao.glb', guan: 'guanyu.glb', guanBlade: 'gear/gd_dao.glb', zhang: 'zhangfei.glb', zhangBlade: 'gear/zf_mao.glb' };   // 短劍放大一點，手機上才看得清楚刀在哪
+export const MODEL = { hero: 'hero.glb', foot: 'bandit-lod.glb', shield: 'bandit-shield.glb', archer: 'bandit-archer.glb', elite: 'bandit-elite.glb', eliteShield: ['gear/en_shield_elite.glb', 'gear/en_shield_elite_crack.glb', 'gear/en_shield_elite_split.glb'], cape: 'gear/cape_daqin.glb', chest: 'gear/chest_daqin.glb', main: 'gear/main_daqin.glb', mainScale: 1.32, boss: 'chengyuanzhi.glb', bossBlade: 'gear/cyz_dao.glb', guan: 'guanyu.glb', guanBlade: 'gear/gd_dao.glb', zhang: 'zhangfei.glb', zhangBlade: 'gear/zf_mao.glb' };   // 短劍放大一點，手機上才看得清楚刀在哪
 
 // win：[打到人, 揮空] 從第幾秒起可接下一招。free：收招到這裡就能走路或重新起手。side：受力往哪邊（R 往右、L 往左、F 往前、O 往外、U 往上、D 往下）
 // react：small 小硬直｜stun 硬直｜down 擊倒｜launch 挑空｜slam 砸地彈起。push 推幾公尺、up 離地高度。lv 特效等級、fs 音量等級
@@ -11,8 +11,8 @@ export const MOVES = {
   L2: { clip: 'atk2', win: [.18, .23], free: .29, move: .6, shape: 'fan', r: 1.9, deg: 100, max: 3, dmg: 45, poise: 12, react: 'small', stun: .25, push: .3, side: 'L', stop: 45, shake: '', lv: 1, sw: 1, light: 1, sweep: 1 },
   L3: { clip: 'atk3', win: [.22, .28], free: .36, move: .8, shape: 'fan', r: 2.1, deg: 160, max: 5, dmg: 60, poise: 20, react: 'stun', stun: .35, push: .75, back: 1, side: 'R', stop: 65, shake: 's', lv: 2, sw: 2, light: 1, sweep: 1 },
   L4: { clip: 'atk4', free: .50, move: 5, pierce: 1, shape: 'line', r: 1.9, w: .6, dmg: 110, poise: 40, react: 'down', push: 3, up: .75, side: 'F', stop: 110, cap: 160, shake: 'm', lv: 4, sw: 3, far: { reach: 10, move: 8 } },
-  掃: { clip: 'spin', win: [.30, .36], free: .46, move: .3, shape: 'circle', r: 2.8, dmg: 80, poise: 35, react: 'stun', stun: .4, push: 2, side: 'O', stop: 80, shake: 'm', lv: 2, sw: 3 },
-  千軍: { clip: 'heavy', free: .60, move: 0, armor: [.1, .34], shape: 'ring', r: 4.5, r2: 5.5, dmg: 130, poise: 60, react: 'down', push: 3.5, up: 1.1, side: 'O', stop: 140, cap: 160, shake: 'l', lv: 4, sw: 3, breaks: 1, ground: 1 },
+  掃: { clip: 'spin', win: [.30, .36], free: .46, move: .3, shape: 'circle', r: 2.8, dmg: 80, poise: 35, react: 'stun', stun: .4, push: 2, side: 'O', stop: 80, shake: 'm', lv: 2, sw: 3, tp: 2.8 },
+  千軍: { clip: 'heavy', free: .60, move: 0, armor: [.1, .34], shape: 'ring', r: 4.5, r2: 5.5, dmg: 130, poise: 60, react: 'down', push: 3.5, up: 1.1, side: 'O', stop: 140, cap: 160, shake: 'l', lv: 4, sw: 3, tp: 2.9, breaks: 1, ground: 1 },
   兩斷: { clip: 'heavy', speed: 1.15, free: .52, move: .9, armor: [.1, .295], shape: 'fan', r: 2.6, deg: 40, dmg: 170, poise: 80, react: 'slam', up: .4, push: .6, side: 'D', stop: 130, cap: 160, shake: 'l', lv: 4, sw: 3, breaks: 1, ground: 1 },
   沖天: { clip: 'launch', free: .5, move: .5, shape: 'fan', r: 2.4, deg: 120, dmg: 80, poise: 50, react: 'launch', side: 'U', stop: 90, cap: 160, shake: 'm', lv: 3, sw: 3, chase: [.24, .56] },
   劈: { clip: 'heavy', free: .60, move: .5, armor: [.1, .34], shape: 'fan', r: 2.2, deg: 60, dmg: 120, poise: 45, react: 'down', push: 1.5, up: .35, side: 'F', stop: 100, shake: 'm', lv: 3, sw: 3, ground: 1 },
@@ -25,6 +25,23 @@ export const MOVES = {
   而: { clip: 'airAtk', win: [.14, .14], shape: 'ball', r: 1.8, dmg: 40, poise: 10, react: 'air', side: 'L', stop: 45, shake: 's', lv: 2, sw: 2 },
   降: { clip: 'airSlam', free: .55, dmg: 160, ring: { r: 3.2, dmg: 100, push: 2.5, up: .6 }, weak: .7, poise: 90, react: 'slam', up: .8, push: 0, side: 'D', stop: 160, cap: 160, shake: 'l', lv: 5, sw: 3, ground: 1 },
 };
+// 無雙「萬眾一心」：special 這個動作有六個命中點。前五下把人往身邊拉，最後一下全部轟飛
+export const MUSOU = { need: 100, r: 4.5, rEnd: 6, dmg: 60, end: 300, stop: 50, stopEnd: 160, wind: .4, words: { 0: '萬', 2: '眾', 4: '一', 5: '心' } };
+// 關羽的軍令：全關一次。sec 倒數、hint 幾秒後出按法、min 場上至少幾人才發
+export const ORDER = { sec: 6, hint: 1.5, min: 2, list: ['橫掃千軍', '一刀兩斷', '勢如破竹', '一飛沖天'], dmg: 250, r: 5, fast: 1.5, ink: 20, heal: 100, rank: 50 };
+// 第三波的東西。jars 油罈、carts 糧車 [x, z, 轉幾度(弧度)]；top 糧車站人的高度；boom 爆炸
+export const PROPS = {
+  jars: [[-3.6, -18.4], [3.9, -19.8], [-8.4, -19.2], [8.6, -23.4], [.4, -25.4]], carts: [[-6.6, -22.6, .55], [5.9, -24.6, -.75]], top: 1.42, bossJars: [[-7.4, -17.6], [7.6, -25]],
+  jar: { r: .42, kick: 12, up: 3.4, aim: 9, half: 42, fuse: .85 }, boom: { r: 3.3, dmg: 170, push: 4.2, up: 1.4, cut: 30 }, roll: { tell: 1.5, speed: 12.5, half: 1.45, dmg: 160, len: 24 },
+};
+// 換上的武器：打擊力、快慢、多長、第四下加成（數字照 gear.json，開場的短劍＝1）
+export const WEAPON = { main_daqin: { dmg: 1, speed: 1, reach: 0, fourth: 1, scale: 1.32, blade: [.14, .9] }, main_han: { dmg: .85, speed: 1.2, reach: .2, fourth: 1.2, scale: 1.12, blade: [.12, .95] } };
+// 結算能換的裝備：肩甲把完美格擋從 200 放寬到 230 毫秒
+export const GEAR = { parry: 230 };
+// 結算分數。人、時間（快 1 秒幾分）、連擊、招式種類、軍令、完美格擋／閃避、氣勢每秒、被打
+export const SCORE = { man: 100, boss: 3000, par: 240, sec: 20, secMax: 2400, hit: 30, hitMax: 60, move: 300, order: 400, fast: 300, parry: 100, dodge: 80, most: 20, rank: [0, 5, 10, 20, 40], rankSec: 30, hurt: 100, grade: [7000, 11000, 15000] };
+// 續關存檔裡每個數字最多多少（超過就當壞掉、壓回上限）；MEN 是前三波的總人數
+export const RUNMAX = { sec: 36000, kills: 200, extra: 200, hits: 9999, parry: 9999, pdodge: 9999, order: 2, musou: 99, best: 9999, words: 999 };
 export const RULE = {
   buffer: { L: .2, H: .2, D: .25, B: .25 }, tail: .12,                 // 緩衝；連段窗口開到總長再加這麼久
   turn: .08, stopAt: 1.4, snap: 2.5,                                    // 預備前 80 毫秒轉向；停在離目標 1.4；要走的路超過「位移×2.5」就不吸附
@@ -36,19 +53,21 @@ export const RULE = {
   hurt: { stun: .32, inv: .4, dodgeAt: .16 }, recoil: .3,
   air: { fly: .12, hang: 1.2, up: 3, gap: 1.15, vy: 9 }, gravity: 20,
   target: { stick: 60, far: 6, front: 90, near: 4, lose: 5 },
-  combo: 2, crowd: 4.5, crowdN: 4, wideAt: 6, wide: [1.5, 4],            // 6 公尺內 6 人以上：鏡頭退 1.5、俯角加 4 度
+  combo: 2, crowd: 4.5, crowdN: 4,
   rank: { idiom: [25, 10, 4], pd: 30, parry: 35, air: 8, light: 3, weak: 30, decay: 16 },
 };
 export const HERO = { hp: 1000, run: 5.6, accel: .12, turn: 720 };
 export const FOE = {
   foot: { hp: 150, poise: 12, run: 3.2, walk: 2, cool: [2.5, 4], reach: 2, atk: { tell: .55, rec: .7, dmg: 60, guard: 15, range: 2.05, half: 50 } },
   shield: { hp: 260, poise: 60, run: 2.6, walk: 1.8, turn: 180, cool: [4, 6], reach: 3.1, shield: 1, front: 60, back: 1.3, atk: { tell: .65, rec: .9, dmg: 80, guard: 30, dash: 2.5, dashT: .22, knock: 2 } },
+  // 第三波的盾兵隊長：盾要破兩次。撞完接一刀
+  elite: { hp: 520, poise: 90, run: 2.6, walk: 1.8, turn: 180, cool: [3, 4.5], reach: 3.1, shield: 2, front: 60, back: 1.3, atk: { tell: .6, rec: .9, dmg: 100, guard: 30, dash: 2.5, dashT: .22, knock: 2 }, then: { tell: .45, rec: .8, dmg: 80, guard: 20, range: 2.2, half: 60 } },
   archer: { hp: 85, poise: 10, run: 3.5, walk: 2.4, cool: [1.5, 3], keep: [9, 14], fear: 5, atk: { tell: 1.2, lock: .25, rec: 1.3, dmg: 50, guard: 10, speed: 28 } },
 };
 // ── 敵將程遠志 ──。kind：block 白光可以擋、red 紅光要閃。tell 預備；hit 判定多久；rec 收招；pose 動作停在第幾秒蓄勢；lock 出手前多久不再轉向
 export const BOSS = {
   hp: 3200, posture: 200, regen: 15, regenWait: 3, scale: 1.1, r: .45, half: .5, keep: 4.4, walk: 2.3, run: 4.6, phase2: 1.15, fake: .35, wait: [[1.6, 2.4], [1, 1.6]], comboP: .25, armorStop: 30, bigStop: 70, breakT: 4, breakDmg: 1.5, backDmg: 1.3, lift: 1.6,
-  cut: { 完美格擋: 50, 以牙還牙: 60, 兩斷: 40, 掄起: 35, 千軍: 30, 降: 45, L4: 20, 沖天: 20, 反擊: 20, 無雙: 20, 劈: 12, 掃: 8, def: 3 },
+  cut: { 完美格擋: 50, 以牙還牙: 60, 兩斷: 40, 掄起: 35, 千軍: 30, 降: 45, L4: 20, 沖天: 20, 反擊: 20, 無雙: 20, 炸: 30, 合擊: 60, 劈: 12, 掃: 8, def: 3 },
   moves: {
     橫掃: { zh: '橫掃！', en: 'Sweep!', kind: 'block', clip: 'poleAtk3', pose: .12, tell: .8, second: .65, hit: .12, rec: .9, r: 3.4, deg: 240, dmg: 180, guard: 40, push: 2.2, lock: .2, turn: 4 },
     突刺: { zh: '突刺！', en: 'Thrust!', kind: 'block', clip: 'poleAtk4', pose: .08, tell: .7, hit: .2, rec: 1, dash: 7, w: 1.4, reach: 1.9, dmg: 200, guard: 45, push: 2.6, lock: .2, turn: 7 },
@@ -61,8 +80,16 @@ export const RING = { radii: [2.2, 4, 6.5], melee: 2, ranged: 1, gap: .45, breat
 export const MAX_FOES = 10;
 // 鏡頭：設計稿是距 6.5、俯 22 度；實際看人太小、敵人被主角擋住，改近一點、高一點
 // side：打鬥時鏡頭偏開幾度（主角在左、敵人在右，看得到他被打）；mid：畫面中心往敵人移幾公尺；word：成詞大字的中心在畫面上方幾成
-export const CAM = { dist: 5, pitch: 21, tall: 7, side: 26, mid: .85, word: .26 };
-CAM.boss = { dist: 6, pitch: 15, tall: 8.2, side: 20, word: .35 };
+// 打中時的漫畫大字（美式漫畫的 BAM!，畫的部分在 core/fx.js 的 boom）：一次一個，放在畫面上方空處，0.26 秒就消失
+// tall：直式的大小和位置（乘在原本的數字上）。只有這幾種時候出，平常小刀不出：last 連斬最後一刀；fly 重擊真的把人打飛；parry 完美格擋；broke 破防；musou 無雙最後一下
+export const COMIC = { on: true, sec: .26, tall: { k: .95, x: .8, y: 1.3 }, last: { L4: '斬' }, fly: { 劈: '砰', 沖天: '砰', 掄起: '砰', 千軍: '轟', 兩斷: '轟', 以牙還牙: '轟', 降: '轟' }, parry: '鏘', broke: '破', musou: '轟' };
+export const CAM = { dist: 5.2, pitch: 16, fov: 58, look: 1.4, left: .55, side: 26, mid: .7, tall: { dist: 6.2, pitch: 18, fov: 72, look: 1.2, left: .2 } };
+// wide：4.5 公尺內圍了 n 人以上就退後一點，人少了等 hold 秒才靠回來（不會一直前後晃）
+CAM.wide = { n: 3, dist: .6, pitch: 2, tall: 1, hold: .8 };
+// low：終結技、橫掃打中 n 人以上時壓低靠近（構圖照定案圖：地平線在上面三分之一、敵人飛在天空前面）。in 進、dur 停、out 拉回，gap 兩次至少隔幾秒
+CAM.low = { n: 3, dist: 3.15, pitch: 6, fov: 60, look: 1.2, in: .1, dur: .5, out: .42, gap: 1.6, tall: { dist: 6.1, pitch: 8, fov: 74, look: 1.3 }, on: ['千軍', '兩斷', 'L4', '以牙還牙', '掄起'] };
+export const SEE = { keep: .38, r: .5, gap: .9 };      // 擋住主角的東西：留下幾成、圈多大（畫面高的倍數）、比主角近多少公尺才淡
+CAM.boss = { dist: 6.6, pitch: 13, fov: 58, look: 1.4, left: .55, side: 30, open: 50, tall: { dist: 7.4, pitch: 16, fov: 72, look: 1.2, left: .15 } };
 export const WORD = { 勢如破竹: 1, 一刀兩斷: 1, 橫掃千軍: 1, 一飛沖天: 1, 從天而降: 1, 以牙還牙: 1, 反擊: 1, 掄起: 1 };
 // 場地：一段 20 公尺，往 −z 走。拒馬在兩段之間
 export const FIELD = { x: 12, start: 27, gates: [7, -13], end: -30 };
@@ -70,5 +97,8 @@ export const FIELD = { x: 12, start: 27, gates: [7, -13], end: -30 };
 export const WAVES = {
   wave1: { zone: 0, sets: [{ when: 0, list: [['lead', 1, 'f'], ['foot', 2, 'f']] }, { when: 0, list: [['foot', 5, 'fflrf']] }] },
   wave2: { zone: 1, meat: 1, sets: [{ when: 0, list: [['shield', 1, 'f'], ['foot', 2, 'lr'], ['archer', 1, 'm']] }, { when: 2, list: [['foot', 2, 'lr'], ['shield', 1, 'f'], ['archer', 1, 'm']] }] },
+  // 第三波「糧車」：①油罈＋站在糧車上的弓手 ②盾兵隊長、軍令 ③著火的糧車衝過來、無雙
+  wave3: { zone: 2, meat: 1, sets: [{ when: 0, list: [['foot', 2, 'fl'], ['archer', 2, 'c']] }, { when: 1, ev: 'elite', list: [['elite', 1, 'f'], ['shield', 1, 'r'], ['foot', 2, 'lf']] }, { when: 1, ev: 'cart', list: [['foot', 4, 'flrf']] }] },
   more: { zone: 1, meat: 1, sets: [{ when: 0, list: [['foot', 4, 'fflr'], ['shield', 2, 'f'], ['archer', 1, 'm']] }, { when: 2, list: [['foot', 4, 'flrf'], ['archer', 1, 'm']] }] },
 };
+export const MEN = [WAVES.wave1, WAVES.wave2, WAVES.wave3].flatMap(w => w.sets).flatMap(q => q.list).reduce((a, l) => a + l[1], 0);

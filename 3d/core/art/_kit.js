@@ -14,6 +14,7 @@
 //   art.setTime(0～1)  白天→黃昏→夜晚連續變化；art.ghost(root) 墨影與由下往上實體化；art.lamp／pulse／litAt 照明
 //   art.palette.danger / weak / text  地面紅色預兆、金色弱點字、一般字；不受光的材質請用 art.unlit(顏色) 取色，過了調色仍然鮮明；墨線晚上改用 palette.inkLineNight／inkLineHorseNight（art.U.uSil.value > .5 就是晚上），不然黑線看不見
 // material 的 opts：color map vertexColors side pattern('mail'|'lamellar'|'wave') wind wave world far flat scale emissive transparent opacity blade(草葉，uv.y 由根到尖) leaf(葉片面片) hard(方正物件，cel 稜線描邊) far(遠山)
+//   face／band：材質叫 skin_face、hair_cel 時自動打開（comic 用：臉的大塊乾淨陰影、鬍髮一條亮帶）
 //   splat：地面用，頂點色 R＝草的多寡 0～1、G＝潮濕；local：合批過的木頭用，另帶 aO／aN 兩個屬性＝原本零件座標與法線，木紋方向才會對
 import * as THREE from 'three';
 
@@ -98,7 +99,7 @@ varying vec3 vW,vO,vON;varying float vI;
 uniform float uTime;uniform vec3 uFog,uFogSun,uSun,uSunC;uniform vec4 uFogP;uniform sampler2D uNoise,uDetail,uField;uniform vec4 uFieldP;uniform vec3 uFire;uniform float uScale,uFlash,uTorch,uSil;uniform vec3 uFlashC;
 // 光場：xyz＝光來的方向（世界座標）、w＝強度
 vec4 artFire(){vec4 t=texture2D(uField,(vW.xz-uFieldP.xy)*uFieldP.z+.5);vec2 e=abs((vW.xz-uFieldP.xy)*uFieldP.z);float i=t.r*4.*(1.-smoothstep(.42,.5,max(e.x,e.y)))*(1.-smoothstep(2.2,8.,vW.y));vec2 d=t.gb*2.-1.;return vec4(normalize(vec3(d.x,.42+max(0.,1.1-vW.y)*.35,d.y)),i*uTorch*uFieldP.w);}
-float gSh=1.;vec4 aD=vec4(.5,.5,.5,1.);vec2 aG1,aG2;
+float gSh=1.,gCt=0.;vec3 artO=vec3(1.,1.,0.);vec4 aD=vec4(.5,.5,.5,1.);vec2 aG1,aG2;
 vec2 artSel(vec3 p,vec3 a){return a.x>a.y&&a.x>a.z?p.zy:a.y>a.z?p.xz:p.xy;}
 vec4 artDetail(sampler2D t,float s){
 #ifdef ART_WORLD
@@ -114,11 +115,14 @@ vec3 artFogC(vec3 v){return mix(uFog,uFogSun,pow(max(dot(v,uSun),0.),uFogP.w));}
 const SH_NEW = {
   soft: `vec2 f=fract(q*z),c=(floor(q*z)+.5)*t,k=t*r;float s=(1.-f.y)*((1.-f.x)*aCmp(m,c-k,p.z)+aCmp(m,c+vec2(0.,-k.y),p.z)+f.x*aCmp(m,c+vec2(k.x,-k.y),p.z))+((1.-f.x)*aCmp(m,c+vec2(-k.x,0.),p.z)+aCmp(m,c,p.z)+f.x*aCmp(m,c+vec2(k.x,0.),p.z))+f.y*((1.-f.x)*aCmp(m,c+vec2(-k.x,k.y),p.z)+aCmp(m,c+vec2(0.,k.y),p.z)+f.x*aCmp(m,c+k,p.z));s*=.25;`,
   crisp: `vec2 g=q*z-.5,f=fract(g),c=(floor(g)+.5)*t;float s=mix(mix(aCmp(m,c,p.z),aCmp(m,c+vec2(t.x,0.),p.z),f.x),mix(aCmp(m,c+vec2(0.,t.y),p.z),aCmp(m,c+t,p.z),f.x),f.y);s=smoothstep(.38,.62,s);`,
+  // 地面用：同樣四次取樣，順便看擋光的東西離地多近（.0052＝四十公分左右），gCt＝腳底、箱底的接觸影
+  crispCt: `vec2 g=q*z-.5,f=fract(g),c=(floor(g)+.5)*t;vec4 d=p.z-vec4(aDep(m,c),aDep(m,c+vec2(t.x,0.)),aDep(m,c+vec2(0.,t.y)),aDep(m,c+t)),w=step(d,vec4(0.)),k=vec4((1.-f.x)*(1.-f.y),f.x*(1.-f.y),(1.-f.x)*f.y,f.x*f.y);float s=smoothstep(.38,.62,dot(w,k));gCt=smoothstep(.38,.62,dot(step(d,vec4(.0052)),k))*(1.-s);`,
   brush: `q+=(texture2D(uBrush,vW.xz*.33+vW.y*.21).rg-.5)*t*7.;vec2 g=q*z-.5,f=fract(g),c=(floor(g)+.5)*t;float s=mix(mix(aCmp(m,c,p.z),aCmp(m,c+vec2(t.x,0.),p.z),f.x),mix(aCmp(m,c+vec2(0.,t.y),p.z),aCmp(m,c+t,p.z),f.x),f.y);`,
   brushFine: `q+=(texture2D(uBrush,vW.xz*.33+vW.y*.21).rg-.5)*t*1.2;vec2 g=q*z-.5,f=fract(g),c=(floor(g)+.5)*t;float s=mix(mix(aCmp(m,c,p.z),aCmp(m,c+vec2(t.x,0.),p.z),f.x),mix(aCmp(m,c+vec2(0.,t.y),p.z),aCmp(m,c+t,p.z),f.x),f.y);`, // 人物用：抖動小，臉上才不會出現假裂痕
 };
 const shadowChunk = mode => THREE.ShaderChunk.shadowmap_pars_fragment.replace('float getShadow(', 'float getShadowOld(') + `
 #ifdef USE_SHADOWMAP
+float aDep(sampler2D m,vec2 u){return unpackRGBAToDepth(textureLod(m,u,0.));}
 float aCmp(sampler2D m,vec2 u,float c){return step(c,unpackRGBAToDepth(textureLod(m,u,0.)));}
 float getShadow(sampler2D m,vec2 z,float I,float b,float r,vec4 pp){vec3 p=pp.xyz/pp.w;p.z+=b;gSh=1.;if(p.z>1.||p.x<0.||p.x>1.||p.y<0.||p.y>1.)return 1.;vec2 t=1./z,q=p.xy;
  ${SH_NEW[mode]}
@@ -143,25 +147,27 @@ const WAVE = a => `{float k=uv.x*uv.x*${a.toFixed(3)};float w=sin(uv.x*5.-uTime*
 
 // 由下往上實體化：uCut＝(底 y, 高度, 進度)。切口是不規則的墨邊
 const CUT = `{float cn=texture2D(uNoise,vW.xz*.55+vW.y*.2).g*.6+texture2D(uNoise,vW.zx*1.7).b*.4;float ch=uCut.x+uCut.y*uCut.z*1.12-uCut.y*.08+(cn-.5)*.34;if(vW.y>ch)discard;outgoingLight=mix(outgoingLight,uInk,smoothstep(ch-.16,ch-.03,vW.y));}`;
-// 改寫內建材質。f：{pars, albedo, rough, bump, light(整段取代), out, shadow}
+// 改寫內建材質。f：{pars, vary(頂點和像素共用的 varying), albedo, rough, bump, light(整段取代), out, shadow, nrmV(改頂點法線), mapBias(貼圖取模糊一級的，負數更清楚)}
 export function patch(mat, U, o, f, key) {
   mat.onBeforeCompile = sh => {
     Object.assign(sh.uniforms, U, mat.userData.u);
-    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\n' + (o.local ? 'attribute vec3 aO,aN;' : '') + (o.blade ? 'varying float uvY;' : '') + GLSL_V)
+    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\n' + (o.local ? 'attribute vec3 aO,aN;' : '') + (o.blade ? 'varying float uvY;' : '') + (f.vary || '') + GLSL_V)
+      .replace('#include <beginnormal_vertex>', '#include <beginnormal_vertex>\n' + (f.nrmV || ''))
       .replace('#include <begin_vertex>', `#include <begin_vertex>\n${o.local ? 'vO=aO;vON=aN;' : 'vO=position;vON=normal;'}${o.wave ? WAVE(o.wave) : ''}${o.blade ? `{vec2 sd=normalize(vec2(normal.z,-normal.x)+1e-5);transformed.xz+=sd*(uv.x-.5)*${(f.bladeW || 0).toFixed(4)}*(1.-uv.y*.6);transformed.y*=${(f.bladeH || 1).toFixed(2)};}` : ''}${f.vert || ''}`)
       .replace('#include <project_vertex>', PROJ(o));
-    let s = sh.fragmentShader.replace('#include <common>', '#include <common>\n' + (o.world ? '#define ART_WORLD\n' : '') + (o.build ? 'uniform vec3 uCut;uniform vec3 uInk;\n' : '') + GLSL_F + (f.pars || ''))
+    let s = sh.fragmentShader.replace('#include <common>', '#include <common>\n' + (o.world ? '#define ART_WORLD\n' : '') + (o.build ? 'uniform vec3 uCut;uniform vec3 uInk;\n' : '') + GLSL_F + (f.vary || '') + (f.pars || ''))
       .replace('#include <shadowmap_pars_fragment>', shadowChunk(f.shadow || 'soft'))
-      .replace('#include <map_fragment>', '#include <map_fragment>\n' + (o.splat ? '' : '#include <color_fragment>\n') + (f.albedo || '') + '\n#ifdef USE_AOMAP\ndiffuseColor.rgb*=mix(.66,1.,texture2D(aoMap,vAoMapUv).r);\n#endif\n').replace(/#include <color_fragment>(?=[\s\S]{0,40}#include <alphamap_fragment>)/, '')
+      .replace('#include <map_fragment>', '#include <map_fragment>\n' + (o.splat ? '' : '#include <color_fragment>\n') + (f.albedo || '') + '\n#ifdef USE_AOMAP\nartO=texture2D(aoMap,vAoMapUv).rgb;diffuseColor.rgb*=mix(.66,1.,artO.r);\n#endif\n').replace(/#include <color_fragment>(?=[\s\S]{0,40}#include <alphamap_fragment>)/, '')
       .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\n' + (f.rough || ''))
       .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\n' + (f.bump || ''))
       .replace('#include <lights_physical_fragment>', '#include <lights_physical_fragment>\n' + (f.mat || ''))
-      .replace('#include <aomap_fragment>', '#ifdef USE_AOMAP\nfloat ambientOcclusion=mix(.42,1.,texture2D(aoMap,vAoMapUv).r);reflectedLight.indirectDiffuse*=ambientOcclusion;reflectedLight.indirectSpecular*=ambientOcclusion;\n#endif'); // 烘焙的遮蔽留底，全黑的地方不會變成一團黑
+      .replace('#include <aomap_fragment>', '#ifdef USE_AOMAP\nfloat ambientOcclusion=mix(.42,1.,artO.r);reflectedLight.indirectDiffuse*=ambientOcclusion;reflectedLight.indirectSpecular*=ambientOcclusion;\n#endif'); // 烘焙的遮蔽留底，全黑的地方不會變成一團黑
+    if (f.mapBias) s = s.replace('#include <map_fragment>', THREE.ShaderChunk.map_fragment.replace('texture2D( map, vMapUv )', `texture2D( map, vMapUv, ${f.mapBias.toFixed(1)} )`));
     if (f.light) s = s.replace(/#include <lights_toon_fragment>[\s\S]*?#include <lights_fragment_end>/, f.light).replace(/vec3 outgoingLight = [^;]+;/, 'vec3 outgoingLight=artOut;');
     s = s.replace('#include <opaque_fragment>', () => (f.out || '') + '\noutgoingLight=mix(outgoingLight,uFlashC,uFlash);\n' + (o.build ? CUT : '') + (f.fog || 'outgoingLight=mix(outgoingLight,artFogC(normalize(vW-cameraPosition)),min(1.-exp(-artFogK()),.97));') + '\n#include <opaque_fragment>\n' + (f.post || ''));
     sh.fragmentShader = s;
   };
-  mat.customProgramCacheKey = () => key + JSON.stringify([o.wind || 0, o.wave || 0, !!o.blade, !!o.world, !!o.far, !!o.rim, !!o.crowd, !!o.transparent, !!o.local, !!o.splat, !!o.build]);
+  mat.customProgramCacheKey = () => key + JSON.stringify([o.wind || 0, o.wave || 0, !!o.blade, !!o.world, !!o.far, !!o.rim, !!o.crowd, !!o.transparent, !!o.local, !!o.splat, !!o.build, !!o.face, !!o.band]);
   return mat;
 }
 
@@ -203,7 +209,7 @@ export function makeArt(def) {
   for (const k in def.presets) def.presets[k] = { sil: 0, fogMul: 1, fogSunMul: 1, ...def.presets[k] }; // 補齊沒寫的值，兩個時段之間才會平順混合、不會最後一格跳掉
   const mats = new Set(), fires = [], cache = new Map(); let E = null, cur = null, curName = 'dusk', envName = '', mixed = '', from = null, to = null, tk = 0, tdur = 0;
   const A = {
-    name: def.name, palette: def.palette, presets: def.presets, U, lights: null, dome: null,
+    name: def.name, look: def.look || def.name, palette: def.palette, presets: def.presets, U, lights: null, dome: null,
     init(engine) {
       E = engine; if (A.lights) A.dispose(); U.uNoise.value = noiseTex(); def.setup?.(A, E, U);
       const g = A.lights = new THREE.Group(); g.name = 'art-lights'; const sun = g.sun = new THREE.DirectionalLight(0xffffff, 1); sun.castShadow = true; sun.shadow.mapSize.set(1024, 1024); const c = sun.shadow.camera, R = A.shadowSize = 13; c.left = c.bottom = -R; c.right = c.top = R; c.near = 1; c.far = 120; sun.shadow.bias = -.0006; sun.shadow.normalBias = .035; sun.shadow.radius = def.shadowRadius || 1;
@@ -230,7 +236,7 @@ export function makeArt(def) {
       for (const o of list) {
         for (const c of [...o.children]) if (c.userData.artOutline) { o.remove(c); c.material.dispose(); }
         const conv = src => { const was = src.userData?.opts; if (was) { const k = { ...was, unique: undefined }; if (character) { k.rim = true; k.crowd = crowd || undefined; k.hero = !crowd && outline || undefined; } return A.material(src.userData.kind, k); } // 換美術：從舊材質記下的選項重做一份
-          const nm = (src.name || '') + ' ' + o.name, kind = o.userData.kind || src.userData?.kind || guessKind(nm); return A.material(kind, { color: src.color && src.color.getHex() !== 0xffffff ? '#' + src.color.getHexString() : undefined, map: src.map || undefined, nrm: src.normalMap || undefined, orm: src.aoMap || src.roughnessMap || undefined, vertexColors: src.vertexColors || !!o.geometry.attributes.color || undefined, side: src.side || undefined, pattern: guessPattern(nm), rim: character || undefined, crowd: crowd || undefined, hero: character && !crowd && outline || undefined, ...(o.userData.artOpts || {}) }); };
+          const nm = (src.name || '') + ' ' + o.name, kind = o.userData.kind || src.userData?.kind || guessKind(nm); return A.material(kind, { color: src.color && src.color.getHex() !== 0xffffff ? '#' + src.color.getHexString() : undefined, map: src.map || undefined, nrm: src.normalMap || undefined, orm: src.aoMap || src.roughnessMap || undefined, vertexColors: src.vertexColors || !!o.geometry.attributes.color || undefined, side: src.side || undefined, pattern: guessPattern(nm), face: /skin_?face/i.test(nm) || undefined, band: /hair_?cel/i.test(nm) || undefined, rim: character || undefined, crowd: crowd || undefined, hero: character && !crowd && outline || undefined, ...(o.userData.artOpts || {}) }); };
         o.material = Array.isArray(o.material) ? o.material.map(conv) : conv(o.material);
         if (character) { o.castShadow = true; o.receiveShadow = true; }
         if (def.outline && outline && (character || o.userData.outline)) def.outline(o, A, U);
@@ -327,7 +333,7 @@ class Post {
     // 合起來：近的光圈＋遠的光圈＋從太陽拉出來的光束，全螢幕那道只要讀一次
     this.m3 = mk(`void main(){vec2 h=uPx*4.;vec3 g=textureLod(tA,vUv,0.).rgb*.45+(textureLod(tA,vUv+h,0.).rgb+textureLod(tA,vUv-h,0.).rgb)*.2+textureLod(tW,vUv,0.).rgb*.44;for(int i=0;i<4;i++){float a=float(i)*1.571+.6;vec2 d=vec2(cos(a),sin(a));g+=(textureLod(tW,vUv+d*uPx*44.,0.).rgb+textureLod(tW,vUv+vec2(-d.y+d.x,d.x+d.y)*uPx*62.,0.).rgb)*.058;}
      float s=0.;if(uSunS.z>0.){vec2 d=(uSunS.xy-vUv);float j=fract(sin(dot(gl_FragCoord.xy,vec2(12.99,78.23)))*43758.5);for(int i=0;i<6;i++){float t=(float(i)+j)/6.;s+=smoothstep(uTh*.35,uTh*1.3,textureLod(tA,vUv+d*t*.8,0.).a)*(1.-t*.6);}s*=.1667*uSunS.z*smoothstep(1.1,0.,length(d*vec2(uAsp,1.))*.75);}gl_FragColor=vec4(g*uBloomK.x+uSunC*s*uBloomK.y,1.);}`);
-    this.m4 = mk(`\n#define AASUB ${(def.aaSub || .75).toFixed(2)}\n` + AA + (def.postPars || '') + 'void main(){' + def.postFrag + '}'); this.cam = new THREE.Camera(); this.size = new THREE.Vector2(); this.sun = new THREE.Vector3();
+    this.m4 = mk(`\n#define AASUB ${(def.aaSub || .75).toFixed(2)}\n#define AAMIN ${def.aaMin || '.035,hi*.11'}\n` + AA + (def.postPars || '') + 'void main(){' + def.postFrag + '}'); this.cam = new THREE.Camera(); this.size = new THREE.Vector2(); this.sun = new THREE.Vector3();
   }
   setSize() { }
   // 畫面被打到的扭曲與閃光：x,y 0～1，strength 0～1（給打擊感用，不多加任何一道後製）
@@ -346,7 +352,7 @@ class Post {
 const AA = `mediump float aL(mediump vec3 c){mediump float l=dot(c,vec3(.3,.59,.11));return sqrt(l/(1.+l));}
 #define AT(o) textureLod(tScene,u+(o)*uPx,0.).rgb
 mediump vec3 aaS(vec2 u,mediump vec3 cM,mediump vec3 cN,mediump vec3 cS,mediump vec3 cE,mediump vec3 cW){
-mediump float M=aL(cM),N=aL(cN),S=aL(cS),E=aL(cE),W=aL(cW),hi=max(M,max(max(N,S),max(E,W))),lo=min(M,min(min(N,S),min(E,W))),r=hi-lo;if(r<max(.035,hi*.11))return cM;
+mediump float M=aL(cM),N=aL(cN),S=aL(cS),E=aL(cE),W=aL(cW),hi=max(M,max(max(N,S),max(E,W))),lo=min(M,min(min(N,S),min(E,W))),r=hi-lo;if(r<max(AAMIN))return cM;
 mediump float ne=aL(AT(vec2(1.,1.))),nw=aL(AT(vec2(-1.,1.))),se=aL(AT(vec2(1.,-1.))),sw=aL(AT(vec2(-1.,-1.)));
 bool hz=abs(nw+sw-2.*W)+2.*abs(N+S-2.*M)+abs(ne+se-2.*E)>=abs(nw+ne-2.*N)+2.*abs(W+E-2.*M)+abs(sw+se-2.*S);
 mediump float a=hz?N:E,b=hz?S:W,ga=abs(a-M),gb=abs(b-M),sg=ga>=gb?1.:-1.,g=max(ga,gb)*.25,av=.5*(M+(ga>=gb?a:b));vec2 nn=(hz?vec2(0.,1.):vec2(1.,0.))*sg,tt=hz?vec2(1.,0.):vec2(0.,1.);

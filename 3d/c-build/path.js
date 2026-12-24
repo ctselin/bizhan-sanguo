@@ -5,8 +5,9 @@ export class Paths {
   constructor(g) { this.g = g; this.on = false; this.version = 0; this.old = 0; this.L = {}; this.K = []; }
   load() {
     const g = this.g, E = g.engine, o = { ground: g.physics.ground, max: 160 }; for (const k in GATES) for (const kind of ['foot', 'horse']) { const l = { k, kind, key: k + ':' + kind, line: new InkLine(E, { ...o, color: kind, width: .17, dash: 1.7, gap: .45, opacity: .9 }), on: false, pts: null, until: 0, hot: 0 }; this.L[l.key] = l; this.K.push(l); }
-    this.main = this.L['n:foot']; this.red = new InkLine(E, { ...o, color: 0xc23a22, width: .16, dash: .55, gap: .4, speed: 0, opacity: 0, y: .04 }); E.on('flow', () => { if (g.paths === this) this.redraw(); });
+    this.main = this.L['n:foot']; this.red = new InkLine(E, { ...o, color: 0xc23a22, width: .16, dash: .55, gap: .4, speed: 0, opacity: 0, y: .04 }); (g._offs ||= []).push(E.on('flow', () => { if (g.paths === this) this.redraw(); }));
   }
+  dispose() { for (const l of this.K) l.line.dispose(); this.red?.dispose(); this.K = []; }
   get pts() { return this.main?.pts; }
   _path(l) { const G = GATES[l.k], f = this.g.flow; return f.types?.has?.(l.kind) === false ? [] : f.path(l.kind, G.x * .97, G.z * .97); }
   // 白天只畫北邊；夜裡紅點亮了的入口才畫。sec＝只看幾秒（點地名預覽）
@@ -19,6 +20,10 @@ export class Paths {
     this.version++; this.bend = { far: +B.far.toFixed(2), x: +B.at.x.toFixed(1), z: +B.at.z.toFixed(1), k: B.l.k }; this.red.set(B.O, false); this.red.mat.uniforms.p.value.w = 999; this.old = 1.3; g.sfx.play('inkRise', { vol: .7 }); g.log('repath', this.bend); g.emit('repath', this.bend);
   }
   frame(dt) {
+    // 有衝撞區的時候，路線的墨線先退到後面，不跟紅線搶
+    const dim = this.g.marks?.danger ? .18 : .9; if (Math.abs((this.dim ??= .9) - dim) > .01) { this.dim += (dim - this.dim) * Math.min(1, dt * 12); for (const l of this.K) l.line.mat.uniforms.p.value.z = this.dim; }
+    // 正在打的時候只留有敵人（或馬上要來）的那幾條，其他先收起來；全都沒敵人時又全部看得到
+    if ((this.mt = (this.mt || 0) - dt) <= 0) { this.mt = .3; const N = this.g.night, G = Object.keys(GATES), hot = N?.started && !N.won && !this.g.over ? G.filter(k => N.hot(k)) : []; for (const l of this.K) if (l.on === true && l.pts) l.line.mesh.visible = !hot.length || hot.includes(l.k); }
     if (this.old > 0) { this.old -= dt; this.red.mat.uniforms.p.value.z = Math.max(0, this.old / 1.3) * .8; if (this.old <= 0) this.red.hide(); }
     for (const l of this.K) { if (l.hot > 0 && (l.hot -= dt) <= 0) l.line.color(l.kind); if (l.until > 0 && (l.until -= dt) <= 0 && l.on === 'peek') { l.on = false; l.line.hide(); } }
   }

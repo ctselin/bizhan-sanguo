@@ -12,7 +12,7 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 
 const BASE = new URL('./', import.meta.url).href;
-const SEE_TRUNK = new Set(['dashu', 'shu2']);   // 樹幹粗到會擋住人的兩種，樹幹也跟著變透明（範圍比樹冠小）
+const SEE_TRUNK = new Set(['dashu', 'shu2', 'shu']);   // 會擋住人的樹，樹幹也跟著變透明（範圍比樹冠小）
 // 在美術模組的材質後面再接一段著色器；同一個材質只接一次
 const hook = (m, tag, fn) => { if (m.userData[tag]) return m; m.userData[tag] = true; const f = m.onBeforeCompile, k = m.customProgramCacheKey; m.onBeforeCompile = (s, r) => { f.call(m, s, r); if (s.fragmentShader.includes('varying vec3 vW')) fn(s); }; m.customProgramCacheKey = () => k.call(m) + tag; return m; };
 const swap = (s, a, b) => { s.fragmentShader = s.fragmentShader.replace(a, () => b); };
@@ -21,10 +21,17 @@ const edge = (m, cel) => { if (!cel) m.alphaToCoverage = true; return hook(m, 'w
   swap(s, '#include <map_fragment>', 'float eA=smoothstep(.0,.09,vColor.a-.06-.80*clamp((texture2D(uNoise,vW.xz*.11).g-.5)*1.5+(texture2D(uNoise,vW.zx*.43).r-.5)*.9+(texture2D(uNoise,vW.xz*1.3).b-.5)*.35+.42,0.,1.));if(eA<.02)discard;\n#include <map_fragment>');
   swap(s, '#include <dithering_fragment>', `#include <dithering_fragment>\n${cel ? 'if(eA<.5)discard;gl_FragColor.a=0.;' : 'gl_FragColor.a=eA;'}`); }); };
 // 樹冠透視：離「鏡頭→主角」這條線太近的葉子用網點挖掉；越靠近鏡頭挖越大，主角後面的樹不動。uSee＝主角胸口座標＋半徑，半徑 0＝關
-const seeThru = (m, U, cel, k = 1) => hook(m, 'wSee' + k, s => { Object.assign(s.uniforms, U);
+// k＝半徑倍數；樹幹 k 小（主角身邊的樹要看得到才能砍），但靠近鏡頭的樹幹要跟葉子一起挖掉，不然剩一根黑柱子擋在前面
+const seeThru = (m, U, cel, k = 1) => hook(m, 'wSee' + k, s => { Object.assign(s.uniforms, U); const K = k === 1 ? '1.' : `mix(1.25,${k.toFixed(2)},smoothstep(.6,.88,t))`;
   swap(s, '#include <common>', '#include <common>\nuniform vec4 uSee;uniform float uSeeMin;float wB2(vec2 a){a=floor(a);return fract(a.x/2.+a.y*a.y*.75);}');
   swap(s, '#include <dithering_fragment>', `#include <dithering_fragment>
-if(uSee.w>0.){vec3 a=uSee.xyz-cameraPosition,b=vW-cameraPosition;float t=dot(b,a)/dot(a,a),d=length(b-a*clamp(t,0.,1.))*mix(.6,1./max(t,.5),smoothstep(.4,.75,t));float k=max(smoothstep(uSee.w*${(.6 * k).toFixed(2)},uSee.w*${k.toFixed(2)},d),smoothstep(.93,1.01,t));if(k<.999){vec2 q=gl_FragCoord.xy;if(wB2(q*.5)*.25+wB2(q)>=mix(uSeeMin,1.,k))discard;${cel ? 'gl_FragColor.a=-1.;' : ''}}}`); });
+if(uSee.w>0.){vec3 a=uSee.xyz-cameraPosition,b=vW-cameraPosition;float t=dot(b,a)/dot(a,a),d=length(b-a*clamp(t,0.,1.))*mix(.6,1./max(t,.5),smoothstep(.4,.75,t));float k=max(smoothstep(uSee.w*.6*${K},uSee.w*${K},d),smoothstep(.93,1.01,t));
+#ifdef ART_CUT
+if(k<.5)discard;
+#else
+if(k<.999){vec2 q=gl_FragCoord.xy;if(wB2(q*.5)*.25+wB2(q)>=mix(uSeeMin,1.,k))discard;${cel ? 'gl_FragColor.a=-1.;' : ''}}
+#endif
+}`); });
 export async function loadWorld(ids, { art, base = BASE, loader = new GLTFLoader(), manifest } = {}) {
   const J = manifest || await (await fetch(base + 'world.json')).json(), by = new Map(J.items.map(i => [i.id, i])), ch = new Map(J.items.filter(i => i.ch).reverse().map(i => [i.ch, i]));   // 同一個字有兩件時，先列的優先（油＝C 關火油）
   const find = k => by.get(k) || ch.get(k), src = new Map(), need = (ids || J.items.map(i => i.id)).map(k => { const e = find(k); if (!e) throw Error('world.json 沒有「' + k + '」'); return e; });

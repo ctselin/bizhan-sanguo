@@ -11,6 +11,9 @@ const presets = {
   night: { sun: [235, 47], sunCol: '#a9c8ff', sunI: .8, hemi: '#ffffff', gnd: '#ffffff', hemiI: 0, zen: '#101c4e', mid: '#1c3267', hor: '#46588c', cloud: '#5a72b4', cloudD: '#36498a', cloudS: '#202e62', cloudA: 1, fog: '#2a3f7c', fogSun: '#4a62a4', fogD: .011, fogH: .06, fogPow: 4, lit: [1.0, .99, 1.12], sh1: [.52, .52, .80], sh2: [.42, .42, .70], env: [.17, .26, .56, .72], rim: '#c6d8ff', sil: 1, torch: .46, rays: .3, bloomT: 1.0, star: 1 },
 };
 
+// 皮膚：貼圖是什麼色，亮面在畫面上就是什麼色（先把後製加的飽和和對比扣回來）；暗面用固定倍率乘。時間的光色只留一點點，不會發橘
+const SKIN = 'float lm=dot(diffuseColor.rgb,vec3(.3,.59,.11)),mx=max(diffuseColor.r,max(diffuseColor.g,diffuseColor.b));diffuseColor.rgb=pow(max(mix(vec3(lm),diffuseColor.rgb,.908),1e-4),vec3(.961))*mix(vec3(.94),vec3(.913,.923,.906),smoothstep(.05,.35,1.-min(diffuseColor.r,min(diffuseColor.g,diffuseColor.b))/(mx+1e-4)));';
+const SKIN_L = 'const vec3 LW=vec3(.3,.59,.11);tl=mix(vec3(1.),uLit/dot(uLit,LW),.18);t1=vec3(.514,.428,.386)*mix(vec3(1.),uSh1/dot(uSh1,LW),.12);';
 const PARS = `uniform vec3 uLit,uSh1,uSh2,uRimC;uniform vec4 uEnv;uniform float uRim;
 float st(float t,float x){float w=fwidth(x)*.9+.004;return smoothstep(t-w,t+w,x);}`;
 const LIGHT = (o, k) => `
@@ -43,9 +46,9 @@ vec3 gr=vec3(.15,.33,.09),gr2=vec3(.25,.46,.12);diffuseColor.rgb=mix(diffuseColo
   else {
     const line = { leather: 'diffuseColor.rgb*=mix(.84,1.,st(.62,aD.a));', wood: 'diffuseColor.rgb*=mix(vec3(.70,.64,.70),vec3(1.),st(.6,aD.a))*(.86+.28*vI);', stone: 'diffuseColor.rgb*=mix(vec3(.82,.80,.88),vec3(1.),st(.70,aD.a))*(.9+.2*vI);', metal: o.pattern ? 'diffuseColor.rgb*=mix(vec3(.46,.46,.58),vec3(1.04),st(.5,aD.a));' : '' }[kind] ?? '';
     f.albedo = VIV + (line ? 'aD=artDetail(uDetail,uScale);' + line : '');
-    if (kind === 'skin') { k.t1 = '-.02'; k.t2 = '-9.'; k.tint = 't1=mix(t1,vec3(.95,.66,.62)*max(uSh1.r,max(uSh1.g,uSh1.b))*1.05,.5);'; }
+    if (kind === 'skin') { k.t1 = '-.02'; k.t2 = '-9.'; k.tint = SKIN_L; f.albedo = SKIN; }
     if (kind === 'metal') { k.pre = 'float mv=normal.y*.8+normal.x*.45+.1;jj=.08;'; k.spec = `float hi=st(.5,mv),lo=1.-st(-.12,mv),s1=st(.63,mv)*(1.-st(.78,mv)),s2=st(.83,mv)*(1.-st(.87,mv));vec3 gl=mix(vec3(1.),uLit,.45);artOut*=mix(1.,.68,lo);artOut=mix(artOut,artOut*1.22+.03,hi);artOut=mix(artOut,gl*(base*.4+.68),(s1+s2)*(.35+.65*la)*${o.pattern ? '.35*st(.5,aD.a)' : '.95'});`; }
-    if (kind === 'hair') { k.t2 = '-.4'; k.pre = 'vec3 vo=normalize(vON);float an=atan(vo.x,vo.z);jj=(texture2D(uNoise,vec2(an*1.3,.3)).b-.5)*.25;'; k.spec = 'float zz=abs(fract(an*3.2)-.5)*.16+abs(fract(an*7.7+.3)-.5)*.07;float hb=dot(normal,normalize(vec3(.1,.86,.5)));float ring=st(.80+zz,hb)*(1.-st(.93-zz*.6,hb));artOut=mix(artOut,(base*1.7+vec3(.16,.13,.2))*mix(vec3(1.),uLit,.6),ring*(.35+.65*la));'; }
+    if (kind === 'hair') { k.t2 = '-.4'; k.pre = 'vec3 vo=normalize(vON);float an=atan(vo.x,vo.z);jj=(texture2D(uNoise,vec2(an*1.3,.3)).b-.5)*.25;'; k.spec = 'float zz=abs(fract(an*3.2)-.5)*.16+abs(fract(an*7.7+.3)-.5)*.07;float hb=dot(normal,normalize(vec3(.1,.86,.5)));float ring=st(.80+zz,hb)*(1.-st(.93-zz*.6,hb));' + (o.band ? 'ring*=smoothstep(1.52,1.47,vO.y);' : '') + 'artOut=mix(artOut,(base*1.7+vec3(.16,.13,.2))*mix(vec3(1.),uLit,.6),ring*(.35+.65*la));'; }
     if (kind === 'leather') k.spec = 'float lh=st(.93,dot(normal,normalize(vec3(.35,.75,.55))));artOut=mix(artOut,artOut*1.45+.04,lh*(.3+.7*la));';
     if (kind === 'stone') { k.t1 = '.1'; k.pre = 'jj=(texture2D(uNoise,vO.xy*.4+vO.z*.3).g-.5)*.2;'; }
     if (o.far) { k.pre = 'jj=(texture2D(uNoise,vec2(atan(vW.x,vW.z)*2.,vW.y*.01)).g-.5)*.6;'; k.t1 = '.2'; k.spec = ''; f.albedo = VIV; }
@@ -85,7 +88,7 @@ function outline(mesh, A, U) {
   const g = mesh.geometry; if (!g.attributes.normal) return; smoothNormals(g); const src = Array.isArray(mesh.material) ? mesh.material[0] : mesh.material;
   const m = new THREE.ShaderMaterial({ side: THREE.BackSide, vertexColors: !!src.vertexColors, vertexShader: OUTL.v, fragmentShader: OUTL.f, uniforms: { ...U, uRes: RES, uPx: { value: mesh.userData.outlinePx || 1.7 }, uC: { value: src.map ? new THREE.Color('#6a4a3a') : src.color.clone() } } });
   let o; if (mesh.isSkinnedMesh) { o = new THREE.SkinnedMesh(g, m); o.bindMode = mesh.bindMode; o.bind(mesh.skeleton, mesh.bindMatrix); } else if (mesh.isInstancedMesh) { o = new THREE.InstancedMesh(g, m, 0); o.instanceMatrix = mesh.instanceMatrix; o.count = mesh.count; o.onBeforeRender = () => { o.count = mesh.count; }; } else o = new THREE.Mesh(g, m);
-  if (mesh.morphTargetInfluences) o.morphTargetInfluences = mesh.morphTargetInfluences; o.frustumCulled = mesh.frustumCulled; o.userData.artOutline = true; o.name = 'outline'; o.castShadow = false; mesh.add(o);
+  if (mesh.morphTargetInfluences) { o.morphTargetInfluences = mesh.morphTargetInfluences; o.morphTargetDictionary = mesh.morphTargetDictionary; } o.frustumCulled = mesh.frustumCulled; o.userData.artOutline = true; o.name = 'outline'; o.castShadow = false; mesh.add(o);
 }
 
 // 積雲貼圖：用很多圓堆出雲形，分亮面、中間、暗面三塊（R 是亮度階、G 是形狀）

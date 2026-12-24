@@ -29,6 +29,7 @@ const _m = new THREE.Matrix4(), _r = new THREE.Matrix4(), _s = new THREE.Vector3
 // 敵兵裝備：一種東西一次畫完。foe.items = {dao, shield, bow, flag}
 export class Arms {
   constructor(engine, W, max = 14) {
+    this.engine = engine;
     const mk = (geo, kind, o = {}) => { const m = new Instances(geo, engine.mat(kind, { vertexColors: true, ...o }), max, { shadow: false, dynamic: true }); m.frustumCulled = false; engine.stage.add(m); return m; };
     const off = (rx, ry, rz, x, y, z, s = 1) => new THREE.Matrix4().compose(new THREE.Vector3(x, y, z), new THREE.Quaternion().setFromEuler(new THREE.Euler(rx, ry, rz)), new THREE.Vector3(s, s, s));
     this.kinds = { dao: { bone: 'weaponR', off: new THREE.Matrix4(), l: [mk(DAO(), 'metal', { rim: true })] }, bow: { bone: 'weaponL', off: off(0, 0, 0, 0, 0, 0), l: [mk(BOW(), 'wood')] }, flag: { bone: 'back', off: off(-.12, 0, 0, 0, -.1, -.04), l: [mk(FLAG(), 'cloth')] }, shield: { bone: 'lowerArmL', off: SHIELD.clone(), l: [] } };
@@ -36,8 +37,16 @@ export class Arms {
     for (const k in this.kinds) this.kinds[k].i = BONES.indexOf(this.kinds[k].bone); engine.onFrame(() => this.sync(), 2);
   }
   attach(foes) { this.foes = foes; }
+  // 盾兵隊長的大盾：好的、裂的、碎成兩半的。一次只有一個隊長，所以各做一份就好
+  async plates(chars, urls) {
+    const E = this.engine, L = await Promise.all(urls.map(u => chars._gear(u))); this.pl = L.map(o => { const g = new THREE.Group(); g.add(o); E.art.applyCharacter?.(g, { outline: false }); g.matrixAutoUpdate = false; g.visible = false; g.traverse(m => { if (m.isMesh) { m.frustumCulled = false; m.castShadow = true; } }); return g; }); E.stage.add(this.pl[0], this.pl[1]);
+    this.halves = []; this.pl[2].updateMatrixWorld(true); this.pl[2].traverse(m => { if (m.isMesh) this.halves.push(m); }); this.plOff = new THREE.Matrix4().makeRotationZ(-Math.PI / 2); this.plI = BONES.indexOf('lowerArmL');
+  }
+  split(f, dir) { const g = f.g, L = Math.hypot(dir.x, dir.z) || 1, dx = dir.x / L, dz = dir.z / L, q = new THREE.Quaternion(), p = new THREE.Vector3(), s = new THREE.Vector3(); this.plateAt(f, _o); _o.decompose(p, q, s); this.halves.forEach((h, i) => { const k = i ? 1 : -1, m = h.clone(); m.scale.setScalar(s.x); g.props.fling(m, p, { x: dx * 3 + dz * 3.6 * k, y: 4.6 + i, z: dz * 3 - dx * 3.6 * k }, { x: 7 * k, y: 4, z: 9 }, { q, life: 2.6 }); }); }
+  plateAt(f, out) { const c = f.c, r = c.root; _r.compose(r.position, r.quaternion, _s.setScalar(c.scale)); return out.multiplyMatrices(_r, c.wm[this.plI]).multiply(SHIELD).multiply(this.plOff); }
   sync() {
-    if (!this.foes) return; for (const k in this.kinds) { const K = this.kinds[k]; let n = 0; for (const f of this.foes) { const c = f.c; if (!f.items[k] || !c.visible || c.hidden || !c.wm || n >= K.l[0].max) continue; const r = c.root; _r.compose(r.position, r.quaternion, _s.setScalar(c.scale)); _m.multiplyMatrices(_r, c.wm[K.i]).multiply(K.off); for (const m of K.l) m.setMatrixAt(n, _m); n++; } for (const m of K.l) { m.count = n; m.visible = n > 0; m._dirty = false; m.instanceMatrix.needsUpdate = true; } }
+    if (!this.foes) return; if (this.pl) { let e = null; for (const f of this.foes) if (f.plate && f.c.visible && !f.c.hidden && f.c.wm) e = f; for (let i = 0; i < 2; i++) { const m = this.pl[i], on = !!e && (i === 0 ? e.plate === 2 : e.plate === 1); m.visible = on; if (on) { this.plateAt(e, m.matrix); m.matrixWorldNeedsUpdate = true; } } }
+    for (const k in this.kinds) { const K = this.kinds[k]; let n = 0; for (const f of this.foes) { const c = f.c; if (!f.items[k] || !c.visible || c.hidden || !c.wm || n >= K.l[0].max) continue; const r = c.root; _r.compose(r.position, r.quaternion, _s.setScalar(c.scale)); _m.multiplyMatrices(_r, c.wm[K.i]).multiply(K.off); for (const m of K.l) m.setMatrixAt(n, _m); n++; } for (const m of K.l) { m.count = n; m.visible = n > 0; m._dirty = false; m.instanceMatrix.needsUpdate = true; } }
   }
 }
 export const SHIELD = new THREE.Matrix4();

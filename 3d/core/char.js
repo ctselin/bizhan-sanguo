@@ -87,7 +87,7 @@ export class CharLib {
     const T = this.types.get(id); if (!T) throw Error('還沒 define：' + id); const c = T.free.pop() || new Char(this, T); c._reset(clock || this.engine.time.clock(id)); c.ownClock = !clock; c.scale = scale ?? T.scale; c.setTint(tint); y ??= this.physics ? this.physics.floorAt(x, z) : 0; c.warp(x, y, z, yaw); c.play(anim, { fade: 0, from: this.engine.rng.next() * (this.meta[anim]?.dur || 0) * (this.meta[anim]?.loop ? 1 : 0) }); this.chars.push(c); if (T.crowd) T.crowd.add(c); else this.engine.stage.add(c.root); c.alive = true; return c;
   }
   remove(c) { const i = this.chars.indexOf(c); if (i < 0) return; this.chars.splice(i, 1); c.alive = false; c.emit('remove'); c._ev?.clear(); if (c.ownClock) this.engine.time.drop(c.clock); if (c.body && this.physics) this.physics.remove(c.body); c.body = null; if (c.type.crowd) { c.type.crowd.remove(c); c.type.free.push(c); } else c.root.removeFromParent(); }
-  clear() { for (const c of this.chars.slice()) this.remove(c); for (const T of this.types.values()) { T.crowd?.dispose(); } this.types.clear(); this.blobs = null; }
+  clear() { for (const c of this.chars.slice()) this.remove(c); for (const T of this.types.values()) { T.crowd?.dispose(); } this.types.clear(); const b = this.blobs; if (b) { b.removeFromParent(); b.geometry.dispose(); b.material.map?.dispose(); b.material.dispose(); b.dispose?.(); this.blobs = null; } }
   _frame(dt, alpha) {
     const E = this.engine, cam = E.camera, f = E.focus, n = this.chars.length; this._fr.setFromProjectionMatrix(this._mx.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse)); this.stat.posed = 0; const near = n > 20;
     for (let i = 0; i < n; i++) {
@@ -186,7 +186,7 @@ export class Char extends Emitter {
     if (this.type.crowd) throw Error('群體角色的裝備在 define 時決定'); const no = this._eq = (this._eq || 0) + 1, tag = (this._eqs ||= {}); tag[slot] = no; const o = typeof glb === 'string' ? await this.lib._gear(glb) : glb; if (tag[slot] !== no) return null; this.unequip(slot); if (!o) return null;
     this.engine.art.applyCharacter?.(o); const a = this.equipped[slot] = attach(this.rig, slot, o); if (slot === 'main' || slot === 'offhand') { a.line = null; Object.assign(a, gearTag(o, glb)); a.two = hands ? hands > 1 : a.long || a.xbow; } a.hide = [].concat(hide || []); o.traverse(x => { if (x.userData.hide) a.hide.push(...[].concat(x.userData.hide)); }); this._hide(); this._grip(); this.mats = null; this._stale = true; this.emit('equip', slot, o); return o;
   }
-  unequip(slot) { const a = this.equipped[slot]; if (!a) return; if (this._r) this._hold(false); for (const p of a.parts) p.removeFromParent(); delete this.equipped[slot]; this._hide(); this._grip(); this.mats = null; }
+  unequip(slot) { (this._eqs ||= {})[slot] = 0; const a = this.equipped[slot]; if (!a) return; if (this._r) this._hold(false); for (const p of a.parts) p.removeFromParent(); delete this.equipped[slot]; this._hide(); this._grip(); this.mats = null; }
   // 左手拿東西、或右手是要兩手拿的（長兵器、弩）：左手握起來；空手就張開。想自己控制：c.gripL = 0～1（null＝自動）
   _grip() { const E = this.equipped, k = this.gripL ?? (E.offhand || E.main?.two ? 1 : 0); this.rig.traverse(o => { const i = o.morphTargetDictionary?.grip; if (i !== undefined) o.morphTargetInfluences[i] = k; }); }
   // 連弩平常提在左手；瞄準、射擊、裝填的動作是右手扣扳機，那時移到右手（同時把右手原本的兵器收起來），不然弩會朝旁邊

@@ -52,6 +52,8 @@ diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.2,.155,.105),(1.-smoothstep(-.05,.55
     if (kind === 'skin') f.out = OUT + 'float sd=dot(Nw,uSun);outgoingLight+=diffuseColor.rgb*uSunC*vec3(.05,.016,.008)*smoothstep(-.45,.05,sd)*(1.-smoothstep(.05,.5,sd));';
     if (kind === 'cloth') f.out = OUT + 'outgoingLight+=diffuseColor.rgb*(uFog*.5+uSunC*.035*gSh)*pow(1.-nv,2.5);' + (o.wave ? 'outgoingLight+=diffuseColor.rgb*uSunC*pow(saturate(dot(-Vw,uSun)),2.)*.1*(.3+.7*gSh);' : '');
     if (kind === 'hair') f.mat = 'material.specularColor*=.25;material.specularF90*=.25;';
+    // 金屬高光減三成、布減一半，少掉的補一點本色，甲片才像鐵不像塑膠
+    else if (kind === 'metal' || kind === 'cloth' || o.rim || o.crowd) f.mat = 'float sK=mix(.5,.7,metalnessFactor);material.specularColor*=sK;material.specularF90*=sK;material.diffuseColor+=diffuseColor.rgb*metalnessFactor*.50;';
     if (kind === 'hair') f.out = OUT + 'vec3 T=normalize(cross(Nw,vec3(0.,0.,1.)));T=normalize(vec3(0.,1.,0.)-Nw*Nw.y);float th=dot(T,normalize(uSun+Vw))+(aD.a-.6)*.5;outgoingLight+=uSunC*(.25+.75*gSh)*pow(max(1.-th*th,0.),18.)*.05;';
   }
   if (kind === 'foliage') fw = '.6'; if (!far) f.out = (f.out || '') + FIRE(fw);

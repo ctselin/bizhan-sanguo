@@ -29,10 +29,10 @@ export class Parts {
     const { hero, sfx, zh } = this.S, h = hero.pos; if (hero.dead) return;
     for (let i = this.list.length; i--;) { const p = this.list[i]; p.t += dt; p.life -= dt; if (p.no > 0) p.no -= dt; if (p.life <= 0) { p.m.removeFromParent(); this.list.splice(i, 1); continue; } const d = Math.hypot(p.x - h.x, p.z - h.z); p.fit = !!(this.held && RECIPE[this.held + p.ch]) || !this.held && this.list.some(q => q !== p && RECIPE[p.ch + q.ch]); p.near = d < P.near; if (d > 1 || p.t < .3) continue;
       if (!this.held) { this.held = p.ch; p.m.removeFromParent(); this.list.splice(i, 1); this.show(); sfx.play('pickup', { vol: .8 }); zh.use(p.ch); window.__t.log('pickPart', { ch: p.ch }); }
-      else if (RECIPE[this.held + p.ch]) { const a = this.held; p.m.removeFromParent(); this.list.splice(i, 1); this.held = null; this.show(); this.fuse(a, p.ch, RECIPE[a + p.ch]); } else if (p.no <= 0) { p.no = 1.2; this.S.fx.word('?', v3(p.x, 1.6, p.z), { size: .5, color: 'white' }); sfx.play('uiTap', { vol: .5 }); } }
+      else if (RECIPE[this.held + p.ch]) { const a = this.held; p.m.removeFromParent(); this.list.splice(i, 1); this.held = null; this.show(); this.fuse(a, p.ch, RECIPE[a + p.ch]); } else if (p.no <= 0) { p.no = 1.2; this.S.fx.word('?', v3(p.x, 1.6, p.z), { size: .5, color: 'white', minPx: 28 }); sfx.play('uiTap', { vol: .5 }); } }
   }
   fuse(a, b, out) {
-    const { fx, sfx, hero, zh, hud, cards } = this.S, c = hero.c; this.fused.push(out); sfx.play('fuse'); fx.fuse(zh.show(a), zh.show(b), zh.show(out), () => _f.set(c.pos.x, 0, c.pos.z), { size: 2 }); zh.use(out); hud.fused(a, b, out); window.__t.log('fuse', { out });
+    const { fx, sfx, hero, zh, hud, cards } = this.S, c = hero.c; this.fused.push(out); sfx.play('fuse'); const R = zh.recipe(out); fx.fuse((R.shape || R.parts).map(q => zh.show(q)), zh.show(out), () => _f.set(c.pos.x, 0, c.pos.z), { size: 2, lay: R.lay }); zh.use(out); hud.fused(...R.parts, out);          /* 先撿哪個都行，演出一律照字的長相：休是左亻右木，炎是上下兩個火 */ window.__t.log('fuse', { out });
     this.S.after(.35, () => { fx.dustRing(v3(c.pos.x, 0, c.pos.z), 2.4); this.S.rig.shakePx(4, .15); if (this.S.flash('fuse')) this.S.engine.art.pulse?.(c.pos.x, c.pos.z, 6, 2, .3); const twice = hero.cards[24] ? 2 : 1; if (out === '炎') hero.buff.fire = P.buff * twice; if (out === '林') hero.buff.wood = P.buff * twice; if (out === '休') { hero.heal(P.rest); fx.heal(v3(c.pos.x, 0, c.pos.z), { ch: zh.show('休') }); hero.buff.rest = P.restSec * twice; hero.restT = 1; } });
   }
   frame() {

@@ -3,6 +3,7 @@ import { THREE, clamp, lerp, smooth } from '../core/engine.js';
 import { BuildGrid } from '../core/build.js';
 import * as zh from '../core/zh.js';
 import { G as GL, cry } from './data/glyphs.js';
+import { Shards } from './cull.js';
 import { TUNE, RING, SLOTS, RIVER, BRIDGE } from './data/level1.js';
 import { height } from './world.js';
 
@@ -16,6 +17,8 @@ export class Build {
     grid.kind('舊柵', { shadow: false, w: 2, d: 1, h: 2, hp: 90, join: true, parts: parts('zha', 'damaged') }); grid.kind('明坑', { w: 2, d: 2, h: 0, ground: true, parts: parts('keng', 'damaged'), max: 14 });
     for (const [x, z, r] of RING) grid.place('舊柵', x, z, r, { force: true });
     grid.on('destroy', o => this._broke(o)); grid.on('hit', o => g.sfx.play('hitWood', { pos: V(o.x, 1, o.z), level: 2 })); grid.on('done', o => this._done(o)); grid.on('remove', o => { const f = this.lights.get(o); if (f) { f.removeFromParent(); E.art.untrackFire?.(f); this.lights.delete(o); } o.fx?.stop(); });
+    this.fruitI = W.geos('xing', 'xing_fruit').map(({ geometry, material }) => { const q = new THREE.InstancedMesh(geometry, material, 30); q.count = 0; q.name = 'fruit'; q.frustumCulled = false; q.receiveShadow = true; E.stage.add(q); g.own(q); return q; });      // 杏子：一次畫完
+    this.shards = new Shards(g, new Set(['zha', ...Object.values(GL).filter(d => d.id && !d.ground).map(d => d.id)])); for (const k of grid.kinds.values()) g.cull.add(...k.meshes);
     // 先放一個在地底，讓墨影的著色器在載入時就編好
     const warm = W.mesh('zha'); warm.position.set(0, -30, 0); E.stage.add(warm); E.art.ghost(warm).progress(.5); this.prev = {}; this.hammerM = this._hammer(); this.hammerM.visible = false; E.stage.add(this.hammerM);
   }
@@ -25,12 +28,13 @@ export class Build {
     const g = this.g, n = k.name, [w, d] = rot % 2 ? [k.d, k.w] : [k.w, k.d]; if (n === '明坑' || n === '舊柵') return null;
     if (n === '板') return '要放在斷橋或破掉的坑上'; if (Math.abs(x) + w / 2 > 28 || Math.abs(z) + d / 2 > 28) return '太遠了'; if (Math.abs(z - RIVER.z) < RIVER.half + .6 + d / 2) return '河上不能放'; if (Math.hypot(x, z) < 2) return '離帥旗太近'; if (n === '坑' && Math.max(Math.abs(x), Math.abs(z)) < 10.5) return '柵圈裡不能挖坑';
     const y = height(x, z); if (Math.abs(height(x - w / 2, z - d / 2) - y) > .45 || Math.abs(height(x + w / 2, z + d / 2) - y) > .45) return '這裡太斜'; const hw = w / 2, hd = d / 2;
-    for (const s of g.physics.solids) { if (s.y0 > 1.2 || s.owner?.k) continue; const c = Math.abs(s.c ?? 1), q = Math.abs(s.s ?? 0), ex = s.box ? c * s.hx + q * s.hz : s.r * .8, ez = s.box ? q * s.hx + c * s.hz : s.r * .8; if (Math.abs(s.x - x) < hw + ex - .05 && Math.abs(s.z - z) < hd + ez - .05) return '這裡有東西'; } return null;
+    for (const s of g.physics.solids) { if (s.y0 > 1.2 || s.owner?.k) continue; const c = Math.abs(s.c ?? 1), q = Math.abs(s.s ?? 0), ex = s.box ? c * s.hx + q * s.hz : s.r * .8, ez = s.box ? q * s.hx + c * s.hz : s.r * .8; if (Math.abs(s.x - x) < hw + ex - .05 && Math.abs(s.z - z) < hd + ez - .05) { if (s.box && q > .05 && c > .05) { const X = x - s.x, Z = z - s.z, C = s.c, T = s.s; if (Math.abs(X * C - Z * T) > s.hx + hw * c + hd * q - .05 || Math.abs(X * T + Z * C) > s.hz + hw * q + hd * c - .05) continue; } return '這裡有東西'; } } return null;      // 斜放的樹幹照真的斜框算，不是外接的方框
   }
   slot(name, x, z, r = 1.75) {
     if (name === '板') { const p = this.pits.find(p => p.open && Math.hypot(p.x - x, p.z - z) < 2.4); if (p) return { x: p.x, z: p.z, rot: 0, pit: p }; return !this.bridged && Math.hypot(BRIDGE.x - x, BRIDGE.z - z) < 4.4 ? { x: BRIDGE.x, z: BRIDGE.z, rot: 0 } : null; }
     if (!GL[name]?.join) return null; let b = null; for (const [sx, sz, rot] of this.g.step === 'lay' && this.g.want2 || SLOTS) { const d = Math.hypot(sx - x, sz - z); if (d < r && this.grid.can(name, sx, sz, rot).ok) { r = d; b = { x: sx, z: sz, rot }; } } return b;
   }
+  woodFor(ch) { const n = GL[ch].cost.木, have = this.g.res.木; return { n, lack: Math.max(0, n - have) }; }
   gapsLeft(side) { return SLOTS.filter(s => (!side || s[3] === side) && !(this.grid.at(s[0], s[1])?.built >= 1)).length; }
   // ── 墨影預覽 ──
   preview(name, x, z, rot) {
@@ -40,6 +44,7 @@ export class Build {
     p.x = q.x; p.z = q.z; p.rot = q.rot; p.ok = q.ok; p.gh.ok(q.ok); return { x: q.x, z: q.z, rot: q.rot, ok: q.ok, why: q.why, pit: q.pit };
   }
   frame(dt) {
+    this.shards.frame(dt); for (const q of this.fruitI) { q.count = 0; for (const f of this.fruits) if (q.count < 30) { f.m.updateMatrix(); q.setMatrixAt(q.count++, f.m.matrix); } if (q.visible = q.count > 0) q.instanceMatrix.needsUpdate = true; }
     this._nf = 0; if (this.later.length) for (const o of this.later.splice(0, 6)) this.finish(o);
     const p = this.pv; if (p) { const k = 1 - Math.exp(-24 * dt), o = p.obj; p.born = Math.min(1, p.born + dt / .5); o.position.x += (p.x - o.position.x) * k; o.position.z += (p.z - o.position.z) * k; o.position.y = Math.abs(p.z - RIVER.z) < 2 ? 0 : height(p.x, p.z); let a = -p.rot * Q90 - o.rotation.y; a = Math.atan2(Math.sin(a), Math.cos(a)); o.rotation.y += a * k; o.scale.set(1, .02 + .98 * smooth(p.born), 1); p.gh.moved(); }
     const H = this.hs; if (H) { H.t += dt; const k = H.t / .42, up = k < .55 ? smooth(k / .55) : 1 - clamp((k - .55) / .2) ** 2, m = this.hammerM; m.visible = H.t < .6; m.position.set(H.x, H.y + 1.35 + up * .45, H.z + .9); m.rotation.set(-1.45 + up * 1.35, 0, 0); if (H.t > .6) this.hs = null; }
@@ -56,7 +61,7 @@ export class Build {
   // 夜裡：今晚第一次現合的字免費瞬成；不然扣 20 墨氣瞬成；都沒有就手敲
   _instant(o) {
     const g = this.g; if (!g.night.started) return false; const gift = this.free === o.ch; if (!gift && g.hero.ink < 20) { g.ui.say('墨氣不夠，自己敲！', 'Out of ink. Hammer it yourself!', 2.4); return false; } if (gift) this.free = null; else g.ink(-20); const p = V(o.x, o.realY, o.z), d = GL[o.ch]; g.log('instant', { ch: o.ch, gift }); o.quick = true; this.under.delete(o); g.fx.inkRise(p, { w: d.w * 1.2, d: Math.max(1, d.d), h: d.big + 1.2, ry: -o.rot * Q90, dur: .3 }); g.fx.ink(V(o.x, o.realY + .3, o.z), UP, 14, 6, 1.4); g.sfx.play('fuse', { pos: p, level: 4, pitch: -5 }); g.rig.shakePx(4, .18, { x: 0, y: 1, z: 0 });
-    g.engine.tween(.28, k => { o.gh?.progress(k); }, { done: () => { if (o.plank || this.grid.items.has(o.id)) this.finish(o); } }); return true;
+    g.tween(.28, k => { o.gh?.progress(k); }, { done: () => { if (o.plank || this.grid.items.has(o.id)) this.finish(o); } }); return true;
   }
   // 板：吸在斷橋缺口或破掉的坑上，敲一下完工
   _plank(q) { const g = this.g, o = { plank: true, id: 'ban' + this.grid._id++, ch: '板', name: '板', k: { w: 1, d: 3, h: 0, ground: true }, x: q.x, z: q.z, rot: 0, built: 0, taps: 0, need: 1, hp: 1, max: 1, realY: q.pit ? height(q.x, q.z) : 0, pit: q.pit || null }; g.fx.inkRise(V(q.x, 0, q.z), { w: 1, d: 2.6, h: .5 }); g.sfx.play('equip', { pos: V(q.x, 1, q.z), vol: .7 }); g.log('place', { ch: '板', x: q.x, z: q.z }); this._ghost(o); this._instant(o); return o; }
@@ -67,7 +72,7 @@ export class Build {
   }
   tap(o, auto) {
     if (o.built >= 1 || !this.alive(o)) return; const g = this.g, p = V(o.x, o.realY + Math.max(.4, GL[o.ch].big * .7), o.z); o.taps++; g.sfx.play('hammer', { pos: p, level: 3, pitch: o.taps * 2 }); g.fx.debris(p, UP, 7, 3.4, o.ch === '磊' ? 'stone' : 'wood', 1.4, 1); g.fx.dust(V(o.x, 0, o.z), { r: 1, n: 4 }); g.rig.shakePx(auto ? 1.5 : 3, .12, { x: 0, y: 1, z: 0 });
-    if (o.taps >= o.need) this.finish(o); else { const a = o.pk, b = o.taps / o.need; g.engine.tween(.12, k => { o.pk = lerp(a, b, k); o.gh?.progress(o.pk); }); }
+    if (o.taps >= o.need) this.finish(o); else { const a = o.pk, b = o.taps / o.need; g.tween(.12, k => { o.pk = lerp(a, b, k); o.gh?.progress(o.pk); }); }
   }
   finish(o) {
     if ((this._nf = (this._nf || 0) + 1) > 6) { if (!this.later.includes(o)) this.later.push(o); return; }      // 一格最多長出 6 座，其他的下一格再長
@@ -83,27 +88,27 @@ export class Build {
     if (o.ch === '炎') { const f = E.art.fire(.8); f.position.set(o.x, o.y + .95, o.z); E.stage.add(f); this.lights.set(o, f); g.sfx.play('ignite', { pos: f.position }); }
   }
   _fruit(o) {
-    const g = this.g, E = g.engine; for (let i = 0; i < 3; i++) { const a = i * 2.1 + .5, m = g.world.W.mesh('xing', 'xing_fruit'); m.scale.setScalar(1.7); m.position.set(o.x + Math.cos(a) * 1.3, .22, o.z + Math.sin(a) * 1.3); E.stage.add(m); this.fruits.push({ m, t: i * .15 }); }
+    const g = this.g, E = g.engine; for (let i = 0; i < 3; i++) { const a = i * 2.1 + .5, m = new THREE.Object3D(); m.scale.setScalar(1.7); m.position.set(o.x + Math.cos(a) * 1.3, .22, o.z + Math.sin(a) * 1.3); this.fruits.push({ m, t: i * .15 }); }
   }
-  hurt(o, dmg, dx = 0, dz = 0) { if (o.built < 1 || !this.grid.items.has(o.id)) return; this.g.fx.debris(V(o.x - dx * .3, 1.1, o.z - dz * .3), V(-dx, .6, -dz), 6, 3, o.name === '磊' ? 'stone' : 'wood', 1.5, .9); this.grid.hit(o, dmg, dx, dz); }
+  hurt(o, dmg, dx = 0, dz = 0, foe = false) { if (o.built < 1 || !this.grid.items.has(o.id)) return; this.g.fx.debris(V(o.x - dx * .3, 1.1, o.z - dz * .3), V(-dx, .6, -dz), 6, 3, o.name === '磊' ? 'stone' : 'wood', 1.5, .9); this.foe = foe; this.grid.hit(o, dmg, dx, dz); this.foe = false; }
   _broke(o) {
-    const g = this.g, W = g.world.W, id = GL[o.name]?.id || 'zha', p = V(o.x, 1, o.z), a = -o.rot * Q90, c = Math.cos(a), s = Math.sin(a); g.fx.dustRing(V(o.x, 0, o.z), 1.4); g.fx.debris(p, UP, 16, 5, id === 'lei' ? 'stone' : 'wood', 2.2, 1.2); g.sfx.play('hitWood', { pos: p, level: 5 }); this.dais = this.dais.filter(d => d !== o); g.log('broke', { ch: o.name }); if (/柵/.test(o.name)) this.lost[o.burn > 0 ? 'fire' : 'foe']++; if (o.name === '炎') this.burn(o.x, o.z, 1.3, 4);
-    for (const { mesh, home } of W.shards(id).slice(0, 8)) { const x = home.x * c + home.z * s, z = -home.x * s + home.z * c, v = V((R() - .5) * 3 + x * 1.5 + o.sx * 3, 2.5 + R() * 3, (R() - .5) * 3 + z + o.sz * 3), w = [(R() - .5) * 12, (R() - .5) * 12]; mesh.position.set(o.x + x, o.y + home.y, o.z + z); mesh.rotation.y = a; g.engine.stage.add(mesh); let t = 0; const off = g.engine.onFrame(dt => { dt *= g.engine.time.world.rate; t += dt; v.y -= 14 * dt; mesh.position.addScaledVector(v, dt); if (mesh.position.y < .08) { mesh.position.y = .08; v.set(v.x * .5, -v.y * .25, v.z * .5); w[0] *= .5; w[1] *= .5; } mesh.rotation.x += w[0] * dt; mesh.rotation.z += w[1] * dt; if (t > 1.1) mesh.scale.setScalar(Math.max(.001, 1 - (t - 1.1) / .35)); if (t > 1.45) { off(); mesh.removeFromParent(); } }); } g.emit('broke', o);
+    const g = this.g, id = GL[o.name]?.id || 'zha', p = V(o.x, 1, o.z), a = -o.rot * Q90, c = Math.cos(a), s = Math.sin(a); g.fx.dustRing(V(o.x, 0, o.z), 1.4); g.fx.debris(p, UP, 16, 5, id === 'lei' ? 'stone' : 'wood', 2.2, 1.2); g.sfx.play('hitWood', { pos: p, level: 5 }); this.dais = this.dais.filter(d => d !== o); g.log('broke', { ch: o.name }); if (this.foe && /[柵磊]/.test(o.name)) g.boom('砰', p, 2.5); if (/柵/.test(o.name)) this.lost[o.burn > 0 ? 'fire' : 'foe']++; if (o.name === '炎') this.burn(o.x, o.z, 1.3, 4);
+    this.shards.burst(id, h => ({ x: o.x + h.x * c + h.z * s, y: o.y + h.y, z: o.z - h.x * s + h.z * c, vx: (R() - .5) * 3 + (h.x * c + h.z * s) * 1.5 + o.sx * 3, vy: 2.5 + R() * 3, vz: (R() - .5) * 3 - h.x * s + h.z * c + o.sz * 3, wx: (R() - .5) * 12, wz: (R() - .5) * 12, yaw: a })); g.emit('broke', o);
   }
   demolish(o) { const g = this.g, old = o.name === '舊柵', c = old ? { 木: 1 } : GL[o.name]?.cost || {}; for (const k in c) g.give(k, o.built >= 1 && !old ? Math.ceil(c[k] * .5) : c[k], V(o.x, 1, o.z)); this.under.delete(o); if (o.gm) { o.gm.removeFromParent(); o.gm = null; } this.oils = this.oils.filter(p => p.o !== o); this.dais = this.dais.filter(p => p !== o); const p = this.pits.find(p => p.o === o); if (p) { if (p.own) g.flow.put(p.x, p.z, 2, 2, null); this.pits.splice(this.pits.indexOf(p), 1); } g.fx.poof(V(o.x, .3, o.z), { r: 1.1 }); g.log('demolish', { ch: o.name }); this.grid.remove(o); }
   // 不退料、不放特效地拿掉一座（快照和「全部拆掉」用）
   remove(o) { this.under.delete(o); o.gm?.removeFromParent(); o.gm = o.gh = null; this.oils = this.oils.filter(p => p.o !== o); this.dais = this.dais.filter(p => p !== o); const i = this.pits.findIndex(p => p.o === o); if (i >= 0) { if (this.pits[i].own) this.g.flow.put(o.x, o.z, 2, 2, null); this.pits.splice(i, 1); } if (!o.plank) this.grid.remove(o); }
   wipe() { for (const o of [...this.under]) if (o.plank) this.remove(o); for (const o of [...this.grid.items.values()]) this.remove(o); for (const f of this.fires) f.fx.stop(); for (const b of this.blobs) b.obj.removeFromParent(); for (const r of this.rolls) r.m.removeFromParent(); for (const f of this.fruits) f.m.removeFromParent(); this.fires = []; this.blobs = []; this.rolls = []; this.fruits = []; this.lost = { fire: 0, foe: 0 }; this.fresh.clear(); this.free = null; this.preview(null); }
-  snap() { return { items: [...this.grid.items.values()].map(o => { const p = this.pits.find(p => p.o === o); return { n: o.name, x: o.x, z: o.z, rot: o.rot, hp: o.hp, up: o.built >= 1, taps: o.taps || 0, left: p?.left, open: p?.open, fill: p?.own?.hp }; }), fruits: this.fruits.map(f => [f.m.position.x, f.m.position.z]) }; }
+  snap() { return { lv: this.lv, items: [...this.grid.items.values()].map(o => { const p = this.pits.find(p => p.o === o); return { n: o.name, x: o.x, z: o.z, rot: o.rot, hp: o.hp, up: o.built >= 1, taps: o.taps || 0, left: p?.left, open: p?.open, fill: p?.own?.hp }; }), fruits: this.fruits.map(f => [f.m.position.x, f.m.position.z]) }; }
   restore(s) {
-    const g = this.g; g.world._late?.(); for (const q of s.items) { const o = this.grid.place(q.n, q.x, q.z, q.rot, { force: true, built: q.up ? 1 : 0 }); if (!o) continue; o.hp = q.hp; o.show = o.built; o.ch = GL[q.n] ? q.n : undefined; o.realY = o.y; o.need = GL[q.n]?.taps; o.taps = q.taps; if (q.n === '明坑') { const p = { o, x: o.x, z: o.z, open: true, left: q.left }; p.own = { name: '明坑', hp: q.fill, pit: p, x: o.x, z: o.z }; this.pits.push(p); g.flow.put(o.x, o.z, 2, 2, p.own); } else if (!q.up) { o.y = -60; this._ghost(o); o.gh.progress(o.pk = o.taps / o.need); } else if (o.ch) { this._live(o); const p = this.pits.find(p => p.o === o); if (p) p.left = q.left; } }
-    for (const [x, z] of s.fruits) { const m = g.world.W.mesh('xing', 'xing_fruit'); m.scale.setScalar(1.7); m.position.set(x, .22, z); g.engine.stage.add(m); this.fruits.push({ m, t: 1 }); }
+    const g = this.g; this.lv = s.lv; g.world._late?.(); for (const q of s.items) { const o = this.grid.place(q.n, q.x, q.z, q.rot, { force: true, built: q.up ? 1 : 0 }); if (!o) continue; o.hp = q.hp; o.show = o.built; o.ch = GL[q.n] ? q.n : undefined; o.realY = o.y; o.need = GL[q.n]?.taps; o.taps = q.taps; if (q.n === '明坑') { const p = { o, x: o.x, z: o.z, open: true, left: q.left }; p.own = { name: '明坑', hp: q.fill, pit: p, x: o.x, z: o.z }; this.pits.push(p); g.flow.put(o.x, o.z, 2, 2, p.own); } else if (!q.up) { o.y = -60; this._ghost(o); o.gh.progress(o.pk = o.taps / o.need); } else if (o.ch) { this._live(o); const p = this.pits.find(p => p.o === o); if (p) p.left = q.left; } }
+    for (const [x, z] of s.fruits) { const m = new THREE.Object3D(); m.scale.setScalar(1.7); m.position.set(x, .22, z); this.fruits.push({ m, t: 1 }); }
   }
   // ── 火 ──
   burn(x, z, r = 1.5, life = 4) { const g = this.g, f = { x, z, r, t: life, tick: 0, fx: g.fx.firePool(V(x, .05, z), { r, life }) }; this.fires.push(f); g.sfx.play('ignite', { pos: V(x, 0, z), level: 3 }); g.engine.art.pulse?.(x, z, 7, 1.6, .5); return f; }
   kick(o, dx, dz) {
     const g = this.g, m = g.world.W.mesh('yan'), x0 = o.x, z0 = o.z, ax = V(dz, 0, -dx).normalize(); this.grid.remove(o); g.engine.stage.add(m); g.sfx.play('hitWood', { pos: V(x0, 1, z0), level: 3 }); let last = -1; g.log('kick', {});
-    g.engine.tween(.55, k => { const d = k * 3.4, x = x0 + dx * d, z = z0 + dz * d; m.position.set(x, height(x, z) + .35, z); m.quaternion.setFromAxisAngle(ax, k * 7); if (d - last > 1) { last = d; this.burn(x, z, 1.25, 4.5); } }, { ease: k => 1 - (1 - k) ** 2, done: () => { m.removeFromParent(); g.fx.debris(V(x0 + dx * 3.4, .5, z0 + dz * 3.4), UP, 12, 4, 'wood', 1.6, 1); } });
+    g.tween(.55, k => { const d = k * 3.4, x = x0 + dx * d, z = z0 + dz * d; m.position.set(x, height(x, z) + .35, z); m.quaternion.setFromAxisAngle(ax, k * 7); if (d - last > 1) { last = d; this.burn(x, z, 1.25, 4.5); } }, { ease: k => 1 - (1 - k) ** 2, clean: () => m.removeFromParent(), done: () => { m.removeFromParent(); g.fx.debris(V(x0 + dx * 3.4, .5, z0 + dz * 3.4), UP, 12, 4, 'wood', 1.6, 1); } });
   }
   light(o) { o.burn = 6; o.bt = .5; o.fx = this.g.fx.fire(V(o.x, .7, o.z), { size: 1, life: 6, spread: .7 }); }
   _fire(dt) {
@@ -134,13 +139,13 @@ export class Build {
   _open(x, z) { for (const s of this.g.physics.solids) if (s.y0 < 1 && Math.abs(s.x - x) < s.R + .5 && Math.abs(s.z - z) < s.R + .5 && this.g.physics._pen(s, x, z, .35, _pen)) return false; return Math.abs(x) < 28 && Math.abs(z) < 28; }
   rain(x, z) {
     const g = this.g, E = g.engine, h = g.fx.rain(V(x, 0, z), { r: 5.6, dur: 5 }), ring = g.rings.add({ x, z, r: 6, color: 0x7fc4e8 }); let t = 0; g.sfx.play('ink', { pos: V(x, 2, z), vol: .6 }); g.log('rain', {}); g.fx.word(cry('下雨啦！'), V(x, 2.6, z), { size: .9, color: '#d6efff', hold: .6 });
-    const off = E.onTick(dt => { t += dt; for (const f of this.fires) if (Math.hypot(f.x - x, f.z - z) < 6) f.t = Math.min(f.t, .1); for (const o of this.grid.items.values()) if (o.burn > 0 && Math.hypot(o.x - x, o.z - z) < 6) o.burn = .01; if (t > 5) { off(); ring.remove(); h.stop(); } });
+    const off = g.every(dt => { t += dt; for (const f of this.fires) if (Math.hypot(f.x - x, f.z - z) < 6) f.t = Math.min(f.t, .1); for (const o of this.grid.items.values()) if (o.burn > 0 && Math.hypot(o.x - x, o.z - z) < 6) o.burn = .01; if (t > 5) off(); }, () => { ring.remove(); h.stop(); });
   }
   // 呂布的影子：從主角面前橫掃 28 公尺，不分敵我
   lubu(h) {
     const g = this.g, E = g.engine, f = h.fwd, m = g.world.W.mesh('lv'), side = { x: f.z, z: -f.x }, cx = h.pos.x + f.x * 5, cz = h.pos.z + f.z * 5, a = V(cx - side.x * 14, 0, cz - side.z * 14); m.scale.setScalar(1.25); m.rotation.y = Math.atan2(side.x, side.z); m.position.copy(a); E.stage.add(m); this.lv = true; const hit = new Set(); let last = 0; g.sfx.play('drumroll', {}); g.log('lubu', {}); E.time.slow(.55, .9, { out: .3 }); g.rig.shakePx(8, .9);
-    E.tween(1.15, k => { const d = k * 28; m.position.set(a.x + side.x * d, .1 + Math.abs(Math.sin(k * 22)) * .35, a.z + side.z * d); if (d - last > .8) { last = d; const p = V(m.position.x, .8, m.position.z); g.fx.inkMark(p, { dir: V(side.x, 0, side.z), r: 1.7, life: 4 }); g.fx.ink(p, V(-side.x, .5, -side.z), 9, 5, 1.6); g.fx.dustRing(p, 1.2); }
-      for (const q of g.physics.circle(m.position.x, 0, m.position.z, 1.7, { mask: g.G.ENEMY | g.G.PLAYER })) { const c = q.owner; if (!c || hit.has(c)) continue; hit.add(c); if (c.foe) g.foes.hurt(c, 40, side.x, side.z, { power: 2, heavy: true, by: 'lubu' }); else g.hero.hurt(40, side.x, side.z, 9); } for (const o of [...this.grid.items.values()]) if (!hit.has(o) && !o.k.ground && Math.hypot(o.x - m.position.x, o.z - m.position.z) < 1.5) { hit.add(o); this.hurt(o, 40, side.x, side.z); } }, { ease: k => k, done: () => { g.fx.inkOut(m); E.after(.1, () => m.removeFromParent()); } });
+    g.tween(1.15, k => { const d = k * 28; m.position.set(a.x + side.x * d, .1 + Math.abs(Math.sin(k * 22)) * .35, a.z + side.z * d); if (d - last > .8) { last = d; const p = V(m.position.x, .8, m.position.z); g.fx.inkMark(p, { dir: V(side.x, 0, side.z), r: 1.7, life: 4 }); g.fx.ink(p, V(-side.x, .5, -side.z), 9, 5, 1.6); g.fx.dustRing(p, 1.2); }
+      for (const q of g.physics.circle(m.position.x, 0, m.position.z, 1.7, { mask: g.G.ENEMY | g.G.PLAYER })) { const c = q.owner; if (!c || hit.has(c)) continue; hit.add(c); if (c.foe) g.foes.hurt(c, 40, side.x, side.z, { power: 2, heavy: true, by: 'lubu' }); else g.hero.hurt(40, side.x, side.z, 9); } for (const o of [...this.grid.items.values()]) if (!hit.has(o) && !o.k.ground && Math.hypot(o.x - m.position.x, o.z - m.position.z) < 1.5) { hit.add(o); this.hurt(o, 40, side.x, side.z); } }, { ease: k => k, clean: () => m.removeFromParent(), done: () => { g.fx.inkOut(m); E.after(.1, () => m.removeFromParent()); } });
   }
   // 推滾石：三顆往前滾 14 公尺
   push(o, dx, dz) {

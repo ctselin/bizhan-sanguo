@@ -503,12 +503,15 @@ function css() {
 }
 // 整句的字卡只列 6 個詞：先挑兩個字以上的，再補單字，照句子的順序
 function pick(toks, n = 6) { const u = toks.filter((t, i) => toks.findIndex(x => x.zh === t.zh) === i), top = [...u].sort((a, b) => (b.zh.length > 1) - (a.zh.length > 1) || !!tracked(b.entry) - !!tracked(a.entry)).slice(0, n); return u.filter(t => top.includes(t)); }
+// 詞裡這個字的意思。多音字照讀音拿（從天而降的「降」是 come down，不是 surrender）；不知道就空白，不亂教
+const sense = (c, py, w) => { const t = D.chars[c]; return !t ? '' : D.sense?.[w + '#' + c] ?? D.sense?.[c + '|' + py] ?? (!py || t[0].split('/')[0] === py ? brief(t[2]) : ''); };
+const PEOPLE = new Set(['關羽', '張飛', '劉備', '曹操', '鄧茂', '程遠志', '波才', '簡雍', '呂布']);      // 單姓的人名：第一個字是姓，不照字面解釋
 function cardHTML(text) {
   let e = word(text); const toks = e ? null : annotate(text).filter(t => t.han && t.entry); if (toks?.length === 1) e = toks[0].entry; if (!e && !toks?.length) return '';
   if (e) {
     const r = e.cat === 'char' ? recipe(e.zh) : null, cs = [...e.zh], sp = spoken(e), other = conf.script === 'simp' ? e.zh : e.simp, me = e.cat === 'player';
     return `<div><b>${esc(show(e.zh))}</b>${other !== show(e.zh) ? `<i>${esc(other)}</i>` : ''}</div><p class="r">${esc(e.pinyin)}　${esc(e.zhuyin)}</p>${sp ? `<p class="n">say it: ${esc(sp.pinyin)}</p>` : ''}<p class="e">${esc(me ? `${e.roman} (${e.en})` : e.en)}</p>` + (e.lit ? `<p class="n">word by word: ${esc(e.lit)}</p>` : '') + (r?.mean ? `<p>${esc(show(r.mean))}</p>` : '') + (r ? `<p class="n">怎麼拼：${esc(show(how(r)))}　${esc(r.parts.map(show).join('＋'))}</p>` : '') + (me && e.whyEn ? `<p class="n">${esc(e.whyEn)}</p>` : '') + (e.note ? `<p class="n">${r ? '記法：' : ''}${esc(show(e.note))}</p>` : '')
-      + (cs.length > 1 && cs.length < 5 ? `<div class="c">${cs.map(c => D.chars[c] ? `${esc(show(c))} ${esc(brief(D.chars[c][2]))}` : esc(show(c))).join('　')}</div>` : '');
+      + (cs.length > 1 && cs.length < 5 && !me ? `<div class="c">${cs.map((c, i) => `${esc(show(c))} ${esc(e.cat === 'name' && PEOPLE.has(e.zh) && !i ? 'family name' : e.cat === 'name' && cs.length > 2 && !PEOPLE.has(e.zh) ? '' : sense(c, e.pinyin.split(' ')[i], e.zh))}`.trim()).join('　')}</div>` : '');
   }
   const en = D.cards.find(c => c.text === text)?.textEn || D.tips.find(x => x.zh === text)?.en || D.phrases.find(x => x.zh === text)?.en; return (en ? `<p class="e">${esc(en)}</p>` : '') + pick(toks).map(t => `<p><span class="r">${esc(show(t.zh))}</span> ${esc(t.py.join(' '))}　${esc(t.zy.join(' '))}　${esc(brief(t.entry.en))}</p>`).join('');
 }
@@ -531,14 +534,16 @@ export const onGloss = fn => on('gloss', fn);
  * 長按的卡放開就關；「字」模式的卡留到下一次點畫面，最多 4 秒。點到 3D 物件時 input 的 lookup 事件 text 是 null，遊戲自己呼叫 openGloss(字,{x,y})。回傳解除函式。
  */
 export function bindInput(input) {
-  bound = input; let downAt = -1, later = 0; const touch = () => { downAt = secs(); if (later) { clearTimeout(later); later = 0; closeGloss(); } };
+  bound = input; let downAt = -1, later = 0, hold = null; const touch = () => { downAt = secs(); if (later) { clearTimeout(later); later = 0; closeGloss(); } };
   const preview = e => { const x = e.x + (input._ox || 0), y = e.y + (input._oy || 0); for (const b of input.btn?.values() || []) { const r = b.o.preview && !b.o.hidden && b.el.querySelector('.pv')?.getBoundingClientRect(); if (r && x > r.left - 6 && x < r.right + 6 && y > r.top - 6 && y < r.bottom + 6) return b.o.preview; } return ''; };      // 攻擊鈕上方那條預覽
   const offs = [input.on('lookup', e => {
-    clearTimeout(later); later = 0; const key = e.el?._zhKey, text = (typeof key === 'function' ? key() : e.text) || preview(e); if (!text) return; const ok = openGloss(text, { x: e.x, y: e.y, el: e.el }); if (input.looking) return;
-    const up = () => { removeEventListener('pointerup', up, true); removeEventListener('pointercancel', up, true); closeGloss(); input.endLookup(); }; if (!ok) return input.endLookup(); addEventListener('pointerup', up, true); addEventListener('pointercancel', up, true);
+    clearTimeout(later); later = 0; const key = e.el?._zhKey, text = (typeof key === 'function' ? key() : e.text) || preview(e);
+    if (!text) { const had = open; queueMicrotask(() => { if (open !== had) return; closeGloss(); if (input.looking) input.endLookup(); }); return; }      // 點到空白：關掉舊字卡、離開「字」模式；遊戲自己剛開了新字卡就不動
+    const ok = openGloss(text, { x: e.x, y: e.y, el: e.el }); if (input.looking) return;
+    const up = q => { if (q && e.pid !== undefined && q.pointerId !== e.pid) return; hold = null; removeEventListener('pointerup', up, true); removeEventListener('pointercancel', up, true); closeGloss(); input.endLookup(); }; hold?.(); if (!ok) return input.endLookup(); hold = () => { hold = null; removeEventListener('pointerup', up, true); removeEventListener('pointercancel', up, true); }; addEventListener('pointerup', up, true); addEventListener('pointercancel', up, true);
   }), input.on('looking', v => { if (v || !open) return; if (secs() - downAt < .06) closeGloss(); else if (!later) later = setTimeout(() => { later = 0; closeGloss(); }, 4000); })];
   addEventListener('pointerdown', touch, true); addEventListener('keydown', touch, true);
-  return () => { bound = null; clearTimeout(later); offs.forEach(f => typeof f === 'function' && f()); removeEventListener('pointerdown', touch, true); removeEventListener('keydown', touch, true); };
+  return () => { bound = null; hold?.(); clearTimeout(later); offs.forEach(f => typeof f === 'function' && f()); removeEventListener('pointerdown', touch, true); removeEventListener('keydown', touch, true); };
 }
 /**
  * 讓一個元素（字幕、選單、卡片，不要掛在動作鈕上）可以長按 350ms 出字卡，放開就關。不擋操作：不 preventDefault、不攔事件、字卡碰不到；手指移動超過 10px 就取消。
