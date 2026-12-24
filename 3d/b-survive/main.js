@@ -67,7 +67,7 @@ S.onLost = by => {
 };
 // 開局。again＝再來：不重新載入、不播開場
 function begin(again) {
-  S.run++; S.over = S.won = S.saved = S.posing = false; S.lostBy = null; S.keyCard = null; S.weakAt = -9; S.flashes.length = 0; E.time.reset(); E.time.world.scale = 1; S.end.reset(); S.cry.reset(); S.boss.reset(); if (E.paused) E.resume(); S.input.clear?.(); S.fx.clear(); S.physics.shots.clear(); Object.assign(stat, { kills: 0, bombers: 0, combo: 0, comboT: 0, best: 0, fast: 0, use: 0, t0: E.time.real.t }); E.rng.seed(+E.q.get('seed') || 20);
+  S.run++; S.over = S.won = S.saved = S.posing = false; S.lostBy = null; S.keyCard = null; S.weakAt = -9; S.flashes.length = 0; S.toss.visible = false; E.time.reset(); E.time.world.scale = 1; S.end.reset(); S.cry.reset(); S.boss.reset(); if (E.paused) E.resume(); S.input.clear?.(); S.fx.clear(); S.physics.shots.clear(); Object.assign(stat, { kills: 0, bombers: 0, combo: 0, comboT: 0, best: 0, fast: 0, use: 0, t0: E.time.real.t }); E.rng.seed(+E.q.get('seed') || 20);
   S.hero.reset(); S.camp.reset(); S.foes.reset(); S.jars.reset(); S.mid.reset(); S.ally.reset(); S.cards.reset(); S.parts.reset(); S.hud.reset(); S.director.reset(again); const far = S.far(); S.dist = far; zh.startSession?.();
   if (again) { S.rig.set({ dist: far }, 0); S.hero.arm(); return; }
   S.rig.set({ dist: T.start.dist }, 0); S.rig.set({ dist: far }, T.start.zoom);

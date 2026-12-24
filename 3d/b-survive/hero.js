@@ -3,7 +3,7 @@ import { THREE, STEP, clamp, wrapPi } from '../core/engine.js';
 import { G, lead } from '../core/physics.js';
 import { T } from './tune.js';
 import * as SAVE from '../core/save.js';
-import { boltGeo, footGeo, mergeGear, mergeRigid, mergeSkinned } from './models.js';
+import { boltGeo, footGeo, joinInk, mergeGear, mergeRigid, mergeSkinned, settleGrip, shadeBody } from './models.js';
 
 // 有模型的身上裝備（chars/gear/）
 export const GLB = new Set(['helm_iron', 'chest_daqin', 'cape_daqin', 'cape_ink', 'shoulder_cheng', 'bracer_leather', 'bracer_lishi']);
@@ -35,19 +35,21 @@ export class Hero {
     this.foot.userData.artSkip = true; E.stage.add(this.foot); this.lamp = new THREE.Object3D(); E.stage.add(this.lamp); E.art.lamp?.(this.lamp, { size: .42, radius: 5.5 }); this.dot.userData.artSkip = true; this.dot.frustumCulled = false; E.stage.add(this.dot);
   }
   reset() {
-    const { chars, input, rig } = this.S; if (!this.c) { const c = this.c = chars.spawn('hero', { x: H.x, z: H.z, yaw: Math.PI / 2 }); c.attach({ group: G.PLAYER, mass: 4, r: .36 }); slim(c, /tunic|body|boots|skirt|legs/); mergeSkinned(c.root); input.bufferClock = c.clock; c.on('step', e => { if (this.speed > 1) this.S.fx.step(c.pos, { power: .8 }); this.S.sfx.play('stepDirt', { pos: c.pos, vol: .35 }); }); }
+    const { chars, input, rig } = this.S; if (!this.c) { const c = this.c = chars.spawn('hero', { x: H.x, z: H.z, yaw: Math.PI / 2 }); c.attach({ group: G.PLAYER, mass: 4, r: .36 }); slim(c, /tunic|body|boots|skirt|legs|^hero(?!_hair)/); settleGrip(c.root); mergeSkinned(c.root); input.bufferClock = c.clock; c.on('step', e => { if (this.speed > 1) this.S.fx.step(c.pos, { power: .8 }); this.S.sfx.play('stepDirt', { pos: c.pos, vol: .35 }); }); }
     const c = this.c; c.warp(H.x, 0, H.z, Math.PI / 2); c.body.vel.set(0, 0, 0); c.body.kb.set(0, 0, 0); c.body.noHit = c.body.noPush = false; c.clock.clear(); c.aimAt(null); c.stopUpper(0); c.moveScale = 1; c.play('idle', { fade: 0 }); this.pos = c.pos;
     if (!this.geared) { this.geared = true; Promise.all([c.equip('main', this.gun.hand), c.equip('offhand', this.gun.bow), c.equip('back', this.gun.back)]).then(() => { for (const g of [this.gun.back, this.gun.bow, this.gun.hand]) g.traverse(o => { if (o.isMesh) { o.castShadow = false; if (o.userData.artOutline && (g === this.gun.back || o.parent.name === 'lever')) o.visible = false; } }); for (const g of [this.gun.std, this.gun.ten]) { let n = 0; g.traverse(o => { if (o.isMesh && !o.userData.artOutline && o.name !== 'lever' && !n++) o.castShadow = true; }); } for (const g of [this.gun.backStd, this.gun.backTen]) mergeRigid(g); }); }
     Object.assign(this, { hp: H.hp, dead: false, armed: false, w: 'rep', ten: false, hasBow: false, bracer: false, ghostT: 0, mags: { rep: W.mag, bow: B.mag }, perfs: { rep: false, bow: false }, jars: J.start, jarCd: 0, jarAim: null, thr: null, swapT: 0, draw: 0, inFire: 0, ko: 0, reload: null, cd: 0, st: '', stT: 0, dodgeCd: 0, kickCd: 0, inv: 0, hot: 0, spread: W.spread, held: 0, tapLeft: 0, shots: 0, hits: 0, perfects: 0, buff: { fire: 0, wood: 0, rest: 0 }, cards: {}, rate: 0, aimYaw: Math.PI / 2, fireYaw: Math.PI / 2, aiming: false, lastAim: 9, speed: 0, hurtSum: 0, moveYaw: null, ring: 0, dodgeDir: { x: 1, z: 0 } });
-    this.gearUp(); this.show(); rig.look(c, true);
+    this.gearUp(); if (!c.root.userData.shade) this.trim(); this.show(); rig.look(c, true);
   }
   // 進關時穿著存檔裡的裝備。火箭弓：開場就有；火油罐：帶滿；力士護臂：踢擊加倍。別的兵器這一關用不到，借一把連弩
   gearUp() { const E = SAVE.load().gear.equipped; for (const s of ['helmet', 'chest', 'shoulder', 'bracer', 'cape']) this.wear(s, E[s]); this.bracer = E.bracer === 'bracer_lishi'; if (E.offhand === 'off_firebow' || E.offhand2 === 'off_firebow') this.hasBow = true; if (E.item === 'item_oiljar') this.jars = J.max; }
   /** 穿上或脫下一件（id 給 null）。已經穿著同一件就不動 */
   async wear(slot, id) {
-    const on = this.worn ||= {}; if (!id || !GLB.has(id)) id = null; if ((on[slot] ?? null) === id) return; on[slot] = id; if (!id) { this.c.unequip(slot); return; }
-    await this.c.equip(slot, `gear/${id}.glb`); for (const p of this.c.equipped[slot]?.parts || []) { p.traverse(o => { if (o.isMesh) o.castShadow = false; }); mergeRigid(p); } if (this.c.equipped[slot]) mergeGear(this.c.equipped[slot].parts); this.c.mats = null;
+    const on = this.worn ||= {}; if (!id || !GLB.has(id)) id = null; if ((on[slot] ?? null) === id) return; on[slot] = id; if (!id) { this.c.unequip(slot); this.trim(); return; }
+    await this.c.equip(slot, `gear/${id}.glb`); for (const p of this.c.equipped[slot]?.parts || []) { p.traverse(o => { if (o.isMesh) o.castShadow = false; }); mergeRigid(p); } if (this.c.equipped[slot]) mergeGear(this.c.equipped[slot].parts); this.c.mats = null; this.trim();
   }
+  // 換了衣服：外框和影子各合成一次畫完
+  trim() { joinInk(this.c.root); shadeBody(this.S.engine, this.c.root); }
   get clock() { return this.c.clock; }
   // 手上這把的彈匣、數字
   get mag() { return this.mags[this.w]; } set mag(v) { this.mags[this.w] = v; }

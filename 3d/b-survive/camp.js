@@ -3,7 +3,7 @@ import { THREE, Instances, mergeStatic, clamp } from '../core/engine.js';
 import { loadWorld } from '../world/world.js';
 import { T } from './tune.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { Cull, Bits, mergeRigid } from './models.js';
+import { Cull, Bits, joinFire, mergeRigid, shadeStatic } from './models.js';
 
 const D = Math.PI / 180, G4 = ['east', 'west', 'south', 'north'], v3 = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
 const IDS = ['muqiang', 'qiangzhu', 'men', 'denglong', 'liangcang', 'huopen', 'youtong', 'liangdai', 'muxiang', 'zhangpeng', 'wanglou', 'daqi', 'caodui', 'yuanshu', 'yuanshu2', 'cao', 'lu', 'taoguan', 'juma', 'liangche'];
@@ -17,7 +17,7 @@ export class Camp {
     // 木牆：橫木在裡面。南牆壓低一半，鏡頭從南邊看才不會擋住人
     const seg = []; for (const s of [-1, 1]) { for (let i = 0; i < 4; i++) { const x = s * (2.8 + 4.3 * (i + .5)); seg.push([x, -hd, Math.PI, 1.075, 1], [x, hd, 0, 1.075, .52]); } for (let i = 0; i < 3; i++) { const z = s * (2.8 + 3.734 * (i + .5)); seg.push([hw, z, Math.PI / 2, .934, 1], [-hw, z, -Math.PI / 2, .934, 1]); } }
     for (const { geometry, material } of W.geos('muqiang')) { const m = new Instances(geometry, material, seg.length); for (const [x, z, ry, sx, sy] of seg) m.add(x, 0, z, ry, v3(sx, sy, 1)); m.castShadow = false; m.receiveShadow = true; m.frustumCulled = false; st.add(m); this.culls.push(new Cull(m, 3.4)); }
-    { const m = new Instances(new THREE.BoxGeometry(4, 3, .3).translate(0, 1.5, 0), new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: false }), seg.length); for (const [x, z, ry, sx, sy] of seg) m.add(x, 0, z, ry, v3(sx, sy, 1)); m.castShadow = true; m.receiveShadow = false; m.frustumCulled = false; m.userData.artSkip = true; st.add(m); }          // 牆的影子用簡單方塊投，省九千個三角形
+    const still = new Instances(new THREE.BoxGeometry(4, 3, .3).translate(0, 1.5, 0), new THREE.MeshBasicMaterial(), seg.length); for (const [x, z, ry, sx, sy] of seg) still.add(x, 0, z, ry, v3(sx, sy, 1)); still.castShadow = true;          // 牆的影子用簡單方塊投，省九千個三角形（方塊不進場景，下面跟別的影子合成一塊）
     for (const [x, z] of [[hw, hd], [-hw, hd], [hw, -hd], [-hw, -hd]]) put('qiangzhu', x, z, 0, 1.2, 'all', z > 0 ? .75 : 1.2);
     // 門：門板打開
     for (const k of G4) {
@@ -35,18 +35,20 @@ export class Camp {
     // 糧倉
     const gr = this.granary = W.mesh('liangcang'); W.setText(gr, this.signTex('糧', '#e9d3a0', '#2a1208')); for (const c of [...gr.children]) if (!/text/.test(c.name)) mergeRigid(c); this.fade(gr); st.add(gr); P.box({ x: 0, z: 0, w: T.camp.granary.w, d: T.camp.granary.d, h: 4, walk: false, owner: { kind: 'granary' } });
     // 火盆
-    for (const [x, z] of T.fireAt) { put('huopen', x, z, x * 3); const f = art.fire?.(.8, { radius: 6.2 }); if (f) { f.position.set(x, 1.28, z); st.add(f); f.traverse(q => { if (q.isMesh || q.isSprite || q.isPoints) this.far.push([q, f]); }); } P.cyl({ x, z, r: .3, h: 1.3, see: false }); }
+    const flames = []; for (const [x, z] of T.fireAt) { put('huopen', x, z, x * 3); const f = art.fire?.(.8, { radius: 6.2 }); if (f) { f.position.set(x, 1.28, z); st.add(f); flames.push(f); } P.cyl({ x, z, r: .3, h: 1.3, see: false }); }
+    this.flames = joinFire(flames.map(f => f.children[0])); if (this.flames) st.add(this.flames.m); else for (const f of flames) f.traverse(q => { if (q.isMesh || q.isSprite || q.isPoints) this.far.push([q, f]); });
     // 不擋路的佈置：靠牆放，讓它像有人住
     for (const [x, z, r] of [[-15.6, -10.9, 40], [15.4, 11, -140]]) { put('zhangpeng', x, z, r * D, .95); P.cyl({ x, z, r: 1.75, h: 2.4 }); }
     for (const [x, z, r, s] of [[9.6, 12.2, 20, 1], [-9.8, -12.3, 80, 1.05], [18, -11.8, 10, .9]]) { put('caodui', x, z, r * D, s); P.cyl({ x, z, r: 1, h: 1.6 }); }
     for (const [x, z, s] of [[13, -12.7, 1.1], [13.7, -12.3, .9], [-18.4, 9.6, 1.1], [-18.2, 10.4, .85], [1.9, -2.9, 1], [2.5, -2.7, .8]]) put('taoguan', x, z, x, s);
-    for (const [x, z, r] of [[8, -12.6, 0], [-7.6, -12.7, 0]]) { const m = put('daqi', x, z, r); W.setText(m, this.signTex('劉', '#8f2018', '#f6e6c0', 1.15)); }
+    { const face = [], a = put('daqi', 8, -12.6), b = put('daqi', -7.6, -12.7); W.setText(a, this.signTex('劉', '#8f2018', '#f6e6c0', 1.15)); a.traverse(q => { if (q.isMesh && q.userData.text) face.push(q.material); }); b.traverse(q => { if (q.isMesh && q.userData.text) q.material = face.shift(); }); }          // 兩面旗同一張布
     // 牆外：瞭望塔、樹，讓黑暗裡有東西
     for (const [x, z] of [[-22.8, -16.8], [23, -16.8]]) put('wanglou', x, z, 0, .95, 'all', .95, outer);
     // 樹用遠景樹：整圈 2 個 draw call、不投影
     const tr = [[27, -7.6, 1], [28.5, 6.4, 1.1], [-27.6, 7, 1], [-28, -6, 1.1], [6.8, -20.6, 1.1], [-7.6, -20.4, 1], [15, -19.6, .9], [-14.6, -20, 1], [7.4, 21.4, .7], [-8, 21, .7], [25.5, -12, 1.1], [30, 0, 1.2], [26, 12.5, 1], [-25.6, -12.6, 1.1], [-30.5, .6, 1.2], [-26, 12.8, 1], [11, -23, 1.2], [-11.5, -23.4, 1.1], [2.6, -24, 1], [-3, -24.4, 1.1], [20, -21, 1], [-20.4, -21.6, 1.1], [16, 21.6, .8], [-16.6, 21.8, .8]]; st.add(W.treeline(tr));
     for (const [x, z, r] of [[24.6, -4.6, 70], [24.8, 4.8, 110], [-24.6, -4.6, 110], [-24.6, 4.8, 70], [-5, -18, 10], [5, -18, -10]]) { put('juma', x, z, r * D, .9, 'all', .9, outer); P.box({ x, z, w: 2.2, d: .8, yaw: r * D, h: 1.1 }); }
-    st.add(mergeStatic(fixed), mergeStatic(outer, { shadow: false }));             // 牆外的東西不投影
+    mergeStatic(fixed); const cast = fixed.children.filter(o => o.isMesh && o.material.userData?.kind !== 'metal'); this.south.traverse(o => { if (o.isMesh && o.visible && !/^men_door/.test(o.parent.name)) cast.push(o); }); st.add(shadeStatic(E, [still, ...cast]));             // 不會動的影子一次投完；牆外的東西不投影
+    { const all = new THREE.Group(); all.add(fixed, outer); st.add(mergeStatic(all, { shadow: false })); }             // 牆裡牆外同一種材質一起畫
     st.traverse(o => { if (o.isMesh && !o.isSkinnedMesh && (o.material.userData?.kind === 'metal' || o.userData.text)) o.castShadow = false; });          // 鐵件太小，影子看不出來
     // 草：四周多、走道少
     const gs = W.geos('cao'), rnd = (() => { let s = 7; return () => (s = s * 16807 % 2147483647) / 2147483647; })(); for (const { geometry, material } of gs) { const m = new Instances(geometry, material, 170); for (let i = 0; i < 170; i++) { let x, z; do { x = (rnd() * 2 - 1) * 29; z = (rnd() * 2 - 1) * 22; } while (Math.abs(x) < 19.4 && Math.abs(z) < 13.2 && (Math.abs(x) < 15.5 && Math.abs(z) < 9.5 || Math.abs(z) < 3 || Math.abs(x) < 3) || Math.abs(z) < 2.6 || Math.abs(x) < 2.6); const k = .7 + rnd() * .8; m.add(x, 0, z, rnd() * 6.3, v3(k, k * (.7 + rnd() * .6), k)); } m.castShadow = false; m.frustumCulled = false; st.add(m); this.culls.push(new Cull(m, 1)); }
@@ -136,7 +138,7 @@ export class Camp {
   }
   frame(dt) {
     const cam = this.S.engine.camera; for (const c of this.culls) c.update(cam); { const s = this.sky?.parent ? this.sky : this.sky = this.S.engine.scene.getObjectByName('art-sky'); if (s) s.visible = Math.asin(clamp(-cam.matrixWorld.elements[9], -1, 1)) / D + cam.fov / 2 > -6; }          // 平常往下看，看不到天空就不畫
-    _fr.setFromProjectionMatrix(_mx.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse)); for (const [q, o] of this.far) { _sp.center.setFromMatrixPosition(o.matrixWorld); _sp.radius = 1.1; q.visible = _fr.intersectsSphere(_sp); }          // 火焰和燈籠字：看不到就不畫（光照常）
+    _fr.setFromProjectionMatrix(_mx.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse)); for (const [q, o] of this.far) { _sp.center.setFromMatrixPosition(o.matrixWorld); _sp.radius = 1.1; q.visible = _fr.intersectsSphere(_sp); } this.flames?.see(_fr, _sp);          // 火焰和燈籠字：看不到就不畫（光照常）
     if (this.shakeG > 0) { this.shakeG = Math.max(0, this.shakeG - dt); const a = this.shakeG * .14; this.granary.position.set(Math.sin(this.shakeG * 70) * a, 0, Math.cos(this.shakeG * 57) * a); }
     let sway = false; for (const k of G4) if (this.gates[k].on) sway = true;
     for (const k of G4) { const g = this.gates[k]; if (g.on) { g.t += dt; const p = .5 + .5 * Math.sin(g.t * 11); for (const m of g.face) if (m.emissive) m.emissiveIntensity = 1.1 + p * .9; g.lamp.rotation.z = Math.sin(g.t * 13) * .1 * Math.max(0, 1 - g.t * .5); g.lamp.scale.setScalar(g.size0 + .16 * Math.max(0, 1 - g.t * 3)); } }

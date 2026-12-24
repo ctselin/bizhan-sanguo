@@ -80,6 +80,57 @@ export function mergeGear(parts) {
   const big = L.slice().sort((a, b) => b.geometry.attributes.position.count - a.geometry.attributes.position.count)[0], own = o => parts.find(q => line(q) && q.geometry === o.geometry), keep = own(big); for (const o of L) if (o !== big) for (const q of [o, own(o)]) if (q) { q.removeFromParent(); parts.splice(parts.indexOf(q), 1); }
   for (const q of [big, keep]) if (q) { q.geometry = g; q.boundingSphere = q.boundingBox = null; q.frustumCulled = false; }
 }
+// ── 省繪製次數（畫面不變）──
+const line = o => o.userData.artOutline, near = (a, b) => a.elements.every((v, i) => Math.abs(v - b.elements[i]) < 1e-4), sameRig = (o, a) => o.isSkinnedMesh && near(o.bindMatrix, a.bindMatrix) && o.skeleton.bones.length === a.skeleton.bones.length && o.skeleton.bones.every((b, i) => b === a.skeleton.bones[i] && near(o.skeleton.boneInverses[i], a.skeleton.boneInverses[i]));
+// 把幾塊的頂點抄成一塊（只抄位置、外框方向、骨頭），臉和手的變形照現在的樣子定住。a 有給＝人身上的，掛在骨頭上的兵器也換算進來；twin＝雙面的布再抄一份反面
+function pack(M, a, smooth, twin) {
+  let n = 0, t = 0; const cnt = o => (o.geometry.index || o.geometry.attributes.position).count, dbl = o => twin && o.material.side === THREE.DoubleSide; for (const o of M) { n += o.geometry.attributes.position.count * (o.isInstancedMesh ? o.count : 1); t += cnt(o) * (dbl(o) ? 2 : 1) * (o.isInstancedMesh ? o.count : 1); }
+  const P = new Float32Array(n * 3), N = smooth && new Float32Array(n * 3), J = a && new Uint16Array(n * 4), W = a && new Float32Array(n * 4), I = new Uint32Array(t), v = new THREE.Vector3(), m = new THREE.Matrix4(), q = new THREE.Matrix4(), nm = new THREE.Matrix3(); let b = 0, k = 0;
+  for (const o of M) for (let r = 0; r < (o.isInstancedMesh ? o.count : 1); r++) {
+    const g = o.geometry, A = g.attributes, c = A.position.count, mp = g.morphAttributes.position, S = A.aSmooth || A.normal; let bone = -1; m.identity();
+    if (a && !o.isSkinnedMesh) { let z = o; while (z && !z.isBone) z = z.parent; bone = a.skeleton.bones.indexOf(z); o.updateWorldMatrix(true, false); m.copy(a.bindMatrix).invert().multiply(q.copy(a.skeleton.boneInverses[bone]).invert()).multiply(q.copy(z.matrixWorld).invert()).multiply(o.matrixWorld); } else if (!a) { m.copy(o.matrixWorld); if (o.isInstancedMesh) { o.getMatrixAt(r, q); m.multiply(q); } } nm.getNormalMatrix(m);
+    for (let i = 0; i < c; i++) {
+      v.fromBufferAttribute(A.position, i); if (mp) for (let j = 0; j < mp.length; j++) { const f = o.morphTargetInfluences[j]; if (f) { const d = mp[j], u = g.morphTargetsRelative ? 0 : 1; v.x += f * (d.getX(i) - u * A.position.getX(i)); v.y += f * (d.getY(i) - u * A.position.getY(i)); v.z += f * (d.getZ(i) - u * A.position.getZ(i)); } } v.applyMatrix4(m).toArray(P, (b + i) * 3);
+      if (N) v.fromBufferAttribute(S, i).applyMatrix3(nm).normalize().toArray(N, (b + i) * 3); if (a) for (let j = 0; j < 4; j++) { J[(b + i) * 4 + j] = bone < 0 ? A.skinIndex.getComponent(i, j) : j ? 0 : bone; W[(b + i) * 4 + j] = bone < 0 ? A.skinWeight.getComponent(i, j) : j ? 0 : 1; }
+    }
+    const e = cnt(o), at = i => b + (g.index ? g.index.getX(i) : i); for (let i = 0; i < e; i++) I[k++] = at(i); if (dbl(o)) for (let i = 0; i < e; i += 3) { I[k++] = at(i); I[k++] = at(i + 2); I[k++] = at(i + 1); } b += c;
+  }
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(P, 3)); if (N) g.setAttribute('aSmooth', new THREE.BufferAttribute(N, 3)); if (a) { g.setAttribute('skinIndex', new THREE.BufferAttribute(J, 4)); g.setAttribute('skinWeight', new THREE.BufferAttribute(W, 4)); } g.setIndex(new THREE.BufferAttribute(I, 1)); return g;
+}
+const skinned = (g, mat, a, name) => { const m = new THREE.SkinnedMesh(g, mat); m.name = name; m.userData.artOutline = m.userData.artSkip = true; m.frustumCulled = m.receiveShadow = m.castShadow = false; m.position.copy(a.position); m.quaternion.copy(a.quaternion); m.scale.copy(a.scale); a.parent.add(m); m.bind(a.skeleton, a.bindMatrix); return m; };
+// 只投影子的東西：材質平常關著，只有畫影子那一趟才打開，所以主畫面一次都不畫
+let SHADE = null;
+export function shadeMat(E) { if (SHADE) return SHADE; const m = SHADE = new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: false }), sm = E.renderer.shadowMap, was = sm.render; m.name = 'shade'; m.visible = false; sm.render = (...a) => { m.visible = true; try { was.apply(sm, a); } finally { m.visible = false; } }; return m; }
+/** 不會動的東西合成一塊專門投影子，本體就不用再各投一次 */
+export function shadeStatic(E, list) {
+  const M = list.filter(o => o.isMesh && o.castShadow); if (!M.length) return null; for (const o of M) o.updateWorldMatrix(true, false); const m = new THREE.Mesh(pack(M, null, false, true), shadeMat(E)); m.name = 'shade'; m.castShadow = true; m.receiveShadow = m.frustumCulled = false; m.userData.artSkip = true; for (const o of M) o.castShadow = false; return m;
+}
+/** 一個人（連身上不會拿掉的兵器）合成一塊投影子，輪廓一樣。換了衣服再叫一次就重做 */
+export function shadeBody(E, root) {
+  const old = root.userData.shade; if (old) { old.m.removeFromParent(); old.m.geometry.dispose(); for (const o of old.from) o.castShadow = true; root.userData.shade = null; } let a = null; const M = []; root.updateMatrixWorld(true); root.traverse(o => { if (o.isMesh && o.castShadow && o.visible && !line(o) && o.isSkinnedMesh) { a ||= o; if (sameRig(o, a)) M.push(o); } });
+  if (root.userData.shadeAll && a) root.traverse(o => { if (!o.isMesh || !o.castShadow || !o.visible || o.isSkinnedMesh || line(o)) return; let z = o; while (z && !z.isBone) z = z.parent; if (a.skeleton.bones.includes(z)) M.push(o); }); if (M.length < 2) return; const m = skinned(pack(M, a, false, true), shadeMat(E), a, 'shade'); m.castShadow = true; for (const o of M) o.castShadow = false; root.userData.shade = { m, from: M };
+}
+/** 身上每件衣服的外框合成一條（會變形的手、會換來換去的弩照舊自己畫）。換了衣服再叫一次就重做 */
+export function joinInk(root) {
+  const old = root.userData.ink; if (old) { old.m.removeFromParent(); old.m.geometry.dispose(); for (const o of old.from) o.layers.mask = 1; root.userData.ink = null; } let a = null; const M = [];
+  root.traverse(o => { if (!o.isSkinnedMesh || !line(o) || o.name === 'shade' || o.morphTargetInfluences?.length || !o.geometry.attributes.aSmooth) return; for (let p = o; p && p !== root; p = p.parent) if (!p.visible) return; a ||= o; if (sameRig(o, a) && o.material.uniforms?.uPx?.value === a.material.uniforms?.uPx?.value) M.push(o); }); if (M.length < 2) return;
+  const host = line(a) && a.parent.isMesh ? a.parent : a, m = skinned(pack(M, a, true), a.material, host, 'ink'); for (const o of M) o.layers.mask = 0; root.userData.ink = { m, from: M };
+}
+/** 兵器和布穗：本體材質不同（鐵、布）照舊分開畫，兩條外框合成一條 */
+export function joinPole(root) {
+  const L = [], n = o => o.geometry.attributes.position.count; root.updateMatrixWorld(true); root.traverse(o => { const c = o.isMesh && !o.isSkinnedMesh && !line(o) && o.visible && o.children.find(line); if (c) L.push(c); }); const a = L.sort((x, y) => n(y) - n(x))[0], M = L.filter(o => near(o.matrixWorld, a.matrixWorld) && o.geometry.attributes.aSmooth && !!o.geometry.index === !!a.geometry.index); if (M.length < 2) return;
+  const g = mergeGeometries(M.map(o => { const q = o.geometry.clone(); for (const k of Object.keys(q.attributes)) if (!['position', 'normal', 'aSmooth'].includes(k)) q.deleteAttribute(k); return q; })); if (!g) return; a.geometry = g; for (const o of M) if (o !== a) o.removeFromParent();
+}
+/** 手一直握著兵器，握拳的樣子不會變：直接定住，就能跟手臂合成一塊（外框也是） */
+export function settleGrip(root) {
+  root.traverse(o => { const D = o.morphTargetDictionary, A = o.geometry?.morphAttributes; if (!o.isSkinnedMesh || line(o) || D?.grip === undefined || Object.keys(D).length > 1 || !o.geometry.morphTargetsRelative) return; const g = o.geometry.clone(); for (const k of ['position', 'normal']) { const d = A[k]?.[D.grip], p = g.attributes[k]; if (d) for (let i = 0; i < p.count; i++) p.setXYZ(i, p.getX(i) + d.getX(i), p.getY(i) + d.getY(i), p.getZ(i) + d.getZ(i)); } g.morphAttributes = {}; for (const q of [o, ...o.children.filter(line)]) { q.geometry = g; q.morphTargetInfluences = q.morphTargetDictionary = undefined; } });
+}
+/** 幾處一樣的火焰一次畫完。火焰的著色器只認物件自己的位置，換成每一份的位置；對不上的畫風回傳 null，照舊一處一處畫 */
+export function joinFire(list) {
+  const a = list[0], s = a?.material.vertexShader; if (!s?.includes('modelMatrix') || list.some(o => o.material !== a.material || o.geometry !== a.geometry)) return null; const mat = a.material.clone(); mat.uniforms = a.material.uniforms; mat.vertexShader = s.replace(/void\s+main\s*\(\s*\)\s*\{/, x => x + 'mat4 artM=modelMatrix*instanceMatrix;').replace(/\bmodelMatrix\b(?!\*instanceMatrix)/g, 'artM');
+  const m = new THREE.InstancedMesh(a.geometry, mat, list.length); m.name = 'fires'; m.renderOrder = a.renderOrder; m.frustumCulled = m.castShadow = m.receiveShadow = false; m.userData.kind = 'fire'; m.userData.artSkip = true; const at = list.map(o => { o.updateWorldMatrix(true, false); const w = o.matrixWorld.clone(), p = new THREE.Vector3().setFromMatrixPosition(w); o.removeFromParent(); return { w, p }; }).sort((x, y) => x.p.z - y.p.z);
+  return { m, see(fr, sp) { let n = 0; for (const o of at) { sp.center.copy(o.p); sp.radius = 1.1; if (fr.intersectsSphere(sp)) m.setMatrixAt(n++, o.w); } m.count = n; m.visible = n > 0; m.instanceMatrix.needsUpdate = true; } };
+}
 /** 打碎的木片、陶片：最多 8 塊，頂點直接算好放進同一個網格，一次繪製。每塊是 { k 第幾種, m 位置和角度 } */
 export class Bits {
   constructor(list, cap = 8) {

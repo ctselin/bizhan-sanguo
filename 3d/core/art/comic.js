@@ -14,11 +14,31 @@ const presets = {
   night: { sun: [235, 47], sunCol: '#a9c8ff', sunI: .8, hemi: '#ffffff', gnd: '#ffffff', hemiI: 0, zen: '#070d38', mid: '#123a86', hor: '#2f76c0', cloud: '#5a8ad8', cloudD: '#24489c', cloudS: '#101c58', cloudA: 1, fog: '#173a86', fogSun: '#3a6ac0', fogD: .006, fogH: .06, fogPow: 4, lit: [1.18, 1.12, 1.04], sh1: [.62, .62, .90], env: [.09, .26, .66, .86], rim: '#8fe4ff', sil: 1, torch: .46, rays: .25, bloomT: 1.05, star: 1 },
 };
 
+// 鬍髮設定：節點名「xx_hair」的 xx 找這張表，加人只要加一行；沒寫的用 _（材質要叫 hair_cel）。顏色就是畫面上看到的顏色。
+//   ink 束和束中間的線、dark 背光面、base 受光面、hi 束上的亮片；n 每格貼圖幾束（越大越細）、len 一束多長（越大越短）、gap 黑縫多寬（0～1）
+//   long: true ＝長而直的黑髮，近黑底加三條固定位置的亮線（關羽專用，位置在下面的 HL）
+const HAIR = {
+  _: { ink: '#0c0c10', dark: '#2b2b3a', base: '#3e3e50', hi: '#4c4c62', n: 3, len: 1.1, gap: .34 },
+  guanyu: { long: true },
+  zhangfei: { ink: '#0c0c0e', dark: '#30303e', base: '#424253', hi: '#4e4e62', n: 3, len: 1.1, gap: .36 },
+  chengyuanzhi: { ink: '#0a0a0c', dark: '#26262b', base: '#36363c', hi: '#46464e', n: 4, len: 1.1, gap: .36 },
+  dengmao: { ink: '#0c0b0b', dark: '#2c2928', base: '#3d3836', hi: '#4d4744', n: 4, len: 1.0, gap: .36 },
+  bocai: { ink: '#0c0c0e', dark: '#38383f', base: '#4f4f58', hi: '#8c8c96', n: 4, len: 1.0, gap: .32 },
+  hero: { ink: '#3a1a06', dark: '#b8771f', base: '#e9b840', hi: '#ffdf86', n: 3, len: 1.1, gap: .26 },          // 金髮（主角髮色還沒定，換色只改這一行）
+  brown: { ink: '#2a160c', dark: '#8a5a34', base: '#c08a55', hi: '#deb07a', n: 3, len: 1.1, gap: .28 },         // 淺棕，備用
+  auburn: { ink: '#260c08', dark: '#742c18', base: '#a84a28', hi: '#cc6e40', n: 3, len: 1.1, gap: .28 },        // 紅棕，備用
+};
+const HAIR_P = `uniform vec3 uHr[4];uniform vec4 uHn;
+float lf(float X,float y,float s,float g,out vec2 h){float c=floor(X),r=fract(sin(c*12.99+s)*43758.5),Y=y+r*.4+s,k=floor(Y),t=Y-k,q=fract(sin((c+k*7.)*78.2+s)*9631.3),x=(X-c-.5)*2.+(q-.5)*1.5*(t-.3)*(t+.2);h=vec2(x+(q>.5?-.24:.24),t);return 2.88*pow(t,.6)*(1.-t)*(1.12-.24*q)-g-abs(x);}
+vec2 tuft(vec2 p,float d){float X=p.x*uHn.x,y=p.y*uHn.y,w=fwidth(X)*2.+.01,g=uHn.z+d;vec2 a,b;float A=lf(X,y,0.,g,a),B=lf(X+.5,y,.5,g,b);b=A>-.09?a:b;float e=A>-.09?A:B,o=smoothstep(.45,1.5,w),l=max(smoothstep(.02,.02+w,abs(b.x)-.03),smoothstep(.55,.35,b.y));
+ return vec2(mix(smoothstep(-w*.6,w*.6,e)*l,.66-d,o),smoothstep(-w,w,.20*(1.-pow(abs(b.y-.40)/.26,2.))-abs(b.x*.8+(b.x>0.?-.34:.34)))*(1.-o));}`;
 const INK = 'vec3(0.)';
 // 皮膚：貼圖是什麼色，亮面在畫面上就是什麼色（先把後製加的飽和和對比扣回來）；暗面用固定倍率乘。時間的光色只留一點點，不會發橘
 const SKIN = 'float lm=dot(diffuseColor.rgb,vec3(.3,.59,.11)),mx=max(diffuseColor.r,max(diffuseColor.g,diffuseColor.b));diffuseColor.rgb=pow(max(mix(vec3(lm),diffuseColor.rgb,.838),1e-4),vec3(.926))*mix(vec3(.92),vec3(.889,.888,.863),smoothstep(.05,.35,1.-min(diffuseColor.r,min(diffuseColor.g,diffuseColor.b))/(mx+1e-4)));';
 const SKIN_L = 'const vec3 LW=vec3(.3,.59,.11);tl=mix(vec3(1.),uLit/dot(uLit,LW),.18);t1=vec3(.524,.480,.459)*mix(vec3(1.),uSh1/dot(uSh1,LW),.12);';
 // ART_CUT：給別的檔案認的記號（樹、敵人擋住主角時用乾淨切邊，不用點陣）
+const unS = v => { let a = 0, b = 1; for (let i = 0; i < 22; i++) { const m = (a + b) / 2; if (m + (m * m * (3 - 2 * m) - m) * .3 < v) a = m; else b = m; } return a; };   // 設定表的顏色 → 後製（對比、飽和）之前的數值，畫面上才會剛好是表裡的顏色
+const onScreen = h => { const n = parseInt(h.slice(1), 16), c = [n >> 16, n >> 8 & 255, n & 255].map(x => unS(x / 255)), l = c[0] * .3 + c[1] * .59 + c[2] * .11; return new THREE.Vector3(...c.map(x => { const v = Math.max(l + (x - l) / 1.16, 0); return (v <= .04045 ? v / 12.92 : ((v + .055) / 1.055) ** 2.4) / 1.01 + .010; })); };
 const PARS = `
 #define ART_CUT
 #define HL(X,Y,H,K,W) (((W)*(1.-(vO.y-(Y))/(H)*(vO.y-(Y))/(H))-abs(vO.x-(X)-(vO.y-(Y))*(K)-sin(vO.y*30.)*.004))*200.)
@@ -38,18 +58,22 @@ if(receiveShadow){DirectionalLightShadow S=directionalLightShadows[0];getShadow(
 `;
 // 人物：平塗亮面＋平塗暗面＋純黑，黑和暗面之間用一排由粗到細的斜線接過去。光的方向用「鏡頭側上方、太陽那一邊」，逆光也有立體感。
 // 背光那側壓一道窄的冷色反光（英雄漫畫常見的雙側光）。
+// sk 是皮膚（用貼圖原色認：橘、帶一點藍），畫面上是一般小麥色，暗面是暖棕色
+const CROWD = clean => (clean ? 'float mxc=max(base.r,max(base.g,base.b))+1e-4;' : 'float mxc=max(base.r,max(base.g,base.b))+1e-4,ym=ls(.45,.62,(min(base.r,base.g)-base.b)/mxc)*ls(.10,.30,mxc),tn=ls(.09,.03,base.b/mxc)*step(1.45,vO.y)*ls(.06,.2,mxc),bt=ls(.74,.80,vO.y)*ls(1.47,1.43,vO.y)*ls(.46,.40,abs(vO.x));base*=mix(vec3(1.05),vec3(1.50,1.16,.40),ls(.05,.40,(base.r-base.b)/mxc)*ls(.03,.12,mxc)*bt);ym=max(ym,tn);float hd=max(ls(1.45,1.49,vO.y),ls(.40,.48,abs(vO.x)))*(1.-ym);base=mix(base,mix(vec3(dot(base,vec3(.3,.59,.11))),base,.62)*1.25,hd);base=mix(base,vec3(.95,.62,.045)*(.55+.45*mxc),ym*.8);mxc=max(base.r,max(base.g,base.b))+1e-4;') + `base*=(mxc<.42?mxc:.80-.1444/(mxc-.04))/mxc;
+float sr=gRaw.r+1e-4,sk=ls(.06,.11,gRaw.b/sr)*ls(.44,.36,gRaw.b/sr)*ls(.30,.37,gRaw.g/sr)*ls(.68,.60,gRaw.g/sr)*ls(${clean ? '.30,.42' : '.07,.16'},gRaw.r)*max(ls(1.42,1.47,vO.y),ls(.27,.33,abs(vO.x)));if(sk>0.){vec4 diffuseColor=vec4(gRaw*${clean ? '.96' : 'mix(1.,min(2.2,.78/sr),.8)'},1.);${SKIN}base=mix(base,diffuseColor.rgb,sk);}`;
+const CROWD_L = `if(sk>0.){vec3 a0=tl,b0=t1;${SKIN_L}tl=mix(a0,tl,sk);t1=mix(b0,t1,sk);}`;
 const CHAR = (o, k) => `
 vec3 Nv=normalize(mix(nonPerturbedNormal,normal,${k.nm || '.30'})),Nw=inverseTransformDirection(Nv,viewMatrix),Vw=normalize(cameraPosition-vW);vec3 base=diffuseColor.rgb;float nl=dot(Nw,uSun),nv=saturate(dot(Nw,Vw));${SHADOW}
-${o.crowd ? 'float mxc=max(base.r,max(base.g,base.b))+1e-4,ym=ls(.45,.62,(min(base.r,base.g)-base.b)/mxc)*ls(.10,.30,mxc),tn=ls(.09,.03,base.b/mxc)*step(1.45,vO.y)*ls(.06,.2,mxc),bt=ls(.74,.80,vO.y)*ls(1.47,1.43,vO.y)*ls(.46,.40,abs(vO.x));base*=mix(vec3(1.05),vec3(1.50,1.16,.40),ls(.05,.40,(base.r-base.b)/mxc)*ls(.03,.12,mxc)*bt);ym=max(ym,tn);float hd=max(ls(1.45,1.49,vO.y),ls(.40,.48,abs(vO.x)))*(1.-ym);base=mix(base,mix(vec3(dot(base,vec3(.3,.59,.11))),base,.62)*1.25,hd);base=mix(base,vec3(.95,.62,.045)*(.55+.45*mxc),ym*.8);mxc=max(base.r,max(base.g,base.b))+1e-4;base*=(mxc<.42?mxc:.80-.1444/(mxc-.04))/mxc;' : ''}float jj=0.;vec3 ng0=nonPerturbedNormal;${k.pre || ''}
+${o.crowd ? CROWD(k.clean) : ''}float jj=0.;vec3 ng0=nonPerturbedNormal;${k.pre || ''}
 float fr=uPj*.9/length(vViewPosition),near=smoothstep(.15,.34,fr),sml=(1.-smoothstep(.10,.24,fr))*mix(.6,1.,uSil),sd=clamp((viewMatrix[0].x*uSun.x+viewMatrix[1].x*uSun.y+viewMatrix[2].x*uSun.z)*5.,-1.,1.),nk=Nv.x*sd*.84+Nw.y*.49+nv*.21+jj+(artO.r-.86)*.7;
-float la=st(${k.t1 ?? '.02'},nl+jj)*gSh,lb=st(${k.t2 ?? '.12'},nk);vec3 tl=uLit,t1=uSh1;${k.tint || ''}
+float la=st(${k.t1 ?? '.02'},nl+jj)*gSh,lb=st(${k.t2 ?? '.12'},nk);vec3 tl=uLit,t1=uSh1;${o.crowd ? CROWD_L : k.tint || ''}
 float oc=0.;${k.gear ? '' : OCC(o)}
 base*=1.+sml*.28;base+=max(0.,.10-dot(base,vec3(.3,.59,.11)))*sml*vec3(1.1,.95,.95);t1=mix(t1,tl*.72,sml*.6);vec3 artOut=base*mix(t1,mix(mix(t1,tl,${o.crowd ? '.80' : k.mid || '.60'}),tl,la),lb);${k.spec || ''}
 ${k.spec || k.nohi ? '' : `artOut=mix(artOut,artOut*1.16+base*.10,st(.90,Nw.y*.62+Nv.x*sd*.62+nv*.24)*la*lb*(1.-uSil*.5));`}
 float fw=0.;if(uSil>.02){${FIRE_C(k)}}
 float ik=1.-st(${k.tb ?? '-.32'}-uSil*.14,nk+la*.12-oc*(1.-uSil*${o.crowd ? '.75' : '.35'})*(1.-.8*sml)+sml*${kind0(o)}${o.crowd ? '+max(ls(1.45,1.49,vO.y)*.40,ls(.60,.68,abs(vO.x))*1.6)' : ''}+(hatch(ng0.y*1.3)-.5)*${k.hw ?? '.30'}*near);artOut=mix(artOut,${INK},ik*(1.-fw*.45*uSil)*${k.ink ?? '1.'});
 ${o.crowd ? '' : `if(uSil>.01){float ng=saturate(dot(ng0,normalize(vViewPosition)));artOut=mix(artOut,base*.85+.05,uSil*st(.70,1.-ng)*smoothstep(.0015,.008,fwidth(ng))*uRim*.7);}`}
-${o.crowd ? 'if(uSil>.01)artOut+=uSil*base*st(.80,Nw.y+(1.-nv)*.45)*.35;' : ''}
+${o.crowd ? 'if(uSil>.01)artOut+=uSil*base*st(.80,Nw.y+(1.-nv)*.45)*.35;artOut*=min(1.,1./(max(artOut.r,max(artOut.g,artOut.b))+1e-4));' : ''}
 artOut+=totalEmissiveRadiance;`;
 const OCC = o => !o.map ? '' : o.face ? 'oc=.95*ls(1.525,1.49,vO.y);' : `{float ax=abs(vO.x),sx=vO.x>=0.?1.:-1.,inw=-vON.x*sx,dn=-vON.y,T=step(ax,.30);
 oc=ls(.15,.6,inw)*step(vO.y,.98)*.55;
@@ -72,9 +96,10 @@ function material(kind, o, U, A) {
   const det = o.pattern && o.pattern !== 'wave' ? o.pattern : kind === 'water' || kind === 'hair' ? 'cloth' : kind, col = new THREE.Color(o.color ?? ((o.vertexColors && !o.splat) || o.map ? '#ffffff' : KIND[kind] || KIND.cloth));
   const m = new THREE.MeshToonMaterial({ color: col, map: o.map || (o.leaf ? leafTex('cel') : null), vertexColors: !!o.vertexColors, side: o.side ?? (o.blade || o.leaf || o.wave ? THREE.DoubleSide : THREE.FrontSide), transparent: !!o.transparent, opacity: o.opacity ?? 1 });
   if (o.emissive) { m.emissive.set(o.emissive); m.emissiveIntensity = o.emissiveIntensity ?? 1; } if (o.leaf) m.alphaTest = .5;
-  m.userData.u = { ...flash, uDetail: { value: detailTex(det) }, uScale: { value: o.scale || SCALE[det] || 4 }, uRim: { value: o.rim ? o.wave ? .4 : 1 : 0 } };
-  const clean = !!(o.rim && o.map && !o.crowd && !o.nrm && !o.orm);   // 新角色：貼圖已經是定案的平塗色和內線，照原色用
-  const VIV = clean ? '' : `float lm=dot(diffuseColor.rgb,vec3(.3,.59,.11));diffuseColor.rgb=max(mix(vec3(lm),diffuseColor.rgb,${kind === 'skin' ? '.92' : o.rim && o.map ? '1.45' : kind === 'ground' ? '1.0' : '1.25'}),0.);`, f = { pars: PARS, shadow: 'crisp', albedo: VIV }, k = {}, fold = kind === 'cloth' && o.rim && !o.map && !o.crowd && o.side === THREE.DoubleSide;
+  const hs = o.band && HAIR[o.hair || '_'], tuft = hs && !hs.long;
+  m.userData.u = { ...flash, ...(tuft ? { uHr: { value: [hs.ink, hs.dark, hs.base, hs.hi].map(onScreen) }, uHn: { value: new THREE.Vector4(hs.n, hs.len, hs.gap, 0) } } : {}), uDetail: { value: detailTex(det) }, uScale: { value: o.scale || SCALE[det] || 4 }, uRim: { value: o.rim ? o.wave ? .4 : 1 : 0 } };
+  const clean = !!(o.rim && o.map && !o.nrm && !o.orm);   // 新角色：貼圖已經是定案的平塗色和內線，照原色用
+  const VIV = clean ? '' : `float lm=dot(diffuseColor.rgb,vec3(.3,.59,.11));diffuseColor.rgb=max(mix(vec3(lm),diffuseColor.rgb,${kind === 'skin' ? '.92' : o.rim && o.map ? '1.45' : kind === 'ground' ? '1.0' : '1.25'}),0.);`, f = { pars: PARS, shadow: 'crisp', albedo: VIV }, k = { clean }, fold = kind === 'cloth' && o.rim && !o.map && !o.crowd && o.side === THREE.DoubleSide;
   k.env = !o.rim && !o.crowd && kind !== 'skin' && kind !== 'fire';
   if (kind === 'ground') { f.shadow = 'crispCt'; k.ct = true; k.tint = 't1*=mix(.46,.95,uSil);'; f.albedo = `vec4 g1=texture2D(uNoise,vW.xz*.021),g2=texture2D(uNoise,vW.xz*.11+.3),g3=texture2D(uNoise,vW.xz*.35);float g=${o.splat ? 'vColor.r+(g2.g-.5)*mix(.5,.22,uSil)' : 'mix(g1.r*.7+g2.g*.45,g1.r*1.0+g2.g*.12,uSil)-.02'}+(g3.b-.5)*mix(.07,.02,uSil);${VIV}vec3 sand=diffuseColor.rgb;
 diffuseColor.rgb*=mix(1.,.80,st(.5,smoothstep(.44,.70,g2.r+(g3.g-.5)*.14)*(1.-uSil)));
@@ -94,13 +119,21 @@ vec3 gr=vec3(.19,.27,.09),gr2=vec3(.27,.36,.13);diffuseColor.rgb=mix(diffuseColo
     if (kind === 'metal') { k.pre = 'float mv=Nv.y*.8+Nv.x*.45+.1;jj=.08;'; k.spec = `float s1=st(.55,mv)*(1.-st(.74,mv)),s2=st(.82,mv)*(1.-st(.86,mv)),bk=st(.02,mv)*(1.-st(.20,mv));artOut=mix(artOut,artOut*.10+${INK},bk*${o.rim ? '.30' : '.85'});artOut=mix(artOut,mix(vec3(1.),uLit,.3)*(base*.35+.70),(s1+s2)*(.45+.55*la)*${o.pattern ? '.35*st(.5,aD.a)' : '.80'});`; if (o.rim) { k.gear = true; k.tb = '-9.'; k.tint = 't1=max(t1,tl*.40);'; } else k.tb = '-.45'; }
     if (kind === 'hair') { k.nm = '.10'; f.nrmV = '{float hw=smoothstep(1.55,1.62,position.y);objectNormal=normalize(mix(objectNormal,normalize((position-vec3(0.,1.60,-.02))*vec3(1.1,.9,1.)),hw*.8));}'; k.pre = 'vec3 vo=normalize(vON);float an=atan(vo.x,vo.z),lk=sin(an*' + (o.band ? '9.' : '5.') + '+vO.y*7.);base=mix(' + (clean ? 'base*mix(.35,1.05,smoothstep(.02,.09,dot(base,vec3(.34))))' : 'mix(base*.45,vec3(.016,.014,.024),.65)') + ',vec3(.045,.045,.085),1.-smoothstep(.10,.24,uPj*.9/length(vViewPosition)));'; k.t2 = '.30'; k.tb = '-9.';
       k.spec = 'float hb=Nw.y*.80+Nv.x*sd*.34+Nv.z*.34;float ring=st(.66+lk*.03,hb)*(1.-st(.79+lk*.05,hb)),sx=vO.x*31.+sin(vO.y*24.)*.40+.5,hq=(vO.y-1.352-(fract(floor(sx)*.618)-.5)*.085)/.090;' + (o.band ? 'ring=vO.z>.03?st(0.,HL(.020,1.405,.085,.20,.0045)):vO.z<-.03?max(st(0.,HL(-.052,1.430,.095,.30,.0065)),st(0.,HL(.046,1.405,.075,.30,.0050))):0.;' : 'ring=mix(st(.13,(1.-2.*abs(fract(sx)-.5))*.5-hq*hq*.38)*step(.0,vO.z)*lb,ring,step(1.62,vO.y));') + 'artOut=mix(artOut,vec3(.135,.165,.27)*(.6+.5*uLit),ring*.95);'; }
+    // 一片一片的髮束：貼圖座標橫向是束寬、直向是髮根到髮尾（所有新頭都照這個規矩），花紋在這裡畫，貼圖不必改
+    if (tuft) { f.pars += HAIR_P; k.pre = 'base=uHr[2];'; k.t2 = '.10';
+      k.spec = 'vec2 hq=vec2(vMapUv.x*15.36,(vMapUv.y-.664)*2.977),hf=tuft(hq,.10*(1.-la*lb));hf.x*=smoothstep(.02,.07,hq.y);vec3 hw=mix(vec3(1.),uLit/dot(uLit,vec3(.3,.59,.11)),.18);artOut=mix(uHr[0],mix(uHr[1],mix(uHr[2],uHr[3],hf.y)*hw,la*lb),hf.x);'; }
     if (o.rim && o.orm && !['metal', 'hair', 'skin'].includes(kind)) k.spec = `float mt=st(.5,artO.b);if(mt>.01){float mv=Nv.y*.8+Nv.x*.45*(sd>0.?1.:-1.)+.1,s1=st(.58,mv)*(1.-st(.74,mv));artOut=mix(artOut,mix(vec3(1.),uLit,.3)*(base*.5+.45),s1*mt*(.40+.45*la)*.75);}`;
-    // 新角色整件衣服一張貼圖：用顏色認出金邊（黃、不帶藍）和甲片（暗的靛色），各給一條乾淨亮帶
-    if (clean && kind === 'cloth') k.spec = `float gd=step(base.b,base.r*.22)*step(base.r*.34,base.g)*step(.30,base.r),ar=step(base.r*1.45,base.b)*step(base.g*1.3,base.b)*step(base.b,.24);if(gd+ar>.5){float mv=Nv.y*.8+Nv.x*.45*(sd>0.?1.:-1.)+.1,s1=st(.56,mv)*(1.-st(.72,mv));artOut=mix(artOut,mix(uLit,vec3(1.),.5)*(base*1.1+mix(.10,.42,gd)),s1*(.35+.5*la));}`;
+    // 新角色整件衣服一張貼圖：用顏色認出金邊（黃、帶一點點藍；完全不帶藍的赭黃、正黃是布）和甲片（暗的靛色），各給一條乾淨亮帶
+    if (clean && !o.crowd && kind === 'cloth') k.spec = `float gd=step(base.b,base.r*.22)*step(base.r*.036+max(.45-base.r,0.)*.075,base.b)*step(base.r*.34,base.g)*step(.30,base.r),ar=step(base.r*1.45,base.b)*step(base.g*1.3,base.b)*step(base.b,.24);if(gd+ar>.5){float mv=Nv.y*.8+Nv.x*.45*(sd>0.?1.:-1.)+.1,s1=st(.56,mv)*(1.-st(.72,mv));artOut=mix(artOut,mix(uLit,vec3(1.),.5)*(base*1.1+mix(.10,.42,gd)),s1*(.35+.5*la));}`;
     if (kind === 'wood') { k.tb = '-.46'; if (o.rim) { k.gear = true; k.tb = '-.80'; } if (!o.rim) k.tint = 't1=mix(t1,tl,.22);'; } if (kind === 'cloth' && !o.rim) k.tb = '-.60';
     if (kind === 'stone') { k.t1 = '.1'; k.tb = '-.52'; k.pre = 'jj=(texture2D(uNoise,vO.xy*.4+vO.z*.3).g-.5)*.2;'; }
     if (o.far) { k.pre = 'jj=(texture2D(uNoise,vec2(atan(vW.x,vW.z)*2.,vW.y*.01)).g-.5)*.6;'; k.t1 = '.2'; k.spec = ''; k.tb = null; k.env = false; f.albedo = 'diffuseColor.rgb=mix(dot(diffuseColor.rgb,vec3(.4))*vec3(.62,.58,1.),uFog,.42)*mix(1.,.5,uSil);'; k.tint = 't1=mix(t1,tl,.35);'; }
   }
+  if (o.crowd && o.rim) { f.pars += 'vec3 gRaw=vec3(0.);'; f.albedo = `gRaw=diffuseColor.rgb;
+#if defined(USE_COLOR)||defined(USE_COLOR_ALPHA)||defined(USE_INSTANCING_COLOR)||defined(USE_BATCHING_COLOR)
+gRaw/=max(vColor.rgb,vec3(1e-3));
+#endif
+` + (f.albedo || ''); }
   f.light = LIGHT(o, k);
   if (!o.transparent) { const none = (o.hero && !o.rim) || ['ground', 'water'].includes(kind), K = { skin: .13, cloth: .37, leather: .61, metal: .83, wood: .29, stone: .52, foliage: .71, hair: .95 }[kind] || .4;
     if (o.rim && !none) { f.vary = (f.vary || '') + 'varying float vId;'; f.vert = (f.vert || '') + `
@@ -111,7 +144,7 @@ vId=${(1.2 + K).toFixed(2)};
 #endif
 vId+=.2*smoothstep(.2,.5,abs(position.x))*step(.7,position.y)+.1*clamp(position.x*8.,-1.,1.)*smoothstep(.95,.5,position.y);`; }
     f.post = o.far ? 'gl_FragColor.a=.42;' : o.blade ? 'gl_FragColor.a=-.5;' : none ? 'gl_FragColor.a=0.;' : o.rim ? (o.hero && !fold ? 'gl_FragColor.a=vId*step(uInkW,.85);' : 'gl_FragColor.a=vId;') : `float id=abs(fract(vI*3.7+${K}*.5${o.vertexColors ? '+floor(dot(vColor.rgb/(max(vColor.r,max(vColor.g,vColor.b))+.03),vec3(1.1,2.3,3.1))*1.6+.5)*.137' : ''}${o.hard ? '+floor(dot(abs(vON),vec3(1.,2.,3.))+.5)*.21' : ''})*2.-1.);gl_FragColor.a=(.15+.75*id)*exp(-max(length(vViewPosition)-5.,0.)*.075)${kind === 'foliage' ? '*(.22-.2*uSil)' : ''};`; }
-  return patch(m, U, { ...o, world: kind === 'ground' || o.world }, f, 'comic' + kind + det + (o.leaf ? 'L' : '') + (o.hero ? 'H' : '') + (o.hard ? 'E' : '') + (fold ? 'F' : '') + (clean ? 'N' : '') + (o.vertexColors ? 'V' : ''));
+  return patch(m, U, { ...o, world: kind === 'ground' || o.world }, f, 'comic' + kind + det + (o.leaf ? 'L' : '') + (o.hero ? 'H' : '') + (o.hard ? 'E' : '') + (fold ? 'F' : '') + (clean ? 'N' : '') + (o.vertexColors ? 'V' : '') + (tuft ? 'T' : ''));
 }
 
 // 主角、武將的外框：模型背面沿平滑法線往外推。背光側和下緣粗、受光側細，像沾墨水筆畫的
@@ -166,7 +199,7 @@ vec2 cu=vec2(a*2.+uTime*.0006,h/.62);if(cu.y>0.&&cu.y<1.){vec2 k=texture2D(uClou
 c=mix(c,uFog*1.02,exp(-hh*26.)*.55);if(h<0.)c=uFog;`;
 
 const col = () => new THREE.Color(), vec = () => new THREE.Vector3(), _l = new THREE.Vector3(), _x = new THREE.Vector3();
-export default makeArt({
+const ART = makeArt({
   name: 'cel', look: 'comic', alphaId: true, nrm: .8, presets, material, outline, uniforms: { uZen: col(), uMid: col(), uHor: col(), uCloud: col(), uCloudD: col(), uCloudS: col(), uCloudA: 1, uStar: 0, uClouds: null, uLit: vec(), uSh1: vec(), uEnv: new THREE.Vector4(), uRimC: col(), uPat: 7, uPj: 2.7, uInkW: 1, uInkS: new THREE.Vector2(.52, 1), uInkD: new THREE.Vector2(.7, .7) },
   palette: { inkLine: '#07060c', inkLineHorse: '#1f5cff', inkLineNight: '#d8e6ff', inkLineHorseNight: '#6aa8ff', inkSplash: ['#07060c', '#1a1430', '#3a2c60'], ghostOk: '#0a0818', ghostBad: '#ff1f2e', danger: '#ff1f2e', dangerFill: .36, weak: '#ffe000', text: '#ffffff', textEdge: '#07060c', accent: '#ff5a14', gold: '#ffc61a', fog: '#173a86', spark: ['#ffffff', '#ffe000', '#ff5a14'], fire: ['#fff08a', '#ff7a14', '#e01a14'], dust: '#a8987c', smoke: '#2a2038', slash: '#ffffff', hit: '#ffffff', ink: '#07060c', good: '#ffd21a', bad: '#ff1f3a', ui: '#ffffff', uiBg: '#10142c', blend: 'normal',
     fx: { spark: '#fff3b0', sparkLow: '#ff9a1f', cut: '#ffffff', cutLow: '#ffb52e', slash: ['#ffffff', '#ffc23a', '#ffc23a'], slashHeavy: ['#ffffff', '#ff8a1f', '#ff8a1f'], ink: ['#000000', '#1a1418'], dust: ['#e8c8a0', '#b08560'], smoke: ['#5a4a48', '#1c1618'], fire: ['#ffc21f', '#f04a12'], line: '#000000', heal: ['#d8ffd0', '#35c060'], gold: ['#fff0a0', '#ffb01f'], wind: ['#ffffff', '#e8d8c0'], crack: '#000000', crackGlow: '#ffa01f', metal: '#b8bcc8', wood: '#8a5432', stone: '#8a7f78', cloth: '#c63528', ghost: ['#ffd23a', '#c63528'], text: ['#fff8e6', '#000000'], amb: '#7a6a68' } },
@@ -186,3 +219,7 @@ c+=texture2D(tB,u).rgb;c=toS(clamp((c-.010)*1.01,0.,1.));float l=dot(c,vec3(.3,.
 if(uHit.z>.03){float an=atan(hc.y,hc.x);float r=texture2D(uNoise,vec2(an*1.9,floor(uTime*20.)*.13)).b;float ln=smoothstep(.62,.7,r)*smoothstep(.28,.75,hl)*uHit.z;c=mix(c,vec3(.02),ln*.85);}
 gl_FragColor=vec4(c,1.);`,
 });
+// 鬍髮照節點名找設定（xx_hair），換美術重做材質時也認得
+const apply0 = ART.apply;
+ART.apply = (root, opt = {}) => { if (opt.character) root.traverse(o => { if (!o.isMesh || o.userData.artOutline) return; const w = (o.name.match(/([a-z0-9]+)_hair/i)?.[1] || '').toLowerCase(); if (!/hair/i.test(o.name)) return; const hair = HAIR[w] ? w : undefined; o.userData.artOpts = { ...o.userData.artOpts, hair }; for (const m of [].concat(o.material)) if (m.userData?.opts) m.userData.opts = { ...m.userData.opts, hair }; }); return apply0(root, opt); };
+export default ART;

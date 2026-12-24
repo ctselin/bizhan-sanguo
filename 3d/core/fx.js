@@ -83,7 +83,7 @@ void sim(float t,vec4 a0,vec4 a1,vec4 a2,float rad,out vec3 P,out vec3 W,out flo
   else{ P.xz+=v.xz*ix; if(kd>.01){float vt=g/kd;P.y+=vt*t+(v.y-vt)*ix;W.y=vt+(v.y-vt)*ex;}else{P.y+=v.y*t+.5*g*t*t;W.y=v.y+g*t;} }
 }`;
 const FOG_V = 'varying float vF; uniform vec3 uFogP; float fogA(float z){return uFogP.z>0.?1.-exp(-uFogP.z*uFogP.z*z*z):(uFogP.y>0.?smoothstep(uFogP.x,uFogP.y,z):0.);}';
-// 同一種混合同時做「發光」(add=1) 和「遮蓋」(add=0)：煙、墨、火花可以在同一個 draw call。輸出的 alpha 不動（美術後製要用）
+// 同一種混合同時做「發光」(add=1) 和「遮蓋」(add=0)：煙、墨、火花可以在同一個 draw call。畫布的 alpha 平常不動（美術後製要用），例外見建構子的 wipe
 const OUT = `uniform float uGain;
 vec3 disp(vec3 c){gl_FragColor=vec4(c*uGain,1.);
 #include <tonemapping_fragment>
@@ -401,15 +401,18 @@ class FX {
     this.scene = scene; this.camera = camera; this.style = st; this.art = art; this.opt = opt; this.font = opt.font || p.font || FONT; this.t = 1; this.rt = 0; this.wt = 0; const L = this.pal = {...DEF[st], ...p}; this.gy = 0; this.onPunch = null; this.own = [];
     const U = this.U = {uT: {value: 1}, uW: {value: 0}, uFps: {value: L.fps}, uGain: {value: 1}, uLit: {value: 1}, uMap: {value: makeAtlas(st)}, uNoise: {value: makeNoise()}, uCrack: {value: makeCrack(st)}, uFog: {value: new THREE.Color()}, uFogP: {value: v3()}, uSun: {value: v3(...L.sun).normalize()}}, cu = (k, c) => { U[k] = {value: v3(...rgb(c))}; };
     cu('uS0', L.smoke[0]); cu('uS1', L.smoke[1]); cu('uLine', L.line); cu('uCr', L.crack); cu('uGl', L.crackGlow); cu('uSunC', L.sunCol); cu('uAmb', L.amb); cu('uFire', L.fire[1]); for (let i = 0; i < 3; i++) { cu('uA' + i, L.slash[i]); cu('uB' + i, L.slashHeavy[i]); }
-    const def = {[st.toUpperCase()]: '', ...(art?.look === 'comic' ? {COMIC: ''} : {})}, mat = (v, f, {u, ...o} = {}) => { const m = new THREE.ShaderMaterial({vertexShader: v, fragmentShader: f, defines: {...def}, transparent: true, depthWrite: false, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor, blendSrcAlpha: THREE.ZeroFactor, blendDstAlpha: art?.look === 'comic' ? THREE.OneMinusSrcAlphaFactor : THREE.OneFactor, side: THREE.DoubleSide, forceSinglePass: true, toneMapped: st === 'real', ...o}); m.uniforms = {...U, ...(u || {})}; this.own.push(m); return m; };
+    const def = {[st.toUpperCase()]: '', ...(art?.look === 'comic' ? {COMIC: ''} : {})}, mat = (v, f, {u, ...o} = {}) => { const m = new THREE.ShaderMaterial({vertexShader: v, fragmentShader: f, defines: {...def}, transparent: true, depthWrite: false, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor, blendSrcAlpha: THREE.ZeroFactor, blendDstAlpha: THREE.OneFactor, side: THREE.DoubleSide, forceSinglePass: true, toneMapped: st === 'real', ...o}); m.uniforms = {...U, ...(u || {})}; this.own.push(m); return m; };
     const solid = {transparent: false, depthWrite: true, blending: THREE.NormalBlending};
+    // 美漫的後製看畫布的 alpha 認人（小兵 1.2 以上、地面 0），差很多的地方就畫墨線。煙、火花、墨點只要把小兵的編號擦掉一小塊，那一塊就會被墨線圈成黑格子，所以一律不碰編號；
+    // 只有大字、刀光、畫面邊框、黑白格這種整塊蓋住的才擦掉（字和刀面上不要透出後面的外框）。碎塊是實心的：最後畫，編號只加不減，在地上照樣有自己的墨線、在人身上不會圈黑
+    const comic = art?.look === 'comic', wipe = (v, f, o) => mat(v, f, {...(comic ? {blendDstAlpha: THREE.OneMinusSrcAlphaFactor} : {}), ...o}), chip = comic ? {...solid, blending: THREE.CustomBlending, blendDst: THREE.ZeroFactor, blendEquationAlpha: THREE.MaxEquation} : solid;
     this.spr = new Pool(scene, quad(), mat(SPR_V, SPR_F), opt.sprites || 1536, 8, 32);
     this.pln = new Pool(scene, quad(), mat(PLN_V, PLN_F, {polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2}), 128, 6, 20);
-    this.deb = new Pool(scene, chunkGeo(), mat(DEB_V, DEB_F, solid), 256, 6, 0);
+    this.deb = new Pool(scene, chunkGeo(), mat(DEB_V, DEB_F, chip), 256, 6, comic ? 2 : 0);
     this.arw = new Pool(scene, arrowGeo(L), mat(ARW_V, DEB_F, solid), 128, 4, 0);
     const sg = new THREE.InstancedBufferGeometry(), sp = [], si = []; for (let i = 0; i <= 6; i++) sp.push(i / 6, -1, 0, i / 6, 1, 0); for (let i = 0; i < 6; i++) si.push(i * 2, i * 2 + 1, i * 2 + 2, i * 2 + 1, i * 2 + 3, i * 2 + 2); sg.setAttribute('position', new THREE.Float32BufferAttribute(sp, 3)); sg.setIndex(si); for (let i = 0; i < 4; i++) sg.setAttribute('a' + i, this.arw.geo.getAttribute('a' + i));
     this.stk = this._mesh(sg, mat(STK_V, STK_F), 31);
-    this._initTrails(mat); this._initText(mat); this._initScreen(mat);
+    this._initTrails(wipe); this._initText(wipe); this._initScreen(wipe);
     // 短暫光源：一開始就放好、亮度 0。中途增減燈會讓所有材質重新編譯而卡住，所以數量固定；想省就 lights:0（還有貼地光斑撐場）
     this.lights = Array.from({length: opt.lights ?? 1}, () => { const l = new THREE.PointLight(0xffffff, 0, 9, 1.8); l.userData = {t: 1, d: 1, p: 0}; l.name = 'fx'; scene.add(l); return l; });
     this.bodyMat = (fl, c0, c1) => mat(BODY_V, BODY_F, {u: {uC0: {value: v3(...rgb(c0))}, uC1: {value: v3(...rgb(c1))}, uK: {value: 0}, uFl: {value: fl}}, side: THREE.FrontSide, ...(fl ? solid : {})});
@@ -749,7 +752,7 @@ class FX {
     for (const l of this.lights) { const u = l.userData; u.t += adv; l.intensity = u.t < u.d ? u.p * (1 - u.t / u.d) ** 2 : 0; }
     for (let i = this.flashed.length - 1; i >= 0; i--) { const e = this.flashed[i]; e.t -= rd; if (e.t <= 0) { e.m.material = e.mat; this.flashed.splice(i, 1); } else if (e.t < e.d * .35) e.m.material = this.mFlash2; }
     for (const g of this.ghosts) if (g.k < 1) { g.k = Math.min(1, g.k + adv / g.life); g.mat.uniforms.uK.value = this.style === 'cel' ? Math.floor(g.k * 5) / 5 : g.k; if (g.k >= 1) g.parts.forEach(m => m.visible = false); }
-    const s = this.scr, as = this.camera.aspect || 1; if (s.t < s.d) { s.t += rd; const k = cl(1 - s.t / s.d); s.u.uP.value.z = s.t; s.u.uQ.value.set(s.f * Math.max(0, 1 - (s.t / Math.min(s.d, .08)) ** 2), s.l * Math.sqrt(k), s.im && s.t < .05 ? 1 : 0, as); s.m.visible = k > 0; } else s.m.visible = false; if (s.et < s.ed) { s.et += rd; const k = cl(s.et / s.ed); s.eu.uP.value.z = s.et; s.eu.uQ.value.w = as; s.eu.uE.value.w = s.ek * (k < .15 ? k / .15 : 1 - sm(.15, 1, k)); s.e.visible = s.eu.uE.value.w > .01; } else s.e.visible = false;
+    const s = this.scr, as = this.camera.aspect || 1; if (s.t < s.d) { s.t += rd; const k = cl(1 - s.t / s.d); s.u.uP.value.z = s.t; s.u.uQ.value.set(s.f * Math.max(0, 1 - (s.t / Math.min(s.d, .08)) ** 2), s.l * Math.sqrt(k), s.im && s.t < .05 ? 1 : 0, as); s.m.material.blendDstAlpha = s.im && s.t < .05 ? s.e.material.blendDstAlpha : THREE.OneFactor; s.m.visible = k > 0; } else s.m.visible = false; if (s.et < s.ed) { s.et += rd; const k = cl(s.et / s.ed); s.eu.uP.value.z = s.et; s.eu.uQ.value.w = as; s.eu.uE.value.w = s.ek * (k < .15 ? k / .15 : 1 - sm(.15, 1, k)); s.e.visible = s.eu.uE.value.w > .01; } else s.e.visible = false;
     for (const p of [this.spr, this.pln, this.deb]) p.flush(this.t); this.arw.flush(this.wt); this.stk.visible = this.arw.mesh.visible; this.stk.geometry.instanceCount = this.arw.hi; const st = this.stats; st.sprites = this.spr.hi; st.debris = this.deb.hi; st.draws = 0; for (const m of this._all()) if (m.visible) st.draws++; for (const g of this.ghosts) for (const m of g.parts) if (m.visible) st.draws++;
   }
   _all() { return this.ms ||= [this.spr.mesh, this.pln.mesh, this.deb.mesh, this.arw.mesh, this.stk, this.tm, this.txt.mesh, this.scr.m, this.scr.e]; }
