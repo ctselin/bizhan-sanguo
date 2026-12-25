@@ -17,6 +17,7 @@ const presets = {
 // 鬍髮設定：節點名「xx_hair」的 xx 找這張表，加人只要加一行；沒寫的用 _（材質要叫 hair_cel）。顏色就是畫面上看到的顏色。
 //   ink 束和束中間的線、dark 背光面、base 受光面、hi 束上的亮片；n 每格貼圖幾束（越大越細）、len 一束多長（越大越短）、gap 黑縫多寬（0～1）
 //   long: true ＝長而直的黑髮，近黑底加三條固定位置的亮線（關羽專用，位置在下面的 HL）
+//   map: true ＝照貼圖：亮面就是貼圖原色，不畫程式髮束和亮帶；暗面整片乘一個顏色，貼圖是 lit 的地方會變成 dark，畫好的線照樣看得到
 const HAIR = {
   _: { ink: '#0c0c10', dark: '#2b2b3a', base: '#3e3e50', hi: '#4c4c62', n: 3, len: 1.1, gap: .34 },
   guanyu: { long: true },
@@ -24,7 +25,8 @@ const HAIR = {
   chengyuanzhi: { ink: '#0a0a0c', dark: '#26262b', base: '#36363c', hi: '#46464e', n: 4, len: 1.1, gap: .36 },
   dengmao: { ink: '#0c0b0b', dark: '#2c2928', base: '#3d3836', hi: '#4d4744', n: 4, len: 1.0, gap: .36 },
   bocai: { ink: '#0c0c0e', dark: '#38383f', base: '#4f4f58', hi: '#8c8c96', n: 4, len: 1.0, gap: .32 },
-  hero: { ink: '#3a1a06', dark: '#b8771f', base: '#e9b840', hi: '#ffdf86', n: 3, len: 1.1, gap: .26 },          // 金髮（主角髮色還沒定，換色只改這一行）
+  hero: { map: true, lit: '#fed366', dark: '#b8771f' },          // 主角：捲髮和墨線直接畫在貼圖上
+  blond: { ink: '#3a1a06', dark: '#b8771f', base: '#e9b840', hi: '#ffdf86', n: 3, len: 1.1, gap: .26 },         // 金髮（程式畫髮束），備用
   brown: { ink: '#2a160c', dark: '#8a5a34', base: '#c08a55', hi: '#deb07a', n: 3, len: 1.1, gap: .28 },         // 淺棕，備用
   auburn: { ink: '#260c08', dark: '#742c18', base: '#a84a28', hi: '#cc6e40', n: 3, len: 1.1, gap: .28 },        // 紅棕，備用
 };
@@ -35,10 +37,26 @@ vec2 tuft(vec2 p,float d){float X=p.x*uHn.x,y=p.y*uHn.y,w=fwidth(X)*2.+.01,g=uHn
 const INK = 'vec3(0.)';
 // 皮膚：貼圖是什麼色，亮面在畫面上就是什麼色（先把後製加的飽和和對比扣回來）；暗面用固定倍率乘。時間的光色只留一點點，不會發橘
 const SKIN = 'float lm=dot(diffuseColor.rgb,vec3(.3,.59,.11)),mx=max(diffuseColor.r,max(diffuseColor.g,diffuseColor.b));diffuseColor.rgb=pow(max(mix(vec3(lm),diffuseColor.rgb,.838),1e-4),vec3(.926))*mix(vec3(.92),vec3(.889,.888,.863),smoothstep(.05,.35,1.-min(diffuseColor.r,min(diffuseColor.g,diffuseColor.b))/(mx+1e-4)));';
-const SKIN_L = 'const vec3 LW=vec3(.3,.59,.11);tl=mix(vec3(1.),uLit/dot(uLit,LW),.18);t1=vec3(.524,.480,.459)*mix(vec3(1.),uSh1/dot(uSh1,LW),.12);';
+const SKIN_L = (l = '', d = 'vec3(.524,.480,.459)') => `const vec3 LW=vec3(.3,.59,.11);tl=mix(vec3(1.),uLit/dot(uLit,LW),.18)${l};t1=${d}*mix(vec3(1.),uSh1/dot(uSh1,LW),.12);`;
+// 膚色設定：節點名「xx_head」「xx」的 xx 找這張表（材質叫 skin_face／skin），加人只要加一行；沒寫的照上面的固定倍率，亮面就是貼圖的顏色。
+// lit 亮面、dark 暗面，都是白天在畫面上看到的顏色；貼圖的皮膚要填 lit 那個色。
+const SKINS = {
+  hero: { lit: '#f6d3bc', dark: '#d99a80' },          // 白人少年：粉橘暖色
+};
 // ART_CUT：給別的檔案認的記號（樹、敵人擋住主角時用乾淨切邊，不用點陣）
 const unS = v => { let a = 0, b = 1; for (let i = 0; i < 22; i++) { const m = (a + b) / 2; if (m + (m * m * (3 - 2 * m) - m) * .3 < v) a = m; else b = m; } return a; };   // 設定表的顏色 → 後製（對比、飽和）之前的數值，畫面上才會剛好是表裡的顏色
 const onScreen = h => { const n = parseInt(h.slice(1), 16), c = [n >> 16, n >> 8 & 255, n & 255].map(x => unS(x / 255)), l = c[0] * .3 + c[1] * .59 + c[2] * .11; return new THREE.Vector3(...c.map(x => { const v = Math.max(l + (x - l) / 1.16, 0); return (v <= .04045 ? v / 12.92 : ((v + .055) / 1.055) ** 2.4) / 1.01 + .010; })); };
+const LUM = c => c[0] * .3 + c[1] * .59 + c[2] * .11;
+// 表裡的顏色 → 亮面、暗面要乘的倍率（算法和 SKIN、SKIN_L 對齊，把白天的光色扣掉）
+const skinK = t => {
+  if (!t) return [new THREE.Vector3(1, 1, 1), new THREE.Vector3(.524, .480, .459)];
+  const n = parseInt(t.lit.slice(1), 16), c = [n >> 16, n >> 8 & 255, n & 255].map(x => { x /= 255; return x <= .04045 ? x / 12.92 : ((x + .055) / 1.055) ** 2.4; }), l = LUM(c), sat = 1 - Math.min(...c) / Math.max(...c), q = Math.min(1, Math.max(0, (sat - .05) / .3)), h = q * q * (3 - 2 * q);
+  const b = c.map((x, i) => (l + (x - l) * .838) ** .926 * (.92 + ([.889, .888, .863][i] - .92) * h)), P = presets.day, tint = (v, k) => v.map(x => 1 + (x / LUM(v) - 1) * k), A = tint(P.lit, .18), B = tint(P.sh1, .12), f = (hex, w) => { const v = onScreen(hex).toArray(); return new THREE.Vector3(...v.map((x, i) => x / b[i] / w[i])); };
+  return [f(t.lit, A), f(t.dark, B)];
+};
+// 照貼圖的頭髮：在著色器裡做 onScreen（貼圖色 → 後製之前的數值），畫面上才會是貼圖原色
+const MAP_P = `uniform vec3 uHd;
+vec3 unP(vec3 c){c=mix(c*12.92,1.055*pow(max(c,1e-5),vec3(.41667))-.055,step(.0031308,c));vec3 m=c;m-=(m*(.7+m*(.9-.6*m))-c)/(.7+1.8*m*(1.-m));m-=(m*(.7+m*(.9-.6*m))-c)/(.7+1.8*m*(1.-m));float l=dot(m,vec3(.3,.59,.11));m=max(l+(m-l)/1.16,0.);return mix(m/12.92,pow((m+.055)/1.055,vec3(2.4)),step(.04045,m))/1.01+.010;}`;
 const PARS = `
 #define ART_CUT
 #define HL(X,Y,H,K,W) (((W)*(1.-(vO.y-(Y))/(H)*(vO.y-(Y))/(H))-abs(vO.x-(X)-(vO.y-(Y))*(K)-sin(vO.y*30.)*.004))*200.)
@@ -61,7 +79,7 @@ if(receiveShadow){DirectionalLightShadow S=directionalLightShadows[0];getShadow(
 // sk 是皮膚（用貼圖原色認：橘、帶一點藍），畫面上是一般小麥色，暗面是暖棕色
 const CROWD = clean => (clean ? 'float mxc=max(base.r,max(base.g,base.b))+1e-4;' : 'float mxc=max(base.r,max(base.g,base.b))+1e-4,ym=ls(.45,.62,(min(base.r,base.g)-base.b)/mxc)*ls(.10,.30,mxc),tn=ls(.09,.03,base.b/mxc)*step(1.45,vO.y)*ls(.06,.2,mxc),bt=ls(.74,.80,vO.y)*ls(1.47,1.43,vO.y)*ls(.46,.40,abs(vO.x));base*=mix(vec3(1.05),vec3(1.50,1.16,.40),ls(.05,.40,(base.r-base.b)/mxc)*ls(.03,.12,mxc)*bt);ym=max(ym,tn);float hd=max(ls(1.45,1.49,vO.y),ls(.40,.48,abs(vO.x)))*(1.-ym);base=mix(base,mix(vec3(dot(base,vec3(.3,.59,.11))),base,.62)*1.25,hd);base=mix(base,vec3(.95,.62,.045)*(.55+.45*mxc),ym*.8);mxc=max(base.r,max(base.g,base.b))+1e-4;') + `base*=(mxc<.42?mxc:.80-.1444/(mxc-.04))/mxc;
 float sr=gRaw.r+1e-4,sk=ls(.06,.11,gRaw.b/sr)*ls(.44,.36,gRaw.b/sr)*ls(.30,.37,gRaw.g/sr)*ls(.68,.60,gRaw.g/sr)*ls(${clean ? '.30,.42' : '.07,.16'},gRaw.r)*max(ls(1.42,1.47,vO.y),ls(.27,.33,abs(vO.x)));if(sk>0.){vec4 diffuseColor=vec4(gRaw*${clean ? '.96' : 'mix(1.,min(2.2,.78/sr),.8)'},1.);${SKIN}base=mix(base,diffuseColor.rgb,sk);}`;
-const CROWD_L = `if(sk>0.){vec3 a0=tl,b0=t1;${SKIN_L}tl=mix(a0,tl,sk);t1=mix(b0,t1,sk);}`;
+const CROWD_L = `if(sk>0.){vec3 a0=tl,b0=t1;${SKIN_L()}tl=mix(a0,tl,sk);t1=mix(b0,t1,sk);}`;
 const CHAR = (o, k) => `
 vec3 Nv=normalize(mix(nonPerturbedNormal,normal,${k.nm || '.30'})),Nw=inverseTransformDirection(Nv,viewMatrix),Vw=normalize(cameraPosition-vW);vec3 base=diffuseColor.rgb;float nl=dot(Nw,uSun),nv=saturate(dot(Nw,Vw));${SHADOW}
 ${o.crowd ? CROWD(k.clean) : ''}float jj=0.;vec3 ng0=nonPerturbedNormal;${k.pre || ''}
@@ -96,8 +114,8 @@ function material(kind, o, U, A) {
   const det = o.pattern && o.pattern !== 'wave' ? o.pattern : kind === 'water' || kind === 'hair' ? 'cloth' : kind, col = new THREE.Color(o.color ?? ((o.vertexColors && !o.splat) || o.map ? '#ffffff' : KIND[kind] || KIND.cloth));
   const m = new THREE.MeshToonMaterial({ color: col, map: o.map || (o.leaf ? leafTex('cel') : null), vertexColors: !!o.vertexColors, side: o.side ?? (o.blade || o.leaf || o.wave ? THREE.DoubleSide : THREE.FrontSide), transparent: !!o.transparent, opacity: o.opacity ?? 1 });
   if (o.emissive) { m.emissive.set(o.emissive); m.emissiveIntensity = o.emissiveIntensity ?? 1; } if (o.leaf) m.alphaTest = .5;
-  const hs = o.band && HAIR[o.hair || '_'], tuft = hs && !hs.long;
-  m.userData.u = { ...flash, ...(tuft ? { uHr: { value: [hs.ink, hs.dark, hs.base, hs.hi].map(onScreen) }, uHn: { value: new THREE.Vector4(hs.n, hs.len, hs.gap, 0) } } : {}), uDetail: { value: detailTex(det) }, uScale: { value: o.scale || SCALE[det] || 4 }, uRim: { value: o.rim ? o.wave ? .4 : 1 : 0 } };
+  const hs = o.band && HAIR[o.hair || '_'], tuft = hs && !hs.long && !hs.map, hm = hs && hs.map, sk = kind === 'skin' && skinK(SKINS[o.tone]);
+  m.userData.u = { ...flash, ...(tuft ? { uHr: { value: [hs.ink, hs.dark, hs.base, hs.hi].map(onScreen) }, uHn: { value: new THREE.Vector4(hs.n, hs.len, hs.gap, 0) } } : {}), ...(hm ? { uHd: { value: onScreen(hs.dark).divide(onScreen(hs.lit)) } } : {}), ...(sk ? { uSkL: { value: sk[0] }, uSkD: { value: sk[1] } } : {}), uDetail: { value: detailTex(det) }, uScale: { value: o.scale || SCALE[det] || 4 }, uRim: { value: o.rim ? o.wave ? .4 : 1 : 0 } };
   const clean = !!(o.rim && o.map && !o.nrm && !o.orm);   // 新角色：貼圖已經是定案的平塗色和內線，照原色用
   const VIV = clean ? '' : `float lm=dot(diffuseColor.rgb,vec3(.3,.59,.11));diffuseColor.rgb=max(mix(vec3(lm),diffuseColor.rgb,${kind === 'skin' ? '.92' : o.rim && o.map ? '1.45' : kind === 'ground' ? '1.0' : '1.25'}),0.);`, f = { pars: PARS, shadow: 'crisp', albedo: VIV }, k = { clean }, fold = kind === 'cloth' && o.rim && !o.map && !o.crowd && o.side === THREE.DoubleSide;
   k.env = !o.rim && !o.crowd && kind !== 'skin' && kind !== 'fire';
@@ -111,7 +129,7 @@ vec3 gr=vec3(.19,.27,.09),gr2=vec3(.27,.36,.13);diffuseColor.rgb=mix(diffuseColo
     f.albedo = (o.rim && o.map && !clean ? `diffuseColor.rgb=mix(diffuseColor.rgb,sqrt(max(diffuseColor.rgb,0.)),${o.crowd ? '.42' : '.22'})*1.16;` : '') + VIV + (line ? 'aD=artDetail(uDetail,uScale);' + line : '');
     if (o.rim && o.map && kind !== 'skin' && !clean) f.mapBias = o.crowd ? 0 : 1.3;                                  // 平塗：貼圖的小花紋先糊掉，線和黑塊由光影來畫
     if (fold) { f.vary = 'varying vec2 vCu;'; f.vert = 'vCu=uv;'; k.pre = 'float fo=sin(vCu.x*20.+sin(vCu.y*2.6+vCu.x*3.)*1.1)*(1.05-vCu.y*.8);jj=fo*.44;'; k.t2 = '.10'; }  // 沒有貼圖的披風：順著布料畫直摺，上面收、下面開
-    if (kind === 'skin') { k.t1 = '-.02'; k.t2 = '.06'; k.tb = '-.62'; k.mid = '.88'; k.tint = SKIN_L; k.skin = true; f.albedo = SKIN; }
+    if (kind === 'skin') { k.t1 = '-.02'; k.t2 = '.06'; k.tb = '-.62'; k.mid = '.88'; k.tint = SKIN_L('*uSkL', 'uSkD'); k.skin = true; f.albedo = SKIN; f.pars += 'uniform vec3 uSkL,uSkD;'; }
     if (o.rim && (o.face || kind === 'skin' || o.crowd)) {   // 頭：法線換成整顆頭的大弧面，陰影一大塊，不被鼻子眼窩切碎。所有角色骨架相同，頭心在離地 1.61 公尺
       f.nrmV = `{float hw=smoothstep(1.45,1.50,position.y)*smoothstep(.24,.16,abs(position.x))*${o.face ? '.92' : o.crowd ? '.7' : '.85'};objectNormal=normalize(mix(objectNormal,normalize((position-vec3(0.,1.61,-.01))*vec3(1.15,.62,1.)),hw));}`;
       if (o.face) { k.nm = '0.'; k.t2 = '.22'; k.tb = '-.66'; k.hw = '.24'; f.mapBias = -.7; if (!clean) f.albedo += 'float fe=dot(diffuseColor.rgb,vec3(.34));diffuseColor.rgb=mix(' + INK + ',diffuseColor.rgb,smoothstep(.015,.075,fe));'; }    // 眉眼嘴：深色線條壓成墨色
@@ -122,6 +140,7 @@ vec3 gr=vec3(.19,.27,.09),gr2=vec3(.27,.36,.13);diffuseColor.rgb=mix(diffuseColo
     // 一片一片的髮束：貼圖座標橫向是束寬、直向是髮根到髮尾（所有新頭都照這個規矩），花紋在這裡畫，貼圖不必改
     if (tuft) { f.pars += HAIR_P; k.pre = 'base=uHr[2];'; k.t2 = '.10';
       k.spec = 'vec2 hq=vec2(vMapUv.x*15.36,(vMapUv.y-.664)*2.977),hf=tuft(hq,.10*(1.-la*lb));hf.x*=smoothstep(.02,.07,hq.y);vec3 hw=mix(vec3(1.),uLit/dot(uLit,vec3(.3,.59,.11)),.18);artOut=mix(uHr[0],mix(uHr[1],mix(uHr[2],uHr[3],hf.y)*hw,la*lb),hf.x);'; }
+    if (hm) { f.pars += MAP_P; k.skin = true; k.pre = 'base=unP(base);vec3 hb=base;'; k.t2 = '.10'; k.spec = 'artOut=hb*mix(vec3(1.),uLit/dot(uLit,vec3(.3,.59,.11)),.18)*mix(uHd,vec3(1.),la*lb);'; }
     if (o.rim && o.orm && !['metal', 'hair', 'skin'].includes(kind)) k.spec = `float mt=st(.5,artO.b);if(mt>.01){float mv=Nv.y*.8+Nv.x*.45*(sd>0.?1.:-1.)+.1,s1=st(.58,mv)*(1.-st(.74,mv));artOut=mix(artOut,mix(vec3(1.),uLit,.3)*(base*.5+.45),s1*mt*(.40+.45*la)*.75);}`;
     // 新角色整件衣服一張貼圖：用顏色認出金邊（黃、帶一點點藍；完全不帶藍的赭黃、正黃是布）和甲片（暗的靛色），各給一條乾淨亮帶
     if (clean && !o.crowd && kind === 'cloth') k.spec = `float gd=step(base.b,base.r*.22)*step(base.r*.036+max(.45-base.r,0.)*.075,base.b)*step(base.r*.34,base.g)*step(.30,base.r),ar=step(base.r*1.45,base.b)*step(base.g*1.3,base.b)*step(base.b,.24);if(gd+ar>.5){float mv=Nv.y*.8+Nv.x*.45*(sd>0.?1.:-1.)+.1,s1=st(.56,mv)*(1.-st(.72,mv));artOut=mix(artOut,mix(uLit,vec3(1.),.5)*(base*1.1+mix(.10,.42,gd)),s1*(.35+.5*la));}`;
@@ -144,7 +163,7 @@ vId=${(1.2 + K).toFixed(2)};
 #endif
 vId+=.2*smoothstep(.2,.5,abs(position.x))*step(.7,position.y)+.1*clamp(position.x*8.,-1.,1.)*smoothstep(.95,.5,position.y);`; }
     f.post = o.far ? 'gl_FragColor.a=.42;' : o.blade ? 'gl_FragColor.a=-.5;' : none ? 'gl_FragColor.a=0.;' : o.rim ? (o.hero && !fold ? 'gl_FragColor.a=vId*step(uInkW,.85);' : 'gl_FragColor.a=vId;') : `float id=abs(fract(vI*3.7+${K}*.5${o.vertexColors ? '+floor(dot(vColor.rgb/(max(vColor.r,max(vColor.g,vColor.b))+.03),vec3(1.1,2.3,3.1))*1.6+.5)*.137' : ''}${o.hard ? '+floor(dot(abs(vON),vec3(1.,2.,3.))+.5)*.21' : ''})*2.-1.);gl_FragColor.a=(.15+.75*id)*exp(-max(length(vViewPosition)-5.,0.)*.075)${kind === 'foliage' ? '*(.22-.2*uSil)' : ''};`; }
-  return patch(m, U, { ...o, world: kind === 'ground' || o.world }, f, 'comic' + kind + det + (o.leaf ? 'L' : '') + (o.hero ? 'H' : '') + (o.hard ? 'E' : '') + (fold ? 'F' : '') + (clean ? 'N' : '') + (o.vertexColors ? 'V' : '') + (tuft ? 'T' : ''));
+  return patch(m, U, { ...o, world: kind === 'ground' || o.world }, f, 'comic' + kind + det + (o.leaf ? 'L' : '') + (o.hero ? 'H' : '') + (o.hard ? 'E' : '') + (fold ? 'F' : '') + (clean ? 'N' : '') + (o.vertexColors ? 'V' : '') + (tuft ? 'T' : hm ? 'M' : ''));
 }
 
 // 主角、武將的外框：模型背面沿平滑法線往外推。背光側和下緣粗、受光側細，像沾墨水筆畫的
@@ -219,7 +238,8 @@ c+=texture2D(tB,u).rgb;c=toS(clamp((c-.010)*1.01,0.,1.));float l=dot(c,vec3(.3,.
 if(uHit.z>.03){float an=atan(hc.y,hc.x);float r=texture2D(uNoise,vec2(an*1.9,floor(uTime*20.)*.13)).b;float ln=smoothstep(.62,.7,r)*smoothstep(.28,.75,hl)*uHit.z;c=mix(c,vec3(.02),ln*.85);}
 gl_FragColor=vec4(c,1.);`,
 });
-// 鬍髮照節點名找設定（xx_hair），換美術重做材質時也認得
+// 鬍髮（xx_hair）、膚色（xx_head、xx）照節點名找設定，換美術重做材質時也認得
 const apply0 = ART.apply;
-ART.apply = (root, opt = {}) => { if (opt.character) root.traverse(o => { if (!o.isMesh || o.userData.artOutline) return; const w = (o.name.match(/([a-z0-9]+)_hair/i)?.[1] || '').toLowerCase(); if (!/hair/i.test(o.name)) return; const hair = HAIR[w] ? w : undefined; o.userData.artOpts = { ...o.userData.artOpts, hair }; for (const m of [].concat(o.material)) if (m.userData?.opts) m.userData.opts = { ...m.userData.opts, hair }; }); return apply0(root, opt); };
+const toneOf = o => { const w = o.name.toLowerCase().match(/^([a-z0-9]+?)(_head|_skin)?(_\d+)?$/)?.[1]; if (!w || !Object.hasOwn(SKINS, w)) return; for (const m of [].concat(o.material)) if (/skin/i.test(m.name) || m.userData?.kind === 'skin') { o.userData.artOpts = { ...o.userData.artOpts, tone: w }; if (m.userData?.opts) m.userData.opts = { ...m.userData.opts, tone: w }; } };
+ART.apply = (root, opt = {}) => { if (opt.character) root.traverse(o => { if (!o.isMesh || o.userData.artOutline) return; toneOf(o); if (!/hair/i.test(o.name)) return; const w = o.name.toLowerCase().match(/^([a-z0-9]+)_hair(_\d+)?$/)?.[1], hair = w && Object.hasOwn(HAIR, w) ? w : undefined;          /* 整個名字都要對：npc_hero_hair 不是主角 */ const on = hair && HAIR[hair].map ? { hair, band: true } : { hair }; o.userData.artOpts = { ...o.userData.artOpts, ...on }; for (const m of [].concat(o.material)) if (m.userData?.opts) m.userData.opts = { ...m.userData.opts, ...on }; }); return apply0(root, opt); };
 export default ART;

@@ -3,7 +3,7 @@ import { THREE, clamp, wrapPi } from '../core/engine.js';
 import { G } from '../core/physics.js';
 import { T } from './tune.js';
 import { LIFT } from './foes.js';
-import { joinPole, shadeBody } from './models.js';
+import { joinCloth, joinPole, shadeBody } from './models.js';
 
 const _da = new THREE.Vector3(), _db = new THREE.Vector3(), _dh = new THREE.Vector3(), _dx = new THREE.Vector3(), _dq = new THREE.Quaternion();
 const B = T.boss, D = Math.PI / 180, v3 = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z), WORD = { thrust: '突', sweep: '掃', throw: '擲' }, TIPS = { thrust: 'B1', sweep: 'B2', throw: 'B3' }, log = (e, o) => window.__t.log(e, o);
@@ -17,7 +17,7 @@ export class Boss {
     camp.south.traverse(o => { if (/^men_door_[lr]$/.test(o.name) && !this.doors.some(d => d.o === o)) this.doors.push({ o, p: o.position.clone(), r: o.rotation.y, s: o.name.endsWith('l') ? -1 : 1 }); }); this.doors = this.doors.filter(d => !this.doors.some(q => q !== d && q.o === d.o.parent));
   }
   spawn() {
-    const { chars, sfx } = this.S, c = this.c = chars.spawn('dengmao', { x: 0, z: -30, yaw: Math.PI }); c.attach({ group: G.ENEMY, mass: 14, r: B.r }); c.equip('main', 'gear/dm_qiang.glb').then(o => { this.pole = o; if (o) joinPole(o); c.root.traverse(m => { if (m.isMesh) m.castShadow = m.isSkinnedMesh && !/hair/.test(m.name + m.material.name); }); shadeBody(this.S.engine, c.root); });
+    const { chars, sfx } = this.S, c = this.c = chars.spawn('dengmao', { x: 0, z: -30, yaw: Math.PI }); c.attach({ group: G.ENEMY, mass: 14, r: B.r }); c.equip('main', 'gear/dm_qiang.glb').then(o => { this.pole = o; if (o) joinPole(o); c.root.traverse(m => { if (m.isMesh) m.castShadow = m.isSkinnedMesh && !/hair/.test(m.name + m.material.name); }); shadeBody(this.S.engine, c.root); joinCloth(this.S.engine, c.root); });
     c.body.onWall = (s, nx, nz) => { const f = this.f; if (f?.st === 'dash' && f.dir.x * nx + f.dir.z * nz < -.4) f.wall = s; }; c.on('step', () => { if (this.on && !this.dead) sfx.play('stepDirt', { pos: c.pos, vol: .7, pitch: .8 }); }); this.show(false);
   }
   // 藏起來時站在牆外的平地上：不能打、不會推人

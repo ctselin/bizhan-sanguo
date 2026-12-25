@@ -7,6 +7,7 @@ import { Instances } from '../core/engine.js';
 import { MODEL } from './tune.js';
 import { Jolt } from './react.js';
 import { G as IC } from './icon.js';
+import { slim } from './slim.js';
 
 const el = (p, c, h = '') => { const d = document.createElement('div'); d.className = c; d.innerHTML = h; p.append(d); return d; };
 export const wantsOpen = q => q.has('open') || !q.has('seed') && !q.has('nocam') && !q.has('noopen') && !N.named();
@@ -48,13 +49,13 @@ export async function playOpening(g) {
   h.c.warp(-1.1, 0, 27.2); h.b.warp(-1.1, 0, 27.2); h.c.yaw = Math.PI; let goZ = 23.6; act.push(dt => { const d = h.pos.z - goZ; h.b.vel.z = d > .06 ? -1.45 : 0; h.c.faceTo(goZ > 23 ? { x: -1.1, z: 0 } : h.pos, 8); h.c.locomote(0, h.b.vel.z, { idle: 'idle', run: 'walk', dirs: false }); });
   const ZX = tall ? 0 : .85;                  // 橫式：張飛站近一點，兩個人都在畫面左半，右邊留給大字（字不蓋臉）
   const wheat = new THREE.Group(); for (const [x, z, s] of [[-3.5, 21.6, 1.25], [-4.5, 20.6, 1.35], [-5.2, 21.9, 1.3]]) { const m = W.mesh('mai'); m.position.set(x + ZX, 0, z); m.rotation.y = x; m.scale.setScalar(s); wheat.add(m); } engine.stage.add(wheat);
-  const guan = chars.spawn('guan', { x: -.5, z: 20.9, yaw: 0, scale: 1.1 }), zhang = chars.spawn('zhang', { x: -3.7 + ZX, z: 20.8, yaw: .5, scale: 1.06 }); for (const c of [guan, zhang]) { c.autoMove = false; c.j = Jolt.on(c); } guan.equip('main', MODEL.guanBlade); guan.play('poleIdle', { fade: 0 }); zhang.root.visible = false; zhang.pos.y = -1.5; zhang.play('think', { fade: 0 }); act.push(dt => { guan.j.tick(dt); zhang.j.tick(dt); });
+  const guan = chars.spawn('guan', { x: -.5, z: 20.9, yaw: 0, scale: 1.1 }), zhang = chars.spawn('zhang', { x: -3.7 + ZX, z: 20.8, yaw: .5, scale: 1.06 }); for (const c of [guan, zhang]) { slim(c); c.autoMove = false; c.j = Jolt.on(c); } guan.equip('main', MODEL.guanBlade); guan.play('poleIdle', { fade: 0 }); zhang.root.visible = false; zhang.pos.y = -1.5; zhang.play('think', { fade: 0 }); act.push(dt => { guan.j.tick(dt); zhang.j.tick(dt); });
   const bun = new THREE.Mesh(new THREE.SphereGeometry(.1, 10, 7), engine.mat('cloth', { color: '#f3e4c8' })); bun.visible = false; engine.stage.add(bun); act.push(() => { if (bun.visible) zhang.boneWorld('handR', bun.position); });
   const flag = g.flag; let wave = 0, up = 0, rise = -1; flag.root.visible = false;
   // 黃旗從麥田後面升起來
   const one = W.mesh('daqi'); W.setText(one, g.stage.tx); one.updateMatrixWorld(true); const YF = [[-7.6, 9.5, .3], [-4.2, 7, .1], [1.6, 7.6, -.1], [5.2, 9, -.2], [8.6, 7, -.35], [-10.6, 7, .4]], yel = []; one.traverse(m => { if (!m.isMesh) return; const im = new Instances(m.geometry.clone().applyMatrix4(m.matrixWorld), m.material, YF.length, { dynamic: true }); im.frustumCulled = false; im.ID = YF.map(([x, z, r]) => im.add(x, -9, z, r, .95)); im.visible = false; engine.stage.add(im); yel.push(im); });
   act.push(dt => { if (wave > 0) { wave += dt; const p = zhang.pos, k = Math.min(1, wave / .35); flag.root.visible = true; flag.at(p.x + .62, p.z + .3, -.1); flag.root.rotation.set(0, .25, (1 - k) * 1.1 + Math.sin(wave * 5.4) * .26 * k * Math.max(.25, 1 - wave / 4)); } if (rise >= 0) { rise += dt; for (const im of yel) { im.visible = true; YF.forEach(([x, z, r], i) => { const k = Math.min(1, Math.max(0, (rise - i * .11) / .7)), e = 1 - (1 - k) ** 3; im.set(im.ID[i], x, -5.4 * (1 - e), z, r, .95); }); } } });
-  const heroOn = v => { h.c.root.visible = g.cape.mesh.visible = v; };      // 兩個人說話的鏡頭，主角的背影會擋住，先藏起來
+  const heroOn = v => { h.c.root.visible = v; };      // 兩個人說話的鏡頭，主角的背影會擋住，先藏起來
   const beats = {
     ask() { say(); shot({ target: at(.75, 21.6), dist: 5, pitch: 7, yaw: 187, look: 1.25, fov: 44, in: .01 }); guan.play('push', { from: .1, stopAt: .28, fade: .2, speed: .7 }); sfx.play('hum', { vol: .5 }); g.after(1.35, () => { if (tNamed) return; shot({ target: at(.62, 20.9), dist: 3.1, pitch: 4, yaw: 184, look: 1.42, fov: 40, orbit: 5, in: .5 }); guan.release(); guan.play('talk', { fade: .25 }); }, real); },
     think() { guan.play('think', { fade: .25 }); shot({ target: at(.62, 20.9), dist: 2.8, pitch: 3, yaw: 184, look: 1.5, fov: 38, in: .5 }); },

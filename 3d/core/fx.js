@@ -805,10 +805,11 @@ function lowGeo(g, max = 1800) {
 function ghostParts(obj) {
   const all = [], out = []; obj.traverse(m => { if (m.isMesh && m.name !== 'fx' && !m.userData.artOutline && !m.userData.artSkip) all.push(m); });
   for (const m of all) { const o = m.isSkinnedMesh && out.find(o => o.m.isSkinnedMesh && o.m.skeleton.bones.length === m.skeleton.bones.length && o.m.skeleton.bones.every((b, i) => b === m.skeleton.bones[i])); if (o) o.l.push(m); else out.push({m, l: [m]}); }
-  for (const o of out) { const g0 = o.m.geometry; o.slim = true; o.n = o.l.reduce((a, m) => a + m.geometry.attributes.position.count, 0); const c = GEOS.get(g0); if (c && c.n === o.n) { o.g = c.g; continue; } if (o.l.length < 2) { o.g = lowGeo(g0); GEOS.set(g0, {n: o.n, g: o.g}); continue; }
+  for (const o of out) { const g0 = o.m.geometry; o.slim = true; o.n = o.l.reduce((a, m) => a + m.geometry.attributes.position.count, 0); const id = o.l.map(m => m.geometry.uuid).join(); const c = GEOS.get(g0); if (c && c.id === id) { o.g = c.g; continue; }          /* 要整串零件都一樣才沿用：兩件披風可能剛好同樣多點 */
+    if (o.l.length < 2) { o.g = lowGeo(g0); GEOS.set(g0, {id, g: o.g}); continue; }
     const g = new THREE.BufferGeometry(), ix = [], w = {position: 3, normal: 3, skinIndex: 4, skinWeight: 4}, d = {}; let v = 0; for (const k in w) d[k] = new (k === 'skinIndex' ? Uint16Array : Float32Array)(o.n * w[k]);
     for (const m of o.l) { const q = m.geometry, n = q.attributes.position.count; for (const k in w) for (let i = 0; i < n; i++) for (let j = 0; j < w[k]; j++) d[k][(v + i) * w[k] + j] = q.attributes[k].getComponent(i, j); if (q.index) for (let i = 0; i < q.index.count; i++) ix.push(v + q.index.getX(i)); else for (let i = 0; i < n; i++) ix.push(v + i); v += n; }
-    for (const k in w) g.setAttribute(k, new THREE.BufferAttribute(d[k], w[k])); g.setIndex(ix); o.g = lowGeo(g); GEOS.set(g0, {n: o.n, g: o.g}); }
+    for (const k in w) g.setAttribute(k, new THREE.BufferAttribute(d[k], w[k])); g.setIndex(ix); o.g = lowGeo(g); GEOS.set(g0, {id, g: o.g}); }
   return out.sort((a, b) => b.n - a.n);
 }
 

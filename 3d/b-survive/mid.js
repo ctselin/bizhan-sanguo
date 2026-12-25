@@ -19,7 +19,7 @@ export class Mid {
   bare() { for (const k in this.prizes) this.prizes[k].visible = false; this.rim.visible = this.fill.visible = false; }
   unbox() { const { physics, foes } = this.S; if (this.box) { physics.remove(this.box); this.box = null; foes.flow?.terrain(M.cart[0], M.cart[1], 3, 4, 1); } }
   reset() {
-    const { chars } = this.S; if (!this.c) { this.c = chars.spawn('guanyu', { x: 0, z: FROM, yaw: 0 }); this.c.equip('back', 'gear/gd_dao.glb').then(o => { if (o) { o.rotation.z = .6; o.position.set(0, -.2, -.16); } const R = this.c.root; R.userData.shadeAll = true; shadeBody(this.S.engine, R); R.traverse(m => { if (m.userData.artOutline && m.name !== 'shade') m.castShadow = false; }); }); }
+    const { chars } = this.S; if (!this.c) { this.c = chars.spawn('guanyu', { x: 0, z: FROM, yaw: 0 }); this.c.equip('back', 'gear/gd_dao.glb').then(o => { if (o) { o.rotation.z = .6; o.position.set(0, -.2, .13); } const R = this.c.root; R.userData.shadeAll = true; shadeBody(this.S.engine, R); R.traverse(m => { if (m.userData.artOutline && m.name !== 'shade') m.castShadow = false; }); }); }
     this.unbox(); this.on = false; this.taken = null; this.k = 0; this.t = 0; this.no = 1; this.guest = 0; this.see(false); this.bare(); this.cart.visible = false;
   }
   see(v) { this.c.hidden = !v; this.c.root.visible = v; }

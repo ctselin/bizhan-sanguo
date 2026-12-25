@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import { Instances, clamp, wrapPi } from '../core/engine.js';
 import { PROPS, FIELD } from './tune.js';
 import { G as IC } from './icon.js';
+import { Chips } from './slim.js';
 
 const D = Math.PI / 180, _p = new THREE.Vector3(), _e = new THREE.Euler(), J = PROPS.jar, B = PROPS.boom, R = PROPS.roll;
 export class Props {
@@ -11,8 +12,8 @@ export class Props {
     // 同一種東西合成一次畫
     const inst = (id, max) => { const m = W.mesh(id), l = []; m.updateMatrixWorld(true); m.traverse(o => { if (!o.isMesh) return; const im = new Instances(o.geometry.clone().applyMatrix4(o.matrixWorld), o.material, max, { shadow: !o.userData.text, dynamic: true }); im.frustumCulled = false; im.name = id; S.add(im); l.push(im); }); return l; };
     this.kinds.jar = inst('youtong', 8); this.kinds.cart = inst('liangche', 4); for (const l of Object.values(this.kinds)) for (const m of l) m.visible = false;
-    // 碎片：挑大塊的幾片，載入時先準備好
-    const big = id => W.shards(id).map(q => ({ ...q, n: q.mesh.isMesh ? q.mesh.geometry.attributes.position.count : 200 })).sort((a, b) => b.n - a.n); this.shard = { cart: big('liangche').slice(0, 5), jar: big('youtong').slice(0, 3) }; g.engine.prewarm(() => [...this.shard.cart, ...this.shard.jar].map(q => q.mesh));
+    // 碎片：挑大塊的幾片，同時最多 4 台車、5 個罈子的碎片在飛
+    const big = id => W.shards(id).map(q => ({ ...q, n: q.mesh.isMesh ? q.mesh.geometry.attributes.position.count : 200 })).sort((a, b) => b.n - a.n); this.chips = { cart: new Chips(g.engine, big('liangche').slice(0, 5), 4), jar: new Chips(g.engine, big('youtong').slice(0, 3), 5) }; for (const c of Object.values(this.chips)) c.show();
   }
   _add(kind, x, y, z, ry) { return this.kinds[kind].map(m => { m.visible = true; return [m, m.add(x, y, z, ry)]; }); }
   _set(o, y = o.y || 0, rot = o.ry) { for (const [m, i] of o.id) m.set(i, o.x, y, o.z, rot); }
@@ -26,7 +27,8 @@ export class Props {
   }
   // 一個油罈收乾淨：模型、火、頭上的字、碰撞
   _drop(j) { this._del(j); j.fire?.stop(); j.fire = null; j.tag?.remove(); j.tag = null; if (j.solid) this.g.physics.remove(j.solid); j.solid = null; }
-  clear() { for (const j of this.jars) this._drop(j); for (const c of this.carts) { this._del(c); if (c.solid) this.g.physics.remove(c.solid); } this.jars.length = this.carts.length = 0; this.stopRoll(); for (const b of this.bits) b.m.removeFromParent(); this.bits.length = 0; }
+  clear() { for (const j of this.jars) this._drop(j); for (const c of this.carts) { this._del(c); if (c.solid) this.g.physics.remove(c.solid); } this.jars.length = this.carts.length = 0; this.stopRoll(); for (const b of this.bits) this._off(b); this.bits.length = 0; }
+  _off(b) { b.m.removeFromParent(); b.m.userData.free?.(); }
   // 一塊東西飛出去：q 是一開始的角度
   fling(mesh, p, v, w, { life = 2.2, q = null, floor = .06 } = {}) { this.g.engine.stage.add(mesh); mesh.position.set(p.x, p.y, p.z); if (q) mesh.quaternion.copy(q); mesh.visible = true; this.bits.push({ m: mesh, v: { ...v }, w, t: 0, life, floor, s: mesh.scale.x }); }
 
@@ -56,7 +58,7 @@ export class Props {
   }
   wreck(c, dir) {
     const g = this.g, l = Math.hypot(dir.x, dir.z) || 1, i = this.carts.indexOf(c); if (i >= 0) this.carts.splice(i, 1); this._del(c); if (c.solid) g.physics.remove(c.solid); c.solid = null; for (const f of g.foes) if (f.home?.cart === c && f.alive) this.drop(f, dir, 90); const cs = Math.cos(c.ry), sn = Math.sin(c.ry), q = new THREE.Quaternion().setFromEuler(_e.set(0, c.ry, 0));
-    for (const { mesh, home } of this.shard.cart) { const m = mesh.clone(), x = home.x * cs + home.z * sn, z = -home.x * sn + home.z * cs; this.fling(m, { x: c.x + x, y: home.y, z: c.z + z }, { x: x * 2.4 + dir.x / l * 3, y: 4 + home.y * 1.6, z: z * 2.4 + dir.z / l * 3 }, { x: 5 * (home.z > 0 ? 1 : -1), y: 3, z: 6 * (home.x > 0 ? 1 : -1) }, { q, floor: .18 }); }
+    for (const m of this.chips.cart.take()) { const { home } = m.userData, x = home.x * cs + home.z * sn, z = -home.x * sn + home.z * cs; this.fling(m, { x: c.x + x, y: home.y, z: c.z + z }, { x: x * 2.4 + dir.x / l * 3, y: 4 + home.y * 1.6, z: z * 2.4 + dir.z / l * 3 }, { x: 5 * (home.z > 0 ? 1 : -1), y: 3, z: 6 * (home.x > 0 ? 1 : -1) }, { q, floor: .18 }); }
     g.fx.debris({ x: c.x, y: 1, z: c.z }, { x: 0, y: 1, z: 0 }, 22, 6, 'wood', 1.6, 1.2); g.fx.dust({ x: c.x, y: 0, z: c.z }, { r: 1.8, n: 10 }); g.sfx.play('crack', { pos: { x: c.x, y: 1, z: c.z }, level: 4 }); g.sfx.hit('wood', 4, { x: c.x, y: 1, z: c.z });
   }
 
@@ -86,9 +88,9 @@ export class Props {
     for (const c of this.carts) if (c.shake > 0) { c.shake = Math.max(0, c.shake - dt * 2.2); this._set(c, 0, _e.set(0, c.ry, Math.sin(c.shake * 16) * .11 * c.shake * c.side, 'YXZ')); }
     if (this.rolling) this.rollTick(dt);
   }
-  burst(j) { const i = this.jars.indexOf(j); if (i >= 0) this.jars.splice(i, 1); this._drop(j); for (const { mesh, home } of this.shard.jar) this.fling(mesh.clone(), { x: j.x + home.x, y: j.y + home.y, z: j.z + home.z }, { x: home.x * 16, y: 5 + home.y * 3, z: home.z * 16 }, { x: 9, y: 5, z: 7 }, { life: 1.1 }); this.boom(j.x, j.z, j.y + .4); }
+  burst(j) { const i = this.jars.indexOf(j); if (i >= 0) this.jars.splice(i, 1); this._drop(j); for (const m of this.chips.jar.take()) { const { home } = m.userData; this.fling(m, { x: j.x + home.x, y: j.y + home.y, z: j.z + home.z }, { x: home.x * 16, y: 5 + home.y * 3, z: home.z * 16 }, { x: 9, y: 5, z: 7 }, { life: 1.1 }); } this.boom(j.x, j.z, j.y + .4); }
   // 碎片用真的時間走，慢動作時也跟著慢
   frame(dt) {
-    for (let i = this.bits.length; i--;) { const b = this.bits[i], p = b.m.position; b.t += dt; b.v.y -= 20 * dt; p.x += b.v.x * dt; p.y += b.v.y * dt; p.z += b.v.z * dt; if (p.y < b.floor) { p.y = b.floor; b.v.y = Math.abs(b.v.y) > 2 ? -b.v.y * .3 : 0; b.v.x *= .55; b.v.z *= .55; for (const k of 'xyz') b.w[k] *= .45; } b.m.rotateX(b.w.x * dt); b.m.rotateY(b.w.y * dt); b.m.rotateZ(b.w.z * dt); if (b.t > b.life) { const k = b.s * Math.max(0, 1 - (b.t - b.life) / .4); b.m.scale.setScalar(Math.max(.001, k)); if (k <= 0) { b.m.removeFromParent(); this.bits.splice(i, 1); } } }
+    for (let i = this.bits.length; i--;) { const b = this.bits[i], p = b.m.position; b.t += dt; b.v.y -= 20 * dt; p.x += b.v.x * dt; p.y += b.v.y * dt; p.z += b.v.z * dt; if (p.y < b.floor) { p.y = b.floor; b.v.y = Math.abs(b.v.y) > 2 ? -b.v.y * .3 : 0; b.v.x *= .55; b.v.z *= .55; for (const k of 'xyz') b.w[k] *= .45; } b.m.rotateX(b.w.x * dt); b.m.rotateY(b.w.y * dt); b.m.rotateZ(b.w.z * dt); if (b.t > b.life) { const k = b.s * Math.max(0, 1 - (b.t - b.life) / .4); b.m.scale.setScalar(Math.max(.001, k)); if (k <= 0) { this._off(b); this.bits.splice(i, 1); } } }
   }
 }

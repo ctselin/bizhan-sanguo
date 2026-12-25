@@ -4,6 +4,7 @@ import { STEP, clamp, wrapPi, smooth } from '../core/engine.js';
 import { G } from '../core/physics.js';
 import { MOVES, RULE, HERO, WEAPON, COMIC, CAM } from './tune.js';
 import { G as IC } from './icon.js';
+import { slim } from './slim.js';
 
 const D = Math.PI / 180, V = () => new THREE.Vector3(), curve = (c, t) => { if (t <= c[0][0]) return c[0][2]; for (let i = 1; i < c.length; i++) if (t <= c[i][0]) { const a = c[i - 1], b = c[i]; return a[2] + (b[2] - a[2]) * (t - a[0]) / (b[0] - a[0] || 1); } return c[c.length - 1][2]; };
 const PRI = { D: 4, B: 3, H: 2, L: 1 };
@@ -11,7 +12,7 @@ const PDZ = { x: 0, z: 0 };
 
 export class Hero {
   constructor(g) {
-    this.g = g; const c = this.c = g.chars.spawn('hero', { x: 0, z: g.startZ, yaw: Math.PI }); this.b = c.attach({ group: G.PLAYER, mass: 4, r: .34 }); this.wp = WEAPON.main_daqin; this.swings = 0; c.autoMove = false; this.clock = c.clock; this.blade = (a, b) => { c.weaponLine(a, b); };
+    this.g = g; const c = this.c = slim(g.chars.spawn('hero', { x: 0, z: g.startZ, yaw: Math.PI })); this.b = c.attach({ group: G.PLAYER, mass: 4, r: .34 }); this.wp = WEAPON.main_daqin; this.swings = 0; c.autoMove = false; this.clock = c.clock; this.blade = (a, b) => { c.weaponLine(a, b); };
     this.d = { x: 0, z: 0 }; this.A = V(); this.B = V(); this.reset(); this.b.onLand = imp => this.onLand(imp);
     c.on('step', () => { if (this.st === 'free' && this.speed > 1.5) { g.fx.step(this.pos, { power: 1, dir: c.fwd }); g.sfx.step('dirt', this.pos, .7); } });
   }

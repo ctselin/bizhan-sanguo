@@ -2,6 +2,7 @@
 import * as THREE from 'three';
 import { Instances, mergeStatic } from '../core/engine.js';
 import { FIELD } from './tune.js';
+import { shadeStatic, joinFire } from './slim.js';
 
 const sm = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
 const N = (x, z) => Math.sin(x * .31 + z * .17) * .5 + Math.sin(x * .13 - z * .23 + 2) * .5 + Math.sin(x * .71 + 1.3) * Math.sin(z * .57) * .35;
@@ -41,10 +42,12 @@ export async function buildStage(engine, W, physics, rng, { nozh }) {
   const cv = document.createElement('canvas'); cv.width = cv.height = 256; const k = cv.getContext('2d'); k.fillStyle = '#e9a920'; k.fillRect(0, 0, 256, 256); k.globalAlpha = .12; for (let i = 0; i < 60; i++) { k.fillStyle = i % 2 ? '#7a4a10' : '#fff0b0'; k.fillRect(0, rng.next() * 256, 256, 1 + rng.next() * 3); } k.globalAlpha = 1; k.fillStyle = '#2a1408'; if (nozh) { k.beginPath(); k.arc(128, 128, 58, 0, 7); k.fill(); k.fillStyle = '#e9a920'; k.beginPath(); k.arc(128, 128, 34, 0, 7); k.fill(); } else { k.font = '900 176px "Noto Serif TC","PMingLiU",serif'; k.textAlign = 'center'; k.textBaseline = 'middle'; k.fillText('黃', 128, 138); }
   const tx = new THREE.CanvasTexture(cv); tx.colorSpace = THREE.SRGBColorSpace; tx.anisotropy = 4;
   const FL = [[-12.4, 12, .5, .8], [12.6, 5.5, -.4, .8], [-6.2, ZG + 1.5, .2, 1], [6.8, ZG + 1.5, .2, 1], [-12.6, -10, .6, .85], [12.4, -16, -.5, .85]], one = W.mesh('daqi'); W.setText(one, tx); one.updateMatrixWorld(true); const faces = []; one.traverse(m => { if (m.isMesh && m.userData.text) faces.push(m); });
-  for (const f of faces) { const m = new Instances(f.geometry.clone().applyMatrix4(f.matrixWorld), f.material, FL.length, { shadow: true }); for (const [x, z, r, s] of FL) m.add(x, ground(x, z), z, r, s); m.name = 'flag'; S.add(m); } for (const [x, z, r, s] of FL) A('daqi', x, z, r, s, null, 'body');
+  const flags = []; for (const f of faces) { const m = new Instances(f.geometry.clone().applyMatrix4(f.matrixWorld), f.material, FL.length, { shadow: true }); for (const [x, z, r, s] of FL) m.add(x, ground(x, z), z, r, s); m.name = 'flag'; S.add(m); flags.push(m); } for (const [x, z, r, s] of FL) A('daqi', x, z, r, s, null, 'body');
   // ── 火盆
-  for (const [x, z] of [[-11.4, 7.6], [11.4, 7.6], [-4.6, ZG + 2.6], [4.6, ZG + 2.6]]) { A('huopen', x, z, 0, 1, 0); const f = engine.art.fire?.(1.0); if (f) { f.position.set(x, 1.28, z); S.add(f); } physics.cyl({ x, z, r: .4, h: 1.2, see: false }); }
-  S.add(mergeStatic(G)); S.add(mergeStatic(GF, { shadow: false }));
+  const fires = []; for (const [x, z] of [[-11.4, 7.6], [11.4, 7.6], [-4.6, ZG + 2.6], [4.6, ZG + 2.6]]) { A('huopen', x, z, 0, 1, 0); const f = engine.art.fire?.(1.0); if (f) { f.position.set(x, 1.28, z); S.add(f); fires.push(f.children[0]); } physics.cyl({ x, z, r: .4, h: 1.2, see: false }); }
+  { const f = joinFire(fires); if (f) S.add(f); }
+  // 場內的東西和旗子合成一塊投影子；本體和場外的一起照材質合併
+  { const cast = [...flags]; G.traverse(o => { if (o.isMesh) { o.castShadow = true; cast.push(o); } }); S.add(shadeStatic(engine, cast)); G.add(...GF.children); S.add(mergeStatic(G, { shadow: false })); }
   // ── 段與段之間的拒馬
   const gates = FIELD.gates.map(z => { const L = []; for (let i = 0; i < 6; i++) L.push([-10 + i * 4, 0, z, R(-.06, .06), 1]); const mesh = put('juma', L, { shadow: z > 0, name: 'gate' }), solids = [physics.box({ x: 0, z, w: X * 2 + 1, d: 1, h: 1.4, see: false, walk: false })]; return { z, mesh, L, solids, open: false }; });
   back.push(...gates[0].mesh); return { gates, tx, back, wind: engine.art };

@@ -1,4 +1,5 @@
 // 筆戰三國 A 關・動作砍殺：接線、波次、鏡頭、連擊與氣勢。主角在 hero.js、敵人在 foes.js、數字在 tune.js。
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { createEngine, THREE, STEP, clamp, wrapPi } from '../core/engine.js';
 import { Input } from '../core/input.js';
 import { CameraRig } from '../core/camera.js';
@@ -23,7 +24,8 @@ import { Order } from './order.js';
 import { Musou } from './musou.js';
 import { Finale } from './finale.js';
 import { Result } from './result.js';
-import { wear, dress } from './dress.js';
+import { wear, dress, outfit, costume } from './dress.js';
+import { slim } from './slim.js';
 import * as SAVE from '../core/save.js';
 import { hookTest } from './test.js';
 import { wantsOpen, loadNames, defineFriends, heroFlag, playOpening } from './open.js';
@@ -93,8 +95,6 @@ const g = window.__g = { THREE, engine, physics, input, rig, chars, sfx, zh, foe
     g.fx.boom(nozh ? g.icons(w) : w, p); if (g.fx.items.length === n) return; g.pow = { w, t: 0 }; g.fx.items = g.fx.items.filter(i => i.st !== 'word' && !(i.st === 'pop' && !i.n)); window.__t.log('comic', { word: w });
   },
   // 成詞：0.12 秒後大字從左邊蓋出來（先讓人看清楚打中誰），下中那一列閃金，鼓聲
-  // 省繪製次數：看不出來的描邊拿掉（腰帶、左手、關羽的大刀），描邊也不用再投一次影子
-  thin() { for (const c of [g.hero?.c, g.friend?.c]) c?.root.traverse(o => { if (o.name !== 'outline') return; o.castShadow = false; if (/^(belt|handL|gd_dao)/.test(o.parent?.name || '')) o.visible = false; }); },
   bigWord(w, size = .8, hold = .5) { g.fx.items = g.fx.items.filter(i => i.st !== 'idiom' && i.st !== 'word'); g.pow = null; g.fx.idiom(nozh ? g.icons(w) : w, { x: g.hero.pos.x, y: g.hero.pos.y + 2, z: g.hero.pos.z }, { size, hold, burst: false }); g.wordAt = { it: g.fx.items[g.fx.items.length - 1], n: [...w].length, t: hold + .6, big: size > .9 }; },
   idiom(r, p, foe) {
     const w = r.done.zh, first = r.first; { const ep = g.epoch, big = () => ep !== g.epoch ? 0 : g.pow ? g.after(.04, big, engine.time.real) : g.bigWord(w, r.idiom ? 1 : .7); g.after(.12, big, engine.time.real); } g.fx.items = g.fx.items.filter(i => i.st !== 'word' && !(i.st === 'pop' && !i.n)); g.hud.hush(); g.after(.05, () => { sfx.play('idiom'); sfx.play('drum', { level: 3 }); }, engine.time.real); if (r.idiom) g.hud.gold(first); g.score.idiom(w, r.idiom); g.run.words[w] = (g.run.words[w] || 0) + 1; if (r.idiom) g.run.moves[w] = 1; window.__t.log('word', { word: w, first }); g.hud.done(w); g.hud.hideShow({ 橫掃千軍: 'qian', 一刀兩斷: 'duan' }[w] || '-');
@@ -130,8 +130,8 @@ g.waves = makeWaves(g);
 g.count = () => { g.left = g.waves.alive + g.waves.queue.length; };
 
 // ───────── 肉包：走過去就吃 ─────────
-const BUN = [new THREE.SphereGeometry(.2, 12, 8, 0, 6.3, 0, 1.75), new THREE.ConeGeometry(.07, .08, 7)];
-g.dropMeat = () => { if (g.meat) return; const h = g.hero.pos, m = g.meat = new THREE.Group(), c = engine.mat('cloth', { color: '#f3e4c8' }), b = new THREE.Mesh(BUN[0], c), k = new THREE.Mesh(BUN[1], c); k.position.y = .2; m.add(b, k); b.castShadow = true; m.position.set(clamp(h.x + 3.5, -9, 9), .35, h.z - 5); engine.stage.add(m); m.userData.tag = g.hud.tag(nozh ? IC.bun : '包', o => { o.x = m.position.x; o.y = 1; o.z = m.position.z; return o; }, { h: .4, color: 'gold' }); };
+const BUN = mergeGeometries([new THREE.SphereGeometry(.2, 12, 8, 0, 6.3, 0, 1.75), new THREE.ConeGeometry(.07, .08, 7).translate(0, .2, 0)]);
+g.dropMeat = () => { if (g.meat) return; const h = g.hero.pos, m = g.meat = new THREE.Group(), b = new THREE.Mesh(BUN, engine.mat('cloth', { color: '#f3e4c8' })); m.add(b); b.castShadow = true; m.position.set(clamp(h.x + 3.5, -9, 9), .35, h.z - 5); engine.stage.add(m); m.userData.tag = g.hud.tag(nozh ? IC.bun : '包', o => { o.x = m.position.x; o.y = 1; o.z = m.position.z; return o; }, { h: .4, color: 'gold' }); };
 g.noMeat = () => { const m = g.meat; if (!m) return; m.userData.tag.remove(); m.removeFromParent(); g.meat = null; };
 g.tickMeat = dt => { const m = g.meat; if (!m) return; m.rotation.y += dt * 1.5; const h = g.hero; if (h.alive && Math.hypot(m.position.x - h.pos.x, m.position.z - h.pos.z) < 1.1 && h.hp < HERO.hp) { h.hp = Math.min(HERO.hp, h.hp + 300); g.fx.heal(h.pos, { ch: nozh ? IC.heart : '癒' }); sfx.play('heal', { pos: h.pos }); g.noMeat(); } };
 
@@ -139,11 +139,12 @@ engine.define('fight', {
   async load() {
     await chars.init(); const W = g.W = await loadWorld(['mai', 'cao', 'juma', 'dun', 'daqi', 'zha', 'wanglou', 'men', 'zhangpeng', 'huopen', 'yuanshan', 'shu', 'shu2', 'kushu', 'shi1', 'shi2', 'liangche', 'youtong', 'liangdai', 'caodui', 'muxiang'], { art: engine.art }); await chars.define('hero', { url: MODEL.hero, dummy: { gear: 'none', detail: 2, color: 0x9c3b2e } }); await chars.define('boss', { url: MODEL.boss, dummy: { gear: 'soldier', detail: 2, color: 0x55502a } }); await defineFriends(g); for (const [id, url] of [['banditS', MODEL.shield], ['banditA', MODEL.archer]]) await chars.define(id, { url, crowd: true, max: 8, dummy: { gear: 'none', detail: 1.1, oneMaterial: true } }); await chars.define('banditE', { url: MODEL.elite, crowd: true, max: 2, dummy: { gear: 'none', detail: 1.1, oneMaterial: true } }); await chars.define('bandit', { url: MODEL.foot, crowd: true, max: 16, dummy: { gear: 'none', detail: 1.1, oneMaterial: true } });
     g.fx = createFx(engine.scene, engine.camera, engine.art.name === 'grey' ? 'real' : engine.art, { ground, font: FX_FONT }); g.boomFit(); { const scr = g.fx.screen.bind(g.fx), big = g.flashes = []; g.bigFlash = () => { const now = engine.time.real.t; while (big.length && (now - big[0] > 1 || now < big[0])) big.shift(); if (big.length && now - big[big.length - 1] < .05) return true; if (big.length >= 3 || now - (big[big.length - 1] ?? -9) < .3) return false; big.push(now); return true; }; g.fx.screen = (o = {}) => { let f = (o.flash || 0) * .55; if (f > .04 && !g.bigFlash()) f = 0; scr({ ...o, flash: f, dur: f ? Math.min(o.dur ?? .2, .18) : o.dur }); }; }   // 光敏感安全：大面積閃光一秒最多三次
+    g.fx.remake = root => { g.fx.gsrc.delete(root); g.fx.ghost(root, { max: 1 }); for (const q of g.fx.ghosts) if (!q.k) { q.k = 1; for (const m of q.parts) m.visible = false; } };      // 換了裝備，殘影的形狀先重做好（這一次不顯示）
     g.fx.onPunch = (x, y, s) => engine.post?.punch?.(x, y, s); await g.fx.preload('勢如破竹一刀兩斷橫掃千軍一飛沖天從天而降以牙還牙反擊掄起閃擋癒0123456789'); g.fx.prewarm(engine.renderer); g.stage = await buildStage(engine, W, physics, engine.rng, { nozh }); this.arms = g.arms = new Arms(engine, W, 16); await this.arms.plates(chars, MODEL.eliteShield); g.props = new Props(g); await this.warm();
   },
   enter() {
     g.ring = new Ring(engine, { center: null, camera: rig, ...RING }); g.chain = zh.Chain({ tree: 'a_slash', onBreak: () => g.hud?.break() }); const h = g.hero = new Hero(g); g.ring.center = h.c; input.bufferClock = h.clock; rig.look(h.c, true);
-    dress(g); g.cape = new Cape(engine, h.c); this.arms.attach(g.foes); this.aimShield();
+    g.cape = new Cape(engine, h.c); dress(g); this.arms.attach(g.foes); this.aimShield();
     // 腳下淡白環：現在會打誰。四人以上圍過來時，主角腳下的大圈＝「掃」
     const ringMesh = (a, b, o) => { const m = new THREE.Mesh(new THREE.RingGeometry(a, b, 56).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: o, depthWrite: false, toneMapped: false })); m.userData.artSkip = true; m.renderOrder = 5; m.visible = false; engine.stage.add(m); return m; }; this.mark = ringMesh(.52, .6, .55); this.sweep = ringMesh(RULE.crowd - .14, RULE.crowd, .5); g.hud ||= new Hud(g); this.sweepTag = g.hud.tag(nozh ? zh.icon('掃') : '掃', o => { const p = h.root.position; o.x = p.x; o.y = p.y + 2.45; o.z = p.z; return o; }, { h: .5, color: 'white' }); this.sweepTag.visible = false; g.friend = new Friend(g); g.order = new Order(g); g.musou = new Musou(g); g.result = new Result(g);
     zh.bindInput(input);      // 「字」模式點空白會關字卡並離開
@@ -168,14 +169,14 @@ engine.define('fight', {
   // 讀取畫面還蓋著的時候，把所有東西先畫過一次：第一刀才不會卡
   async warm() {
     seeStage(g);
-    const f = g.fx, p = new THREE.Vector3(0, 1, 18), n = { x: 0, y: .2, z: 1 }, cam = engine.camera; cam.position.set(0, 3, 24); cam.lookAt(p); cam.updateMatrixWorld(); const c = [chars.spawn('hero', { z: 18 }), chars.spawn('bandit', { x: 1, z: 18 }), chars.spawn('boss', { x: -1, z: 18 }), chars.spawn('guan', { x: -2, z: 18 }), chars.spawn('zhang', { x: 2, z: 18 }), chars.spawn('banditS', { x: 1.5, z: 18 }), chars.spawn('banditA', { x: -1.5, z: 18 }), chars.spawn('banditE', { x: 2.4, z: 18 })]; await c[3].equip('main', MODEL.guanBlade); await c[2].equip('main', MODEL.bossBlade); await c[0].equip('main', MODEL.main); await c[0].equip('shoulder', 'gear/shoulder_cheng.glb'); const W = g.W, bits = ['liangche', 'youtong'].map(id => { const m = W.mesh(id); m.position.set(id === 'youtong' ? 1 : -2, 0, 17); engine.stage.add(m); return m; }); g.props.place([[2, 17]], [[-3, 16, 0]]); for (const k of this.arms.pl) { k.visible = true; k.matrix.makeTranslation(0, 1, 18); } const fire = f.fire({ x: 0, y: 1, z: 18 }, { size: 1 }); f.explode({ x: 0, y: 1, z: 18 }, { r: 2, wood: .4, life: 1 }); f.finale('萬眾一心', { p }); f.dash?.(p, n);
+    const f = g.fx, p = new THREE.Vector3(0, 1, 18), n = { x: 0, y: .2, z: 1 }, cam = engine.camera; cam.position.set(0, 3, 24); cam.lookAt(p); cam.updateMatrixWorld(); const c = [chars.spawn('hero', { z: 18 }), chars.spawn('bandit', { x: 1, z: 18 }), chars.spawn('boss', { x: -1, z: 18 }), chars.spawn('guan', { x: -2, z: 18 }), chars.spawn('zhang', { x: 2, z: 18 }), chars.spawn('banditS', { x: 1.5, z: 18 }), chars.spawn('banditA', { x: -1.5, z: 18 }), chars.spawn('banditE', { x: 2.4, z: 18 })]; c.forEach(slim); await c[3].equip('main', MODEL.guanBlade); await c[2].equip('main', MODEL.bossBlade); const me = c[0], cloak = new Cape(engine, me); await costume(me, { ...outfit(), main: 'main_han', shoulder: 'shoulder_cheng' }); const W = g.W, bits = ['liangche', 'youtong'].map(id => { const m = W.mesh(id); m.position.set(id === 'youtong' ? 1 : -2, 0, 17); engine.stage.add(m); return m; }); g.props.place([[2, 17]], [[-3, 16, 0]]); for (const k of this.arms.pl) { k.visible = true; k.matrix.makeTranslation(0, 1, 18); } const fire = f.fire({ x: 0, y: 1, z: 18 }, { size: 1 }); f.explode({ x: 0, y: 1, z: 18 }, { r: 2, wood: .4, life: 1 }); f.finale('萬眾一心', { p }); f.dash?.(p, n);
     f.hit(p, n, 5, 'flesh', { dir: n, crit: true }); f.kill(p, n, { level: 2 }); f.block(p, n, 2); f.parry(p, n); f.shieldBreak(p, n); f.crack(p, { r: 2, level: 4 }); f.inkMark(p, { r: 2 }); f.dustRing(p, 2); f.launch(p); f.heal(p); f.tell(p); f.number(120, p, { crit: true }); f.idiom('勢如破竹', p); f.char('閃', p); f.edge(undefined, .5); f.screen({ flash: .3, lines: .5, dur: .3, at: p }); f.ghost(c[0].root); f.warn({ shape: 'line', pos: p, dir: n, time: 1 }); f.warn({ shape: 'fan', pos: p, dir: n, r: 2, time: 1 }); f.warn({ shape: 'circle', pos: p, r: 2, time: 1 }); f.tell(p, 'danger'); f.trail((a, b) => { a.set(Math.random(), 1, 18); b.set(Math.random(), 2, 18); }, { power: 4 }); f.arrow({ pos: p, vel: { x: 1, y: 0, z: 0 }, g: 0 }); c[0].flash(0xffffff, .1);
     for (const k of Object.values(this.arms.kinds)) for (const m of k.l) { m.count = 1; m.visible = true; m.setMatrixAt(0, new THREE.Matrix4().makeTranslation(0, 1, 18)); }
     // 腳下的圈、肉包打到一半才出現：材質先編譯好（留著不 dispose，著色器才不會被丟掉）
     const pre = this.pre = new THREE.Group(), pm = (m, shadow) => { const o = new THREE.Mesh(new THREE.SphereGeometry(.2, 6, 4), m); o.position.copy(p); o.castShadow = shadow; o.userData.artSkip = !shadow; pre.add(o); }; pm(new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: .5, depthWrite: false, toneMapped: false }), false); pm(engine.mat('cloth', { color: '#f3e4c8' }), true); pm(engine.mat('cloth', { color: '#f3e4c8' }), false); engine.stage.add(pre);
-    for (let i = 0; i < 4; i++) { chars._frame(.016, 1); f.update(.016, .016); await engine.warm(); }
+    for (let i = 0; i < 5; i++) { if (i === 2) { await costume(me, outfit()); f.gsrc.delete(me.root); f.ghost(me.root, { max: 1 }); } chars._frame(.016, 1); cloak.frame(.016); f.update(.016, .016); await engine.warm(); }      // 前兩輪穿著結算會送的兩件，後三輪換回他自己的一套：結算換裝、進關第一次閃都不會頓
     fire.stop(); g.props.clear(); for (const m of bits) m.removeFromParent(); for (const k of this.arms.pl) k.visible = false;
-    f.clear(); for (const x of c) x.remove(); pre.removeFromParent();
+    f.clear(); cloak.off(); for (const x of c) x.remove(); pre.removeFromParent();
   },
   // 用防守姿勢反推盾該怎麼掛在前臂上，正面才會朝前
   aimShield() { const c = chars.spawn('bandit', { x: 0, z: -80 }); c.play('block', { fade: 0 }); c._stale = c._now = true; c._place(0, 1); c._pose(1); const i = c.lib && this.arms.kinds.shield.i, f = c.wm[i], p = new THREE.Vector3().setFromMatrixPosition(f), q = new THREE.Matrix4().compose(new THREE.Vector3(p.x * .55, p.y + .02, p.z + .24), new THREE.Quaternion().setFromEuler(new THREE.Euler(-.08, .12, 0)), new THREE.Vector3(1.04, 1.04, 1.04)); SHIELD.copy(f).invert().multiply(q); this.arms.kinds.shield.off.copy(SHIELD); c.remove(); },

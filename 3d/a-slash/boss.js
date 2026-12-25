@@ -5,11 +5,12 @@ import { G } from '../core/physics.js';
 import { BOSS, MODEL, RULE, COMIC } from './tune.js';
 import { Jolt } from './react.js';
 import { Foe } from './foes.js';
+import { slim } from './slim.js';
 
 const D = Math.PI / 180, _v = new THREE.Vector3(), _a = new THREE.Vector3(), OPEN = ['break', 'air', 'down'], SAFE = ['idle', 'roar', 'call', 'dead', 'getup', 'end'];
 export class Boss {
   constructor(g, x, z, o = {}) {
-    this.g = g; this.kind = this.type = 'boss'; this.id = 'boss'; const h = g.hero.pos, c = this.c = g.chars.spawn('boss', { x, z, yaw: Math.atan2(h.x - x, h.z - z), scale: BOSS.scale }); c.autoMove = false; c.foe = this; c.blade = [.55, 1.75];
+    this.g = g; this.kind = this.type = 'boss'; this.id = 'boss'; const h = g.hero.pos, c = this.c = slim(g.chars.spawn('boss', { x, z, yaw: Math.atan2(h.x - x, h.z - z), scale: BOSS.scale })); c.autoMove = false; c.foe = this; c.blade = [.55, 1.75];
     c.equip('main', MODEL.bossBlade); this.j = Jolt.on(c); this.b = c.attach({ group: G.ENEMY, mass: 9, r: BOSS.r }); this.b.onLand = i => this.onLand(i); this.items = {}; this.shielded = false; this.seat = { token: false, busy: false, onScreen: true, end() { }, begin() { return false; } };
     Object.assign(this, { hpMax: BOSS.hp, hp: o.hp ?? BOSS.hp, posture: BOSS.posture, postT: 0, phase: o.phase || 1, st: 'idle', t: 0, recT: 0, wait: .7, side: 1, sideT: 0, mv: null, A: null, last2: ['', ''], combo: false, stuck: false, dying: false, lifted: false, turnUp: false, said: false, hurtCd: 0, moreT: BOSS.moreEvery, tone: o.tone || '' }); c.play('poleIdle', { fade: 0 });
     c.on('step', () => { if (this.st === 'move' && this.dist < 12) g.sfx.step('dirt', this.pos, .8); });

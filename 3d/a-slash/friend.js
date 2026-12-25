@@ -4,12 +4,13 @@ import { clamp } from '../core/engine.js';
 import { MODEL, ORDER } from './tune.js';
 import { Jolt } from './react.js';
 import { openGate } from './stage.js';
+import { slim } from './slim.js';
 
 export class Friend {
-  constructor(g) { this.g = g; const c = this.c = g.chars.spawn('guan', { x: 0, z: -60, scale: 1.1 }); c.autoMove = false; c.hidden = true; c.j = Jolt.on(c); c.blade = [.98, 1.42]; c.equip('main', MODEL.guanBlade); this.job = null; this.on = false; }
-  show(x, z, yaw) { const c = this.c; this.on = true; c.hidden = false; c.warp(x, 0, z, yaw); this.y = 0; c.stopUpper(0); this.g.fx.dust({ x, y: 0, z }, { r: .7, n: 6 }); return c; }
+  constructor(g) { this.g = g; const c = this.c = slim(g.chars.spawn('guan', { x: 0, z: -60, scale: 1.1 })); c.autoMove = false; c.hidden = true; c.root.visible = false; c.j = Jolt.on(c); c.blade = [.98, 1.42]; c.equip('main', MODEL.guanBlade); this.job = null; this.on = false; }
+  show(x, z, yaw) { const c = this.c; this.on = true; c.hidden = false; c.root.visible = true; c.warp(x, 0, z, yaw); this.y = 0; c.stopUpper(0); this.g.fx.dust({ x, y: 0, z }, { r: .7, n: 6 }); return c; }
   // 走掉：散成墨點
-  gone(ink = true) { if (!this.on) return; this.on = false; this.job = null; this.tr?.stop(); this.tr = null; if (ink) { this.g.fx.kill({ x: this.c.pos.x, y: 1, z: this.c.pos.z }, { x: 0, y: 1, z: 0 }, { level: 1, cloth: null }); } this.c.hidden = true; this.c.pos.z = -60; }
+  gone(ink = true) { if (!this.on) return; this.on = false; this.job = null; this.tr?.stop(); this.tr = null; if (ink) { this.g.fx.kill({ x: this.c.pos.x, y: 1, z: this.c.pos.z }, { x: 0, y: 1, z: 0 }, { level: 1, cloth: null }); } this.c.hidden = true; this.c.root.visible = false; this.c.pos.z = -60; }
   get pos() { return this.c.pos; }
   // 往一點跑過去，回傳還剩幾公尺
   go(x, z, v, dt, stop = 0) { const c = this.c, p = c.pos, dx = x - p.x, dz = z - p.z, d = Math.hypot(dx, dz), s = Math.min(v * dt, Math.max(0, d - stop)); if (d > .01) { p.x += dx / d * s; p.z += dz / d * s; c.face(dx, dz, 14); } if (c.base?.name !== 'run') c.play('run', { fade: .08 }); c.base.speed = clamp(v / 5.6, 1, 1.7); if ((this.stepT = (this.stepT || 0) - dt) <= 0) { this.stepT = .2; this.g.fx.step(p, { power: 1.2, dir: c.fwd }); this.g.sfx.step('dirt', p, .8); } return d - s - stop; }

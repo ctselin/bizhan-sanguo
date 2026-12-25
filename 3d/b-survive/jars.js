@@ -2,7 +2,7 @@
 import { THREE, Instances, clamp } from '../core/engine.js';
 import { T } from './tune.js';
 
-const J = T.jar, v3 = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z), UP = v3(0, 1, 0), MAX = 40;
+const J = T.jar, v3 = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z), UP = v3(0, 1, 0), MAX = 40, REAR = [-.25, -1, -1.75], SIDE = [.1, Math.PI - .1, .8];          // 腰上三罐的角度：0 是右邊，負的往後
 
 export class Jars {
   constructor(S) { this.S = S; this.fly = []; this.live = []; this.items = []; }
@@ -48,7 +48,8 @@ export class Jars {
     const m = this.mesh, h = this.S.hero, t = this.S.engine.time.real.t; let n = 0, b = 0; const put = (x, y, z, s, rx = 0, ry = 0, hot = 0) => { if (n >= MAX) return; _q.setFromEuler(_e.set(rx, ry, 0, 'YXZ')); m.setMatrixAt(n, _m.compose(_p.set(x, y, z), _q, _s.setScalar(s))); m.setColorAt(n++, _c.setRGB(1.25 + hot * 3, 1.1 + hot, 1)); };
     for (const q of this.fly) put(q.p.x, q.p.y, q.p.z, 2.1, q.t * 14, q.s); for (const q of this.live) put(q.x, .24, q.z, 2.4, 0, q.x, q.on ? 1 : 0);
     for (const q of this.items) { const y = Math.max(0, .5 - q.t) * 1.6 + .3 + Math.sin(t * 3 + q.x) * .06; if (q.kind === 'jar') put(q.x, y + .1, q.z, 2.4, 0, t * 1.6); else if (b < 6) this.bun.setMatrixAt(b++, _m.compose(_p.set(q.x, y, q.z), _q.setFromAxisAngle(UP, t), _s.setScalar(1.5))); }
-    if (h.c && !h.dead && h.armed) { const Y = h.c.root.rotation.y, c = Math.cos(Y), s = Math.sin(Y); h.c.boneWorld('hips', _h); for (let i = 0; i < h.jars; i++) { const a = -.25 - i * .75, lx = Math.cos(a) * -.24, lz = Math.sin(a) * .2; put(_h.x + lx * c + lz * s, _h.y - .04, _h.z - lx * s + lz * c, 1.05, 0, Y + a); } }          // 剩幾罐，腰上就掛幾罐
+    if (h.jarUp) { h.c.boneWorld('handR', _h); put(_h.x, _h.y + .1, _h.z, 2.1, 0, h.c.yaw); }          // 還沒脫手：拿在手上
+    if (h.c && !h.dead && h.armed) { h.c.boneWorld('thighL', _a); h.c.boneWorld('thighR', _h); const Y = Math.atan2(_h.z - _a.z, _a.x - _h.x), c = Math.cos(Y), s = Math.sin(Y), on = h.caped; h.c.boneWorld('hips', _h); for (let i = 0; i < h.jars; i++) { const a = (on ? SIDE : REAR)[i], lx = Math.cos(a) * (on ? -.27 : -.24), lz = Math.sin(a) * .2; put(_h.x + lx * c + lz * s, _h.y - .04, _h.z - lx * s + lz * c, 1.05, 0, Y + a); } }          // 剩幾罐，腰上就掛幾罐，跟著骨盆轉。平常掛後腰；穿披風就掛兩側，不會戳穿披風
     m.count = n; m.visible = n > 0; m._dirty = false; if (n) { m.instanceMatrix.needsUpdate = true; m.instanceColor.needsUpdate = true; } this.bun.count = b; this.bun.visible = b > 0; this.bun._dirty = false; this.bun.instanceMatrix.needsUpdate = true;
     const A = h.jarAim, D = this.dots; this.ring.visible = D.visible = !!A; if (A) { _a.set(h.c.root.position.x, 1.6, h.c.root.position.z); for (let i = 0; i < 16; i++) { this.at(_a, A, (i + 1) / 17, _p); D.setMatrixAt(i, _m.compose(_p, _q.identity(), _s.setScalar(1 + .25 * Math.sin(t * 12 - i)))); } D.count = 16; D._dirty = false; D.instanceMatrix.needsUpdate = true; this.ring.position.set(A.x, .06, A.z); this.ring.scale.setScalar(1 + Math.sin(t * 8) * .02); }
   }

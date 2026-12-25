@@ -3,7 +3,7 @@ import { THREE, STEP, clamp, wrapPi } from '../core/engine.js';
 import { G, lead } from '../core/physics.js';
 import { T } from './tune.js';
 import * as SAVE from '../core/save.js';
-import { boltGeo, footGeo, joinInk, mergeGear, mergeRigid, mergeSkinned, settleGrip, shadeBody } from './models.js';
+import { boltGeo, footGeo, joinCloth, joinInk, joinLever, mergeGear, mergeRigid, mergeSkinned, remakeGhost, scrap, settleGrip, shadeBody } from './models.js';
 
 // 有模型的身上裝備（chars/gear/）
 export const GLB = new Set(['helm_iron', 'chest_daqin', 'cape_daqin', 'cape_ink', 'shoulder_cheng', 'bracer_leather', 'bracer_lishi']);
@@ -13,7 +13,7 @@ const D = Math.PI / 180, H = T.hero, W = T.repeater, B = T.bow, J = T.jar, mix =
 
 export class Hero {
   constructor(S) {
-    this.S = S; this.cards = {}; this.pos = v3(H.x, 0, H.z);
+    this.S = S; this.cards = {}; this.leverR = 0; this.pos = v3(H.x, 0, H.z);
     S.input.on('cancel', () => this.unload()); addEventListener('pointercancel', e => { if (e.pointerId === S.input.sr?.id) this.unload(); }, true);          // 暫停、切走、手指被系統收走：拉到一半的弓放掉，不射
   }
   // 選卡停住的時候放開手指：也不算放箭
@@ -24,8 +24,8 @@ export class Hero {
     chars.tune('dodge', { invuln: H.dodge.inv }); chars.tune('kick', { hit: [[H.kick.pre, H.kick.hitEnd]] });
     // 武器：手上的和背上的各一組，換武器只切換顯示
     const get = async f => (await chars._gear('gear/' + f)) || new THREE.Group(), hand = new THREE.Group(), back = new THREE.Group(), G1 = this.gun = { hand, back, std: await get('off_repeater.glb'), ten: await get('off_repeater10.glb'), bow: await get('off_firebow.glb') };
-    hand.add(G1.std, G1.ten); G1.levers = [G1.std, G1.ten].map(g => g.getObjectByName('lever')); const copy = (g, x, y, z, rx, ry, rz) => { const m = g.clone(); m.position.set(x, y, z); m.rotation.set(rx, ry, rz); back.add(m); return m; };
-    G1.backStd = copy(G1.std, 0, .02, -.1, 1.5, 0, .7); G1.backTen = copy(G1.ten, 0, .02, -.1, 1.5, 0, .7); G1.backBow = copy(G1.bow, .03, 0, -.12, 0, 1.57, .55);
+    hand.add(G1.std, G1.ten); G1.levers = []; const copy = (g, x, y, z, rx, ry, rz) => { const m = g.clone(); m.position.set(x, y, z); m.rotation.set(rx, ry, rz, 'ZYX'); back.add(m); return m; };          // 背上的掛點：+z 朝外、+y 朝上。先轉成平貼著背，再斜掛（ZYX），才不會一頭戳進身體、一頭戳出披風
+    G1.backStd = copy(G1.std, 0, -.05, .05, 1.5, 0, -.6); G1.backTen = copy(G1.ten, 0, -.05, .05, 1.5, 0, -.6); G1.backBow = copy(G1.bow, 0, -.03, .035, 0, 1.57, -.62);
     // 飛行中的箭：一種 1 個 draw call。墨繪用深墨色拖尾，另外兩種用亮的
     const art = E.art.name, tint = art === 'paint' ? [1.1, .75, .45] : art === 'cel' ? [1.15, 1.05, .8] : [2.2, 1.9, 1.5], mat = c => new THREE.MeshBasicMaterial({ color: new THREE.Color(...c), vertexColors: true, transparent: true, depthWrite: false, side: THREE.DoubleSide, toneMapped: false });
     for (const [k, c, t, w] of [['bolt', tint, 1.5, .04], ['fbolt', art === 'real' ? [5, 1.7, .5] : [1.7, .7, .2], 2.1, .07], ['farrow', art === 'real' ? [6, 2, .5] : [1.8, .75, .2], 3.4, .12]]) { const m = physics.view(k, boltGeo(t, w), mat(c), 120); m.userData.artSkip = true; m.renderOrder = 4; }
@@ -37,19 +37,32 @@ export class Hero {
   reset() {
     const { chars, input, rig } = this.S; if (!this.c) { const c = this.c = chars.spawn('hero', { x: H.x, z: H.z, yaw: Math.PI / 2 }); c.attach({ group: G.PLAYER, mass: 4, r: .36 }); slim(c, /tunic|body|boots|skirt|legs|^hero(?!_hair)/); settleGrip(c.root); mergeSkinned(c.root); input.bufferClock = c.clock; c.on('step', e => { if (this.speed > 1) this.S.fx.step(c.pos, { power: .8 }); this.S.sfx.play('stepDirt', { pos: c.pos, vol: .35 }); }); }
     const c = this.c; c.warp(H.x, 0, H.z, Math.PI / 2); c.body.vel.set(0, 0, 0); c.body.kb.set(0, 0, 0); c.body.noHit = c.body.noPush = false; c.clock.clear(); c.aimAt(null); c.stopUpper(0); c.moveScale = 1; c.play('idle', { fade: 0 }); this.pos = c.pos;
-    if (!this.geared) { this.geared = true; Promise.all([c.equip('main', this.gun.hand), c.equip('offhand', this.gun.bow), c.equip('back', this.gun.back)]).then(() => { for (const g of [this.gun.back, this.gun.bow, this.gun.hand]) g.traverse(o => { if (o.isMesh) { o.castShadow = false; if (o.userData.artOutline && (g === this.gun.back || o.parent.name === 'lever')) o.visible = false; } }); for (const g of [this.gun.std, this.gun.ten]) { let n = 0; g.traverse(o => { if (o.isMesh && !o.userData.artOutline && o.name !== 'lever' && !n++) o.castShadow = true; }); } for (const g of [this.gun.backStd, this.gun.backTen]) mergeRigid(g); }); }
+    if (!this.geared) { this.geared = true; Promise.all([c.equip('main', this.gun.hand), c.equip('offhand', this.gun.bow), c.equip('back', this.gun.back)]).then(() => { for (const g of [this.gun.back, this.gun.bow, this.gun.hand]) g.traverse(o => { if (o.isMesh) { o.castShadow = false; if (o.userData.artOutline && o.parent.name === 'lever') o.visible = false; } }); for (const g of [this.gun.std, this.gun.ten]) { let n = 0; g.traverse(o => { if (o.isMesh && !o.userData.artOutline && o.name !== 'lever' && !n++) o.castShadow = true; }); } for (const g of [this.gun.backStd, this.gun.backTen]) { const l = []; g.traverse(o => { if (o.userData.artOutline && o.visible) l.push(o); }); mergeRigid(g); for (const o of l) { o.visible = true; g.attach(o); } } this.gun.levers = [this.gun.std, this.gun.ten].map(joinLever); this.trim(); }); }
     Object.assign(this, { hp: H.hp, dead: false, armed: false, w: 'rep', ten: false, hasBow: false, bracer: false, ghostT: 0, mags: { rep: W.mag, bow: B.mag }, perfs: { rep: false, bow: false }, jars: J.start, jarCd: 0, jarAim: null, thr: null, swapT: 0, draw: 0, inFire: 0, ko: 0, reload: null, cd: 0, st: '', stT: 0, dodgeCd: 0, kickCd: 0, inv: 0, hot: 0, spread: W.spread, held: 0, tapLeft: 0, shots: 0, hits: 0, perfects: 0, buff: { fire: 0, wood: 0, rest: 0 }, cards: {}, rate: 0, aimYaw: Math.PI / 2, fireYaw: Math.PI / 2, aiming: false, lastAim: 9, speed: 0, hurtSum: 0, moveYaw: null, ring: 0, dodgeDir: { x: 1, z: 0 } });
     this.gearUp(); if (!c.root.userData.shade) this.trim(); this.show(); rig.look(c, true);
   }
   // 進關時穿著存檔裡的裝備。火箭弓：開場就有；火油罐：帶滿；力士護臂：踢擊加倍。別的兵器這一關用不到，借一把連弩
   gearUp() { const E = SAVE.load().gear.equipped; for (const s of ['helmet', 'chest', 'shoulder', 'bracer', 'cape']) this.wear(s, E[s]); this.bracer = E.bracer === 'bracer_lishi'; if (E.offhand === 'off_firebow' || E.offhand2 === 'off_firebow') this.hasBow = true; if (E.item === 'item_oiljar') this.jars = J.max; }
-  /** 穿上或脫下一件（id 給 null）。已經穿著同一件就不動 */
-  async wear(slot, id) {
-    const on = this.worn ||= {}; if (!id || !GLB.has(id)) id = null; if ((on[slot] ?? null) === id) return; on[slot] = id; if (!id) { this.c.unequip(slot); this.trim(); return; }
-    await this.c.equip(slot, `gear/${id}.glb`); for (const p of this.c.equipped[slot]?.parts || []) { p.traverse(o => { if (o.isMesh) o.castShadow = false; }); mergeRigid(p); } if (this.c.equipped[slot]) mergeGear(this.c.equipped[slot].parts); this.c.mats = null; this.trim();
+  /** 穿上或脫下一件（id 給 null）。ask 記最後一次要的，真的掛上去才記進 worn：沒載到的下次再要會重試。已經穿著、或正在穿同一件就不動 */
+  wear(slot, id) {
+    if (!id || !GLB.has(id)) id = null; const on = this.worn ||= {}, q = (this.ask ||= {})[slot] ||= { no: 0, id: null, run: null }; if (q.id === id && (q.run || (on[slot] ?? null) === id)) return q.run || Promise.resolve();
+    q.id = id; const no = ++q.no, run = q.run = this.change(slot, id, () => no === q.no).finally(() => { if (q.run === run) q.run = null; }); return run;
   }
-  // 換了衣服：外框和影子各合成一次畫完
-  trim() { joinInk(this.c.root); shadeBody(this.S.engine, this.c.root); }
+  // live()：這一次還是不是最新的。不是就什麼都不碰，讓後來的那次處理
+  async change(slot, id, live) {
+    const c = this.c, was = c.equipped[slot]; this.putting = (this.putting || 0) + 1;
+    try {
+      const o = id ? await c.equip(slot, `gear/${id}.glb`) : void c.unequip(slot); if (!live()) return; const a = o && c.equipped[slot]; this.worn[slot] = a ? id : null; if (!a) return;
+      for (const p of a.parts) { p.traverse(o => { if (o.isMesh) o.castShadow = false; }); mergeRigid(p); } mergeGear(a.parts);
+    } catch (e) { if (live() && !c.equipped[slot]) this.worn[slot] = null; console.warn('[hero] 裝備沒穿好', slot, id, e); }
+    finally { if (was && c.equipped[slot] !== was) scrap(was.parts); c.mats = null; this.putting--; this.trim(); }
+  }
+  // 換了衣服（幾件一起換就等最後一件）：外框、影子、布料各合成一次畫完。穿披風時背上的兵器掛在披風外面（披風最厚的地方離背 .14）
+  trim() { const b = this.gun.back, on = this.caped; b.position.z = on ? .1 : 0; b.rotation.x = on ? -.12 : 0; if (this.putting) return; joinInk(this.c.root); shadeBody(this.S.engine, this.c.root); joinCloth(this.S.engine, this.c.root); remakeGhost(this.S.fx, this.c.root); }
+  // 披風真的掛在身上了沒：背上的兵器、腰上的罐子都看這個
+  get caped() { return !!this.c?.equipped.cape; }
+  // 手上正拿著罐子（還沒脫手）：罐子、弩、弩的外框都看這個
+  get jarUp() { return !!this.thr && !this.dead && !this.S.posing; }
   get clock() { return this.c.clock; }
   // 手上這把的彈匣、數字
   get mag() { return this.mags[this.w]; } set mag(v) { this.mags[this.w] = v; }
@@ -58,7 +71,7 @@ export class Hero {
   get use() { return this.w === 'rep' && this.ten ? T.ten.use : 1; }
   // 卡「玩火」：站在火裡加倍
   get power() { return (this.buff.fire > 0 ? 1 + T.parts.fire : 1) * (this.perfect ? 1 + T.perfect.bonus : 1) * (this.cards[11] && this.inFire > 0 ? 2 : 1); }
-  show() { const g = this.gun, r = this.w === 'rep', a = this.armed; g.std.visible = a && r && !this.ten; g.ten.visible = a && r && this.ten; g.bow.visible = a && !r; g.backStd.visible = a && !r && !this.ten; g.backTen.visible = a && !r && this.ten; g.backBow.visible = a && r && this.hasBow; this.S.hud?.weapon(); }
+  show() { const g = this.gun, r = this.w === 'rep', a = this.armed; g.std.visible = a && r && !this.ten; g.ten.visible = a && r && this.ten; g.bow.visible = a && !r; g.backStd.visible = a && !r && !this.ten; g.backTen.visible = a && !r && this.ten; g.backBow.visible = a && r && this.hasBow; if (this.c.root.userData.ink) { joinInk(this.c.root, false); if (!this.putting) remakeGhost(this.S.fx, this.c.root); } this.S.hud?.weapon(); }
   arm() { this.armed = true; this.show(); this.S.sfx.play('equip'); }
   getBow() { if (this.hasBow) return; this.hasBow = true; this.mags.bow = B.mag; this.show(); window.__t.log('getBow', {}); }
   swap() { if (!this.hasBow || this.swapT > 0 || !this.armed) return; this.w = this.w === 'rep' ? 'bow' : 'rep'; this.swapT = B.swap; this.reload = null; this.draw = 0; this.tapLeft = 0; this.rate = 0; this.c.stopUpper(.08); this.show(); this.S.sfx.play('equip', { pitch: this.w === 'bow' ? 2 : 0 }); this.S.hud.pop('swap', 'gold'); window.__t.log('swap', { to: this.w }); if (this.mag < this.use) this.startReload(true); }
@@ -70,9 +83,9 @@ export class Hero {
   // 現在朝哪邊（聽懂判定用）：瞄準方向，沒在瞄就看移動方向
   heading() { return this.aiming ? this.aimYaw : this.moveYaw; }
   tick() {
-    const { input, rig, foes, physics } = this.S, c = this.c, dt = c.clock.dt, b = c.body, touch = input.device !== 'kb'; if (this.S.posing) { b.vel.x = b.vel.z = 0; return; }
+    const { input, rig, foes, physics } = this.S, c = this.c, dt = c.clock.dt, b = c.body, touch = input.device !== 'kb'; if (this.S.posing) { this.thr = null; b.vel.x = b.vel.z = 0; return; }
     for (const k of ['cd', 'dodgeCd', 'kickCd', 'inv', 'jarCd', 'swapT', 'inFire', 'ghostT']) this[k] = Math.max(0, this[k] - dt); this.stT += dt; for (const k in this.buff) if (this.buff[k] > 0) this.buff[k] -= dt; if (this.buff.rest > 0 && (this.restT = (this.restT ?? 1) - dt) <= 0) { this.restT = 1; this.heal(T.parts.restTick, false); }
-    if (this.dead) { b.vel.x = b.vel.z = 0; return; }
+    if (this.dead) { this.thr = null; b.vel.x = b.vel.z = 0; return; }
     // ── 方向 ──
     const m = rig.dir(input.move), ml = Math.min(1, input.move.len), moving = ml > .05; this.moveYaw = moving ? Math.atan2(m.x, m.z) : null; const A = input.aimStick; let firing = false, pull = false;
     if (!touch) { const p = rig.groundAt(input.pointer.x, input.pointer.y, 1.1); if (p) { this.aimYaw = Math.atan2(p.x - c.pos.x, p.z - c.pos.z); this.mouse = p; } this.aiming = true; pull = firing = input.isDown('shoot'); }
@@ -99,7 +112,7 @@ export class Hero {
     if (firing && this.armed && !this.st && !this.reload && this.swapT <= 0) { this.held += dt; if (this.mag < this.use) this.startReload(true); else if (this.cd <= 0) this.shoot(); } else if (!firing) { this.held = 0; this.rate = 0; } if (this.held > 0 && this.cards[2]) this.rate = Math.min(.9, this.rate + .15 * dt);
     if (this.tapLeft > 0 && !this.st && !this.reload && this.cd <= 0) { if (this.mag >= this.use) { this.tapLeft--; this.shoot(this.tapYaw); } else { this.tapLeft = 0; this.startReload(true); } }
     this.spread = firing && this.held > 0 ? Math.min(W.spreadMax, W.spread + (W.spreadMax - W.spread) * clamp(this.held / W.spreadSec)) : Math.max(W.spread, this.spread - (W.spreadMax - W.spread) / W.spreadBack * dt);
-    this.ticking(dt); this.pose(dt, firing); for (const l of this.gun.levers) if (l) l.rotation.x *= Math.exp(-22 * dt);
+    this.ticking(dt); this.pose(dt, firing); const lr = .1 + (this.leverR - .1) * Math.exp(-22 * dt); if (Math.abs(lr - this.leverR) > .001) { this.leverR = lr; for (const t of this.gun.levers) t(lr); }
   }
   pose(dt, firing) {
     const c = this.c, b = c.body; if (this.st === 'dodge' || this.st === 'kick') { c.aimAt(null); return; } this.lastAim = this.aiming || this.tapLeft > 0 ? 0 : this.lastAim + dt; const aimUp = this.armed && this.lastAim < .35;
@@ -114,7 +127,7 @@ export class Hero {
     const fireman = !!K[8], dmg = W.dmg * this.power * (ten ? N.dmg : 1) * (fireman ? T.cards.fireDmg : 1), fire = this.buff.fire > 0 || fireman;
     for (const o of set) { const a = yaw + (E.rand(-1, 1) * (ten ? .5 : this.spread) + o) * D, x = Math.sin(a), z = Math.cos(a), v = W.speed * (ten ? E.rand(.94, 1.04) : 1); physics.shoot({ x: c.pos.x + x * .75, y: 1.28, z: c.pos.z + z * .75, vx: x * v, vy: 0, vz: z * v, r: .08 + (touch ? T.aim.touchR : 0), life: W.range / v, mask: G.ENEMY, kind: fire ? 'fbolt' : 'bolt', pierce: this.perfect && K[3] ? (ten ? N.pierce : 2) : 0, scale: this.perfect ? 1.25 : 1, data: { dmg, fire, ten, lot, push: ten ? N.knock : undefined }, onHit: (h, s) => h.body ? this.S.foes.bolt(h.body.owner.data, s, h) : this.S.camp.shot(h.solid?.owner, h, s.dir) }); }
     // 後座：鏡頭往反方向頂、弩臂回彈、槍口亮一下
-    const x = Math.sin(yaw), z = Math.cos(yaw), p = v3(c.pos.x + x * .95, 1.3, c.pos.z + z * .95); rig.shakePx(ten ? N.recoil : W.recoil, ten ? .11 : .07, { x: -x, z: -z }); c.flinch(-x, -z, ten ? .8 : .28); c.play('shoot', { part: 'upper', fade: .02 }); for (const l of this.gun.levers) if (l) l.rotation.x = -.9; fx.p?.(fx.K.mote, p.x, p.y, p.z, x * 3, .4, z * 3, ten ? 2 : 1.1, .6); if (ten) { fx.dust(v3(c.pos.x, 0, c.pos.z), { r: .5, n: 2, dir: v3(-x, 0, -z) }); sfx.play('scatter', { pos: c.pos, vol: .7 }); }
+    const x = Math.sin(yaw), z = Math.cos(yaw), p = v3(c.pos.x + x * .95, 1.3, c.pos.z + z * .95); rig.shakePx(ten ? N.recoil : W.recoil, ten ? .11 : .07, { x: -x, z: -z }); c.flinch(-x, -z, ten ? .8 : .28); if (!this.thr) c.play('shoot', { part: 'upper', fade: .02 }); this.leverR = .5; for (const t of this.gun.levers) t(.5); fx.p?.(fx.K.mote, p.x, p.y, p.z, x * 3, .4, z * 3, ten ? 2 : 1.1, .6); if (ten) { fx.dust(v3(c.pos.x, 0, c.pos.z), { r: .5, n: 2, dir: v3(-x, 0, -z) }); sfx.play('scatter', { pos: c.pos, vol: .7 }); }
     sfx.play('crossbow', { pos: c.pos, pitch: 1 + E.rand(-.04, .04), vol: set.length > 1 ? 1 : .8 }); if (this.shots === 1 || ten || this.mag % 6 === 0) window.__t.log('shoot', { mag: this.mag, n: set.length }); if (this.mag < this.use) this.startReload(true);
   }
   // ── 火箭弓 ── 按著拉、放開射；0.8～1.0 秒放開是完美放箭
@@ -150,7 +163,7 @@ export class Hero {
     else { R.jam = T.perfect.jam; sfx.play('jam'); fx.word(zh.show('卡') + '!', head, { size: .7, color: 'red', minPx: 28 }); this.S.hud.pop('reload', 'bad'); window.__t.log('perfect', { ok: false }); }
   }
   ticking(dt) {
-    if (this.thr && (this.thr.t -= dt) <= 0) { const p = this.thr.to; this.thr = null; this.S.jars.throw(v3(this.pos.x, 1.6, this.pos.z), p); }
+    if (this.thr && (this.thr.t -= dt) <= 0) { const p = this.thr.to; this.thr = null; const s = Math.sin(this.c.yaw), k = Math.cos(this.c.yaw); this.S.jars.throw(v3(this.pos.x + s * .3 - k * .28, 2, this.pos.z + k * .3 + s * .28), p); }
     const R = this.reload; if (!R) return; if (this.st === 'dodge') return; const k0 = R.t / R.dur; if (R.jam > 0) { R.jam -= dt; return; } R.t += dt; const k = R.t / R.dur;
     if (k0 < T.perfect.at && k >= T.perfect.at) { R.gold = T.perfect.real; R.open = true; } else if (R.gold > 0) R.gold -= STEP;                 // 這一段走真實時間
     if (k >= 1) { this.mag = this.magMax; this.perfect = false; this.reload = null; this.c.stopUpper(.1); this.S.sfx.play('equip', { vol: .5, pitch: 1.3 }); }
@@ -179,9 +192,20 @@ export class Hero {
   lose(v, by) { if (this.S.engine.size.portrait) v *= H.portrait; this.hp = Math.max(0, this.hp - v); this.hurtSum += v; this.by = by; this.S.hud.hurt(); return v; }
   singe(v, own) { if (this.dead || this.cards[10] || this.S.won) return; if (!((this.singN = (this.singN || 0) + 1) % 2)) { this.S.sfx.play('ignite', { vol: .35 }); this.c.flash(0xff8030, .06); } this.lose(v, own ? 'fire' : 'flame'); if (this.hp <= 0) this.die(0, 1); }
   heal(v, show = true) { const a = Math.min(H.hp - this.hp, v); if (this.dead || a <= 0) return; const was = Math.ceil(this.hp); this.hp += a; this.S.hud.hurt(); const up = Math.ceil(this.hp) - was; if (show && up > 0) this.S.fx.number(up, v3(this.pos.x, 2, this.pos.z), { color: '#7dff9a' }); }
-  die(x, z) { this.dead = true; const c = this.c; c.aimAt(null); c.stopUpper(0); c.yaw = Math.atan2(-x, -z); c.moveScale = 1; c.play('knockdown', { fade: .05 }); c.body.vel.x = c.body.vel.z = 0; this.S.onLost('hero'); }
+  die(x, z) { this.dead = true; this.thr = null; const c = this.c; c.aimAt(null); c.stopUpper(0); c.yaw = Math.atan2(-x, -z); c.moveScale = 1; c.play('knockdown', { fade: .05 }); c.body.vel.x = c.body.vel.z = 0; this.S.onLost('hero'); }
+  // 拉弦時手肘往後拉開、拳頭放到下巴邊，不擋眼睛（動作檔三關共用，只在這裡補）。姿勢沒變時骨頭不會被重寫，所以記下補之前的樣子再還原
+  easeHand(dt) {
+    const c = this.c, up = c.bones?.upperArmR, lo = c.bones?.lowerArmR; if (!lo) return; const A = this.arm0 ||= { k: 0, on: false, l: [up, lo].map(b => ({ b, raw: b.quaternion.clone(), put: b.quaternion.clone() })) }; for (const { b, raw, put } of A.l) if (A.on && b.quaternion.equals(put)) b.quaternion.copy(raw); else raw.copy(b.quaternion);
+    A.k += ((c.over?.name === 'bowDraw' ? 1 : 0) - A.k) * Math.min(1, dt * 14); if (!(A.on = A.k > .02)) return; const s = Math.sin(this.fireYaw), k = Math.cos(this.fireYaw), at = (v, r, u, f) => v.set(v.x - k * r + s * f, v.y + u, v.z + s * r + k * f);          // r 右、u 上、f 前
+    c.boneWorld('upperArmR', _s0); c.boneWorld('lowerArmR', _e0); c.boneWorld('handR', _h0); at(c.boneWorld('head', _t0), .18, -.07, .08); const a = _e0.distanceTo(_s0), b = _h0.distanceTo(_e0), d = clamp(_t0.distanceTo(_s0), Math.abs(a - b) + .01, a + b - .01), x = (a * a - b * b + d * d) / (2 * d);
+    _t0.sub(_s0).normalize(); at(_p0.set(0, 0, 0), .75, .1, -.65).addScaledVector(_t0, -_p0.dot(_t0)).normalize(); _p0.multiplyScalar(Math.sqrt(Math.max(0, a * a - x * x))).addScaledVector(_t0, x); _t0.multiplyScalar(d).sub(_p0); _h0.sub(_e0); _e0.sub(_s0);          // _p0 肩到肘、_t0 肘到手
+    const turn = (q, from, to) => { q.parent.getWorldQuaternion(_q0); _q1.setFromUnitVectors(from.normalize(), to.normalize()); const w = _q1.clone(); q.quaternion.premultiply(_q1.premultiply(_q0.clone().invert()).multiply(_q0)); q.updateMatrixWorld(true); return w; }; _h0.applyQuaternion(turn(up, _e0, _p0)); turn(lo, _h0, _t0);
+    for (const o of A.l) { o.b.quaternion.slerpQuaternions(o.raw, _q0.copy(o.b.quaternion), A.k); o.put.copy(o.b.quaternion); }
+  }
   frame(dt) {
+    this.easeHand(dt); { const on = !this.jarUp, h = this.gun.hand; if (on !== h.visible) { h.visible = on; if (this.c.root.userData.ink) joinInk(this.c.root, false); } }          // 丟油罐的那隻手先放開弩，脫手就拿回來
     const c = this.c, r = c.root.position; this.foot.position.set(r.x, .05, r.z); this.foot.visible = !this.dead && !this.S.posing; { const Y = this.aiming || this.lastAim < .35 ? this.fireYaw : c.root.rotation.y, a = this.foot.rotation.y; this.foot.rotation.y = a + wrapPi(Y - a) * Math.min(1, dt * 16); } this.lamp.position.set(r.x, 1.5, r.z); const on = this.aiming && this.armed && !this.dead && this.st !== 'dodge', L = this.line, u = L.material.uniforms; u.a.value += ((on ? .5 : 0) - u.a.value) * Math.min(1, dt * 18); L.visible = u.a.value > .02; u.s.value = Math.tan((this.w === 'bow' ? 1.6 - 1.4 * clamp(this.draw / B.full) + (this.draw > B.shake ? 4 : 0) : this.ten ? T.ten.fan / 2 : this.spread) * D); u.t.value += dt * 2.2; L.position.set(r.x, .06, r.z); L.rotation.y = this.fireYaw;
     const kb = this.S.input.device === 'kb', p = this.mouse; this.dot.visible = on; if (on) { const far = kb && p ? 0 : 7.5, full = this.draw >= B.good[0] && this.draw <= B.good[1]; this.dot.material.color.set(full ? 0xffd040 : this.draw > 0 ? 0xffa060 : 0xfff0c8); this.dot.position.set(kb && p ? p.x : r.x + Math.sin(this.fireYaw) * far, .1, kb && p ? p.z : r.z + Math.cos(this.fireYaw) * far); this.dot.rotation.y = kb ? 0 : this.fireYaw; this.dot.scale.setScalar(this.w === 'bow' ? .9 : .72 + this.spread * .07); }
   }
 }
+const _s0 = v3(), _e0 = v3(), _h0 = v3(), _t0 = v3(), _p0 = v3(), _q0 = new THREE.Quaternion(), _q1 = new THREE.Quaternion();

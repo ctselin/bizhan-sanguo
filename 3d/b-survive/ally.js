@@ -2,14 +2,14 @@
 import { THREE, wrapPi } from '../core/engine.js';
 import { G } from '../core/physics.js';
 import { T } from './tune.js';
-import { pick, zhangfei, darken, joinPole, mergeSkinned, shadeBody } from './models.js';
+import { pick, zhangfei, darken, joinCloth, joinPole, mergeSkinned, shadeBody } from './models.js';
 import { slim } from './hero.js';
 
 export class Ally {
   constructor(S) { this.S = S; }
   async load() { const { chars, engine: E } = this.S; this.real = await pick(['zhangfei.glb']); await chars.define('zhangfei', { url: this.real || 'hero.glb', scale: 1.1, outline: false, dummy: { detail: 2, color: 0x2a2c3a } }); if (!this.real) { darken(chars, 'zhangfei', E.art); this.gear = zhangfei(); } }
   reset() {
-    const { chars } = this.S; if (!this.c) { const c = this.c = chars.spawn('zhangfei', { x: 3.4, z: 3.4, yaw: 1.6 }); c.attach({ group: G.ALLY, mass: 6, r: .42 }); if (this.gear) for (const k in this.gear) c.equip(k, this.gear[k]); if (!this.real) { slim(c, /tunic|boots/); mergeSkinned(c.root); if (this.gear) this.gear.helmet?.traverse(o => { if (o.isMesh) o.castShadow = o.material.userData?.kind === 'hair'; }); } else c.equip('main', 'gear/zf_mao.glb').then(o => { if (o) joinPole(o); c.root.traverse(o => { if (o.isMesh) o.castShadow = o.isSkinnedMesh && !/hair/.test(o.name + o.material.name); }); shadeBody(this.S.engine, c.root); }); c.on('hit', () => this.land()); }
+    const { chars } = this.S; if (!this.c) { const c = this.c = chars.spawn('zhangfei', { x: 3.4, z: 3.4, yaw: 1.6 }); c.attach({ group: G.ALLY, mass: 6, r: .42 }); if (this.gear) for (const k in this.gear) c.equip(k, this.gear[k]); if (!this.real) { slim(c, /tunic|boots|_cloth/); mergeSkinned(c.root); if (this.gear) this.gear.helmet?.traverse(o => { if (o.isMesh) o.castShadow = o.material.userData?.kind === 'hair'; }); } else c.equip('main', 'gear/zf_mao.glb').then(o => { if (o) joinPole(o); c.root.traverse(o => { if (o.isMesh) o.castShadow = o.isSkinnedMesh && !/hair/.test(o.name + o.material.name); }); shadeBody(this.S.engine, c.root); c.root.userData.garbAll = true; joinCloth(this.S.engine, c.root); }); c.on('hit', () => this.land()); }
     const c = this.c; c.warp(3.6, 0, 3.2, 1.2); c.body.vel.set(0, 0, 0); c.clock.clear(); c.stopUpper(0); c.play('idle', { fade: 0 }); this.cd = 1; this.step = 0; this.target = null;
   }
   shout() { const c = this.c; if (c.base.loop) c.play('cheer', { part: 'upper', fade: .1, loop: false }); this.S.after(.7, () => c.stopUpper(.2)); }

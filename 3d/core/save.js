@@ -29,7 +29,12 @@ const fill = (o, d) => {
 };
 // 每個詞、每關成績逐一檢查：缺的或不是有限數字的補預設值，其他進度照留。整格壞掉（例如 "柵": 1）就當成沒學過
 const WORD = { seen: 0, use: 0, fast: 0, miss: 0, en: 2 }, num = v => typeof v === 'number' && Number.isFinite(v) && v >= 0;
+// 每一槽只收自己種類的裝備編號。壞掉的、放錯格子的：兵器換回短劍，其他當成沒穿
+const KIND = { helmet: 'helm', chest: 'chest', shoulder: 'shoulder', bracer: 'bracer', greaves: 'greaves', cape: 'cape', main: 'main', offhand: 'off', offhand2: 'off', item: 'item' };
+const ID = new RegExp(`^(${[...new Set(Object.values(KIND))].join('|')})_[a-z0-9_]+$`);
+export const fits = (slot, id) => typeof id === 'string' && Object.hasOwn(KIND, slot) && ID.exec(id)?.[1] === KIND[slot];
 const clean = o => {
+  { const g = o.gear, E = g.equipped; g.owned = [...new Set(g.owned.filter(id => typeof id === 'string' && ID.test(id)))]; for (const s of Object.keys(E)) if (!Object.hasOwn(KIND, s)) delete E[s]; else if (E[s] !== null && !fits(s, E[s])) E[s] = s === 'main' ? 'main_daqin' : null; }
   { const p = o.player, d = blank().player; for (const k of Object.keys(p)) if (typeof p[k] !== 'string') { if (k in d) p[k] = d[k]; else delete p[k]; } if (!p.name.trim()) { Object.assign(p, { name: d.name, flag: d.flag, src: d.src }); for (const k of ['pinyin', 'zhuyin', 'why', 'whyEn']) delete p[k]; } }      // 姓名欄壞掉：個別換回預設，裝備和進度照留
   for (const w of Object.keys(o.words)) {
     const x = isObj(o.words[w]) ? o.words[w] : (o.words[w] = {});
@@ -60,7 +65,7 @@ export function update(fn) {
   return o;
 }
 export const addGear = id => update(o => { if (!o.gear.owned.includes(id)) o.gear.owned.push(id); });
-export const equip = (slot, id) => update(o => { if (id === null || o.gear.owned.includes(id)) o.gear.equipped[slot] = id; });
+export const equip = (slot, id) => update(o => { if (id === null || (fits(slot, id) && o.gear.owned.includes(id))) o.gear.equipped[slot] = id; });
 // ev：'seen' 看到　'use' 用對　'fast' 提示出現前就用對　'miss' 沒看懂
 // miss 是連續沒看懂幾次（會歸零），lost 是累計（給「剋星字」用，不歸零）
 export const word = (w, ev) => update(o => {
