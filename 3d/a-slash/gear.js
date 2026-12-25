@@ -55,8 +55,8 @@ export const SHIELD = new THREE.Matrix4();
 // 披風：裝備檔裡的披風本來只跟著身體骨頭走。這裡在它背後算一塊 9×7 個點的布，每個點當成一根骨頭，肩膀以下的布面改掛在這些點上，
 // 所以破邊、外框、影子都一起飄。甩動全靠主角自己的動作帶出來。沒穿披風就什麼都不算。
 // 時間：看主角自己的時鐘走了多少（含畫面內插，跟身體的姿勢同一個時間點），那一格就算剛好那麼多，最多 1/50 秒一小步。手機每秒 60、90、144 格或慢動作都不會有「只有領口在動」的格子；停格、暫停時時鐘不走，一步都不算，整片布跟著肩膀平移。
-// 長度：直的每一段最多長一成（LONG）；橫的故意放寬，跳起來下襬才張得開，但每一段最多三成五（OPEN）。兩個都在送出骨頭矩陣之前最後檢查。
-const X = 7, Y = 9, TOP = 1.36, LONG = 1.1, OPEN = 1.35, ARM = .12, SOFT = .16, MID = X >> 1, WOVE = new WeakMap(), _a = new THREE.Vector3(), _b = new THREE.Vector3(), _c = new THREE.Vector3();
+// 長度：直的每一段最多長一成（LONG）；橫的故意放寬，跳起來下襬才張得開，但每一段最多三成五（OPEN）。兩個都在送出骨頭矩陣之前最後檢查。領口那一排只會往後頂起來，最多 NECK 公尺，相鄰兩點拉長不超過 WIDE 倍。
+const X = 7, Y = 9, TOP = 1.36, LONG = 1.1, OPEN = 1.35, ARM = .12, SOFT = .16, NECK = .45, WIDE = 1.3, MID = X >> 1, WOVE = new WeakMap(), _a = new THREE.Vector3(), _b = new THREE.Vector3(), _c = new THREE.Vector3();
 const flows = g => { const a = g.attributes._sway; if (!a) return false; for (let i = 0; i < a.count; i++) if (a.getX(i) > .5) return true; return false; };
 // 第 (i,j) 點的方向：橫的看左右鄰居、直的看上下鄰居
 function facing(p, i, j, m) {
@@ -79,13 +79,13 @@ function measure(o) {
   }
   const d = new THREE.BufferGeometry(); for (const k in g.attributes) d.setAttribute(k, g.attributes[k]); d.setAttribute('skinIndex', new THREE.BufferAttribute(ji, 4)); d.setAttribute('skinWeight', new THREE.BufferAttribute(jw, 4)); d.setIndex(g.index);
   const inv = [], side = new Float32Array(X * Y), down = new Float32Array(X * Y), D = (a, b) => Math.hypot(rest[a * 3] - rest[b * 3], rest[a * 3 + 1] - rest[b * 3 + 1], rest[a * 3 + 2] - rest[b * 3 + 2]); for (let j = 0; j < Y; j++) for (let i = 0; i < X; i++) { const q = j * X + i; inv.push(facing(rest, i, j, new THREE.Matrix4()).invert()); if (i) side[q] = D(q, q - 1); if (j) down[q] = D(q, q - X); }
-  if (!fine(rest) || !fine(jw) || !inv.every(m => fine(m.elements))) return null; return { geo: d, rest, top, inv, side, down, used: [...new Set(top.flat().map(e => e[0]))] };
+  if (!fine(rest) || !fine(jw) || !top.flat().every(([b, v]) => b < nb && Number.isFinite(v)) || !inv.every(m => fine(m.elements))) return null; return { geo: d, rest, top, inv, side, down, used: [...new Set(top.flat().map(e => e[0]))] };
 }
 // 兩塊布能不能共用同一塊布格：量出來的格子一樣，骨頭的順序、位置也一樣
-const twin = (o, a) => { const v = weave(o), w = weave(a); return !!v && !!w && sameRig(o, a) && (v === w || v.rest.every((x, i) => Math.abs(x - w.rest[i]) < 1e-3)); };
+const twin = (o, a) => { const v = weave(o), w = weave(a); return !!v && !!w && sameRig(o, a) && (v === w || v.rest.every((x, i) => Math.abs(x - w.rest[i]) < 1e-3) && v.top.every((l, i) => l.every(([b, x]) => Math.abs(x - (w.top[i].find(e => e[0] === b)?.[1] || 0)) < .02))); };
 export class Cape {
   constructor(engine, char) {
-    Object.assign(this, { engine, c: char, on: false, first: true, h: 1 / 60, now: 0, t: 0, wide: 0, turn: 0, M: [], hung: [], own: null, segs: ['L', 'R'].flatMap(s => [['upperArm' + s, 'lowerArm' + s, .4, 1], ['lowerArm' + s, 'hand' + s, 0, .7]].map(([a, b, t0, t1]) => ({ a, b, t0, t1 }))) }); const n = this.n = X * Y; this.p = new Float32Array(n * 3); this.q = new Float32Array(n * 3); this.a = new Float32Array(X * 3); this.pa = new Float32Array(X * 3); this.up0 = new Float32Array(X); this.bones = Array.from({ length: n }, () => new THREE.Bone()); for (const k of ['H', 'C', 'k1', 'k2', 'up', 'sd', 'bk', 'uu', 'ps', 'v']) this[k] = new THREE.Vector3();
+    Object.assign(this, { engine, c: char, on: false, first: true, h: 1 / 60, now: 0, t: 0, wide: 0, turn: 0, M: [], hung: [], own: null, segs: ['L', 'R'].flatMap(s => [['upperArm' + s, 'lowerArm' + s, .4, 1], ['lowerArm' + s, 'hand' + s, 0, .7]].map(([a, b, t0, t1]) => ({ a, b, t0, t1 }))) }); const n = this.n = X * Y; this.p = new Float32Array(n * 3); this.q = new Float32Array(n * 3); this.a = new Float32Array(X * 3); this.pa = new Float32Array(X * 3); this.up0 = new Float32Array(X); this.U = new Float32Array(X); this.bones = Array.from({ length: n }, () => new THREE.Bone()); for (const k of ['H', 'C', 'k1', 'k2', 'up', 'sd', 'bk', 'uu', 'ps', 'v', 'jo']) this[k] = new THREE.Vector3();
     char.cloak = this; char.tidy?.(); this._off = engine.onFrame((dt, a) => this.frame(dt, a), 1); char.on('remove', () => this.off());
   }
   /** 不用了：不再每格算，布的骨架也釋放。角色移除時會自己叫 */
@@ -97,18 +97,21 @@ export class Cape {
     const S = this.sk = a.skeleton, sk = this.own = new THREE.Skeleton([...S.bones, ...this.bones], [...S.boneInverses, ...w.inv]); this.w = w; this.hung = M.map(o => ({ o, geo: o.geometry, sk: o.skeleton })); for (const o of M) { o.geometry = weave(o).geo; o.bind(sk, o.bindMatrix.clone()); } this.on = this.first = true;
   }
   /** 布的骨架是這裡自己建的：每一塊（本體、外框）先掛回原本的骨架，再釋放一次。身體的骨架不碰 */
-  release() { for (const { o, geo, sk } of this.hung) { o.geometry = geo; o.bind(sk, o.bindMatrix.clone()); } this.hung = []; this.own?.dispose(); this.own = null; this.on = false; this.worn = undefined; }
-  anchors() {
-    const c = this.c, { top, rest } = this.w, a = this.a, B = this.sk.bones, I = this.sk.boneInverses; c.boneWorld('hips', this.H); c.boneWorld('chest', this.C); c.boneWorld('thighL', this.k1); c.boneWorld('thighR', this.k2); const M = this.M; for (const b of this.w.used) { B[b].updateWorldMatrix(true, false); (M[b] ||= new THREE.Matrix4()).multiplyMatrices(B[b].matrixWorld, I[b]); }
-    for (let i = 0; i < X; i++) { let x = 0, y = 0, z = 0; for (const [b, w] of top[i]) { _a.fromArray(rest, i * 3).applyMatrix4(M[b]); x += _a.x * w; y += _a.y * w; z += _a.z * w; } a[i * 3] = x; a[i * 3 + 1] = y; a[i * 3 + 2] = z; }
+  release() { const L = this.hung, own = this.own; this.hung = []; this.own = null; this.on = false; this.worn = undefined; try { for (const { o, geo, sk } of L) { o.geometry = geo; o.bind(sk, o.bindMatrix.clone()); } } finally { own?.dispose(); } }
+  // 停格時身體會沿受力方向左右抖（core/char.js 的 _place）：那不是移動，布不能把它當成速度。抖了多少 → jo
+  jolt(al) { const c = this.c, J = this.jo.set(0, 0, 0); if (!(c.jit > .004) || !c.clock.isFrozen || !c._pp) return; const r = c.root.position, x = r.x - c._pp.x - (c.pos.x - c._pp.x) * al, z = r.z - c._pp.z - (c.pos.z - c._pp.z) * al; if (Math.hypot(x, z) < .2) J.set(x, 0, z); }
+  anchors(al = 1) {
+    this.jolt(al); const J = this.jo;
+    const c = this.c, { top, rest } = this.w, a = this.a, B = this.sk.bones, I = this.sk.boneInverses; c.boneWorld('hips', this.H); c.boneWorld('chest', this.C); c.boneWorld('thighL', this.k1); c.boneWorld('thighR', this.k2); for (const v of [this.H, this.C, this.k1, this.k2]) v.sub(J); const M = this.M; for (const b of this.w.used) { B[b].updateWorldMatrix(true, false); (M[b] ||= new THREE.Matrix4()).multiplyMatrices(B[b].matrixWorld, I[b]); }
+    for (let i = 0; i < X; i++) { let x = 0, y = 0, z = 0; for (const [b, w] of top[i]) { _a.fromArray(rest, i * 3).applyMatrix4(M[b]); x += _a.x * w; y += _a.y * w; z += _a.z * w; } a[i * 3] = x - J.x; a[i * 3 + 1] = y; a[i * 3 + 2] = z - J.z; }
     const e = (X - 1) * 3; this.sd.set(a[e] - a[0], a[e + 1] - a[1], a[e + 2] - a[2]).normalize(); this.up.set((a[e] + a[0]) / 2 - this.H.x, (a[e + 1] + a[1]) / 2 - this.H.y, (a[e + 2] + a[2]) / 2 - this.H.z); this.up.normalize(); this.bk.crossVectors(this.sd, this.up).normalize().negate(); this.uu.crossVectors(this.bk, this.sd);
     const R = ARM + SOFT, at = (n, v) => { const b = c.bones[n]; b.updateWorldMatrix(true, false); return v.setFromMatrixPosition(b.matrixWorld); }; for (const g of this.segs) {      // 手臂換成「從背後看」的座標：x 左右、y 上下、d 前後
-      at(g.a, _a); at(g.b, _b).sub(_a); g.x = _a.dot(this.sd); g.y = _a.dot(this.uu); g.d = _a.dot(this.bk); g.ex = _b.dot(this.sd); g.ey = _b.dot(this.uu); g.ed = _b.dot(this.bk); g.ee = g.ex * g.ex + g.ey * g.ey || 1e-6; g.x0 = Math.min(g.ex * g.t0, g.ex * g.t1) - R; g.x1 = Math.max(g.ex * g.t0, g.ex * g.t1) + R; g.y0 = Math.min(g.ey * g.t0, g.ey * g.t1) - R; g.y1 = Math.max(g.ey * g.t0, g.ey * g.t1) + R;
+      at(g.a, _a); at(g.b, _b).sub(_a); _a.sub(J); g.x = _a.dot(this.sd); g.y = _a.dot(this.uu); g.d = _a.dot(this.bk); g.ex = _b.dot(this.sd); g.ey = _b.dot(this.uu); g.ed = _b.dot(this.bk); g.ee = g.ex * g.ex + g.ey * g.ey || 1e-6; g.x0 = Math.min(g.ex * g.t0, g.ex * g.t1) - R; g.x1 = Math.max(g.ex * g.t0, g.ex * g.t1) + R; g.y0 = Math.min(g.ey * g.t0, g.ey * g.t1) - R; g.y1 = Math.max(g.ey * g.t0, g.ey * g.t1) + R;
     }
   }
   reset() { this.first = true; }
   frame(real, alpha = 1) {
-    if (!this.on || this.c.visible === false) return; const { p, q, a, pa, bk, sd, w } = this, mid = MID * 3; this.anchors();
+    if (!this.on || this.c.visible === false) return; const { p, q, a, pa, bk, sd, w, U } = this, mid = MID * 3; this.anchors(alpha);
     if (this.first || Math.hypot(a[mid] - pa[mid], a[mid + 2] - pa[mid + 2]) > 2.2) { this.first = false; this.wide = this.turn = 0; this.up0.fill(0); this.v.set(0, 0, 0); this.ps.copy(sd); for (let j = 0; j < Y; j++) for (let i = 0; i < X; i++) { const o = (j * X + i) * 3, x = w.rest[o] - w.rest[i * 3], y = w.rest[o + 1] - w.rest[i * 3 + 1], z = w.rest[o + 2] - w.rest[i * 3 + 2]; p[o] = q[o] = a[i * 3] + sd.x * x - bk.x * z; p[o + 1] = q[o + 1] = a[i * 3 + 1] + y; p[o + 2] = q[o + 2] = a[i * 3 + 2] + sd.z * x - bk.z * z; } pa.set(a); }
     const ck = this.c.clock, now = ck.t - ck.dt * (1 - alpha), dt = Math.min(.05, now - this.now); this.now = now; if (!(dt > 1e-4)) { for (let o = 0; o < this.n * 3; o++) { const d = a[o % (X * 3)] - pa[o % (X * 3)]; p[o] += d; q[o] += d; } pa.set(a); return this.send(); }
     const n = Math.max(1, Math.ceil(dt * 60 - .25)), h = dt / n, T0 = dt * 60, S = h * 60; { const k = 1 / dt, s = 1 - .65 ** T0; this.v.x += ((a[mid] - pa[mid]) * k - this.v.x) * s; this.v.y += ((a[mid + 1] - pa[mid + 1]) * k - this.v.y) * s; this.v.z += ((a[mid + 2] - pa[mid + 2]) * k - this.v.z) * s; this.turn += (Math.min(16, this.ps.angleTo(sd) * k) - this.turn) * (1 - .6 ** T0); this.ps.copy(sd); this.wide += (Math.min(1, Math.max(0, Math.abs(this.v.y) - .6) / 2.4) - this.wide) * (1 - .75 ** T0); }
@@ -116,7 +119,8 @@ export class Cape {
     const { wide: W, turn: T } = this, go = Math.min(8, Math.hypot(this.v.x, this.v.z)), lift = Math.min(16, Math.max(0, -this.v.y - .6) * 5), over = Math.max(0, 1 - Math.max(0, this.up.y) * 1.6) * 1.4, A = .8 + go * 1.5, F = 6 + go * 1.3;
     for (let s = 1; s <= n; s++) {
       const f = .93 ** S * h / this.h; this.h = h; this.t += h; const wx = Math.sin(this.t * 1.7) * .9 + 1.1, wz = Math.cos(this.t * 1.1) * .7 - .3, k = s / n; const at = i => pa[i] + (a[i] - pa[i]) * k; for (let i = 0; i < X * 3; i++) p[i] = at(i); this._arms(0, X * 3);
-      for (let i = 0; i < X; i++) { const o = i * 3, l = (p[o] - at(o)) * bk.x + (p[o + 1] - at(o + 1)) * bk.y + (p[o + 2] - at(o + 2)) * bk.z, u = this.up0[i] += (l - this.up0[i]) * (1 - (l > this.up0[i] ? .3 : .6) ** S); p[o] = at(o) + bk.x * u; p[o + 1] = at(o + 1) + bk.y * u; p[o + 2] = at(o + 2) + bk.z * u; }      // 領口被手肘頂起來：頂起快、放下慢，都不會一下彈開
+      for (let i = 0; i < X; i++) { const o = i * 3, l = (p[o] - at(o)) * bk.x + (p[o + 1] - at(o + 1)) * bk.y + (p[o + 2] - at(o + 2)) * bk.z, u = this.up0[i] += (l - this.up0[i]) * (1 - (l > this.up0[i] ? .3 : .6) ** S); U[i] = Math.min(NECK, u); }      // 領口被手肘頂起來：頂起快、放下慢，都不會一下彈開
+      this._neck(U); for (let i = 0; i < X; i++) { const o = i * 3, u = U[i]; p[o] = at(o) + bk.x * u; p[o + 1] = at(o + 1) + bk.y * u; p[o + 2] = at(o + 2) + bk.z * u; }
       for (let j = 1; j < Y; j++) for (let i = 0; i < X; i++) { const o = (j * X + i) * 3, d = j / (Y - 1), u = i / (X - 1) * 2 - 1, b = .8 + Math.sin(this.t * F + i * .9 - j * .8) * A * d + T * .9 * d, e = u * (3 + d * (W * 18 + T * 1.6)), vx = (p[o] - q[o]) * f, vy = (p[o + 1] - q[o + 1]) * f, vz = (p[o + 2] - q[o + 2]) * f; q[o] = p[o]; q[o + 1] = p[o + 1]; q[o + 2] = p[o + 2]; p[o] += vx + (wx + bk.x * b + sd.x * e) * h * h; p[o + 1] += vy + (T * d + lift * d - 24) * h * h; p[o + 2] += vz + (wz + bk.z * b + sd.z * e) * h * h; }
       for (let it = 0; it < 4; it++) { for (let j = 1; j < Y; j++) for (let i = 0; i < X; i++) { const r = j * X + i; this._len(r * 3, (r - X) * 3, w.down[r], j === 1); if (i) this._len(r * 3, (r - 1) * 3, w.side[r] * (1.04 + W * .3 * j / Y), false); } this._ball(this.C, .19, .05); this._ball(this.C, .19, -.12); this._ball(this.H, .22, .05); this._ball(this.H, .21, -.08); this._ball(this.k1, .15, -.12); this._ball(this.k2, .15, -.12); this._arms(); }
       // 不能穿到身體前面（兩側超出身體寬度的可以往前包）；不能飛過肩膀；不能埋進地裡
@@ -125,16 +129,22 @@ export class Cape {
       this._arms(); for (let j = 1; j < Y; j++) for (let m = 0; m < X; m++) { const i = MID + (m & 1 ? -1 : 1) * (m + 1 >> 1), c = j * X + i, up = c - X, L = w.down[c] * LONG; this._max(c, up, L); if (m) { const l = i < MID ? c + 1 : c - 1, k = w.side[i < MID ? c + 1 : c] * OPEN; for (let t = 0; t < 24 && this._max(c, l, k); t++) if (!this._max(c, up, L)) break; } }
     } pa.set(a); this.send();
   }
-  send() { for (let j = 0; j < Y; j++) for (let i = 0; i < X; i++) facing(this.p, i, j, this.bones[j * X + i].matrixWorld); }
+  send() { const { x, z } = this.jo; for (let j = 0; j < Y; j++) for (let i = 0; i < X; i++) { const e = facing(this.p, i, j, this.bones[j * X + i].matrixWorld).elements; e[12] += x; e[14] += z; } }
+  // 領口相鄰兩點往後頂的差距不能太大，不然那一小段會被拉成尖角：低的那一邊跟著抬高，變成一個圓的弧
+  _neck(U) {
+    const { a, bk, w } = this, lim = (i, s) => { const o = i * 3, x = a[o] - a[o - 3], y = a[o + 1] - a[o - 2], z = a[o + 2] - a[o - 1], e = x * bk.x + y * bk.y + z * bk.z, L = w.side[i] * WIDE; return -e + s * Math.sqrt(Math.max(0, e * e + L * L - x * x - y * y - z * z)); };
+    for (let i = 1; i < X; i++) U[i] = Math.max(U[i], U[i - 1] + lim(i, -1)); for (let i = X - 1; i > 0; i--) U[i - 1] = Math.max(U[i - 1], U[i] - lim(i, 1));
+  }
   // 離 r 點最遠 L：超過就拉回來
   _max(c, r, L) { const { p, q } = this, o = c * 3, s = r * 3, dx = p[o] - p[s], dy = p[o + 1] - p[s + 1], dz = p[o + 2] - p[s + 2], l = Math.hypot(dx, dy, dz); if (l <= L * 1.0001) return false; const k = (l - L) / l; p[o] -= dx * k; p[o + 1] -= dy * k; p[o + 2] -= dz * k; q[o] -= dx * k * .7; q[o + 1] -= dy * k * .7; q[o + 2] -= dz * k * .7; return true; }
   // 手臂（上臂下半截、手肘、前臂）：從背後看被布蓋到的地方，布一定在手臂外面，手肘不會從布中間穿出來。領口那一排也會被頂開。旁邊一圈（SOFT）越遠推得越少，布才不會一格一格跳
   _arms(from = X * 3, to = this.n * 3) {
     const { p, q, sd, uu, bk, segs } = this, R = ARM + SOFT; for (let o = from; o < to; o += 3) {
       const x = p[o], y = p[o + 1], z = p[o + 2], sx = x * sd.x + y * sd.y + z * sd.z, sy = x * uu.x + y * uu.y + z * uu.z, d0 = x * bk.x + y * bk.y + z * bk.z; let d = d0;
+      // 整段手臂都看，取最外面的那一點。手臂朝正後方伸的時候，相鄰兩點才不會一個算到手肘、一個算到手掌
       for (const g of segs) {
-        const px = sx - g.x, py = sy - g.y; if (px < g.x0 || px > g.x1 || py < g.y0 || py > g.y1) continue; const t = Math.min(g.t1, Math.max(g.t0, (px * g.ex + py * g.ey) / g.ee)), r = Math.hypot(px - g.ex * t, py - g.ey * t); if (r >= R) continue;
-        let k = g.d + g.ed * t + (r < ARM ? Math.sqrt(ARM * ARM - r * r) : 0) - d; if (k <= 0) continue; if (r > ARM) { const u = 1 - (r - ARM) / SOFT; k *= u * u * (3 - 2 * u); } d += k;
+        const px = sx - g.x, py = sy - g.y; if (px < g.x0 || px > g.x1 || py < g.y0 || py > g.y1) continue; const near = Math.min(g.t1, Math.max(g.t0, (px * g.ex + py * g.ey) / g.ee));
+        for (let n = 0; n < 5; n++) { const t = n ? g.t0 + (g.t1 - g.t0) * (n - 1) / 3 : near, r = Math.hypot(px - g.ex * t, py - g.ey * t); if (r >= R) continue; let k = g.d + g.ed * t + (r < ARM ? Math.sqrt(ARM * ARM - r * r) : 0) - d0; if (k <= d - d0) continue; if (r > ARM) { const u = 1 - (r - ARM) / SOFT; k *= u * u * (3 - 2 * u); } d = Math.max(d, d0 + k); }
       }
       const k = d - d0; if (k > 0) { p[o] += bk.x * k; p[o + 1] += bk.y * k; p[o + 2] += bk.z * k; q[o] += bk.x * k * .9; q[o + 1] += bk.y * k * .9; q[o + 2] += bk.z * k * .9; }
     }

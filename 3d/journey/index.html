@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="zh-Hant-TW"><head><meta charset="utf-8"><title>筆戰三國 · 單人旅程</title>
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<link rel="icon" type="image/svg+xml" href="../home/icon.svg"><link rel="apple-touch-icon" href="../home/icon-180.png"><meta name="apple-mobile-web-app-title" content="筆戰三國">
+<meta name="theme-color" content="#15110e"><meta name="robots" content="noindex">
+<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.180.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.180.0/examples/jsm/"}}</script>
+<link rel="modulepreload" href="https://cdn.jsdelivr.net/npm/three@0.180.0/build/three.module.js" crossorigin>
+<link rel="modulepreload" href="../core/engine.js"><link rel="modulepreload" href="../core/char.js"><link rel="modulepreload" href="../core/zh.js"><link rel="modulepreload" href="../core/art/comic.js">
+<link rel="preload" href="journey.css" as="style">
+<style>/* 載入失敗的提示：樣式寫在這裡，journey.css 載不到也看得到。底色也先寫，樣式還沒到的時候不會閃白 */
+html,body{margin:0;height:100%;overflow:hidden;background:#15110e}
+#oops{position:fixed;inset:0;z-index:999;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:20px;padding:20px;background:#15110ee8;text-align:center;font-family:"Arial Narrow","Roboto Condensed",system-ui,sans-serif}#oops p{margin:0;max-width:560px;padding:14px 22px;background:#f6ecd4;color:#15110e;border:5px solid #15110e;box-shadow:0 0 0 3px #f6ecd4}#oops b{display:block;font:900 26px/1.25 "Kaiti TC","BiauKai","DFKai-SB",serif}#oops i{display:block;font-style:normal;font-weight:700;font-size:19px;margin-top:4px}#oops.nz b{display:none}#oops button{min-width:250px;min-height:76px;padding:6px 26px;background:#c8321f;color:#fff;border:5px solid #15110e;box-shadow:0 0 0 3px #f6ecd4;cursor:pointer}#oops button b{font-size:34px;line-height:1.1}#oops button i{font-weight:900;color:#ffd23c;margin:0}</style>
+<script>
+// 不靠任何模組的保險：three.js、程式、樣式、詞庫、模型哪一樣載不到，都看得到「再試一次」，不會停在黑畫面。20 秒還沒好也先給按鈕，好了自己收起來。
+// journey.css 由這裡加，不寫在 head：寫在 head 的樣式一直不回應，瀏覽器整頁都不畫，連「再試一次」也看不到。介面等樣式到了才做（main.js 等 __jcss），所以不會閃一下沒樣式的畫面
+(function () {
+  var box, bad = false;
+  function ok() { return window.__j && window.__j.ok; }
+  function say(z, e) {
+    if (!box) { box = document.createElement('div'); box.id = 'oops'; box.setAttribute('role', 'alert'); if (/[?&]nozh=1\b/.test(location.search)) box.className = 'nz'; box.innerHTML = '<p><b lang="zh-Hant"></b><i lang="en"></i></p><button type="button"><b lang="zh-Hant">再試一次</b><i lang="en">TRY AGAIN</i></button>'; box.querySelector('button').onclick = function () { location.reload(); }; document.body.appendChild(box); }
+    box.querySelector('p b').textContent = z; box.querySelector('p i').textContent = e;
+  }
+  function fail(e) {
+    if (bad || ok()) return; bad = true; console.warn('[journey] 載入失敗', e);
+    var t = document.querySelector('.eg-load>small'), m = t ? t.textContent.split(' · ') : [];      // 引擎知道原因的（沒網路、打不開 3D）就照它說的寫
+    if (!(window.HTMLScriptElement && HTMLScriptElement.supports && HTMLScriptElement.supports('importmap'))) say('瀏覽器太舊了，請更新以後再玩。', 'Your browser is too old. Please update it.');
+    else if (m.length === 2) say(m[0], m[1]); else say('載入失敗', 'Could not load');
+  }
+  function go() {
+    var css = document.createElement('link'); css.rel = 'stylesheet'; window.__jcss = new Promise(function (yes, no) { css.onload = yes; css.onerror = function () { no(Error('journey.css 載不到')); }; }); window.__jcss.catch(fail); css.href = 'journey.css'; document.head.appendChild(css);
+    import('./main.js').catch(fail);
+    var slow = setTimeout(function () { if (!bad && !ok()) say('網路有點慢，還在載入……', 'Slow network. Still loading…'); }, 20000), watch = setInterval(function () { if (!ok()) return; clearInterval(watch); clearTimeout(slow); if (box) box.remove(); }, 300);
+  }
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', go); else go();
+})();
+</script>
+<link rel="modulepreload" href="main.js">
+</head><body></body></html>

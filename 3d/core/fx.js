@@ -140,14 +140,37 @@ void main(){ vec3 x=texture2D(uMap,vUv).rgb; float e=vP.x,d=x.r,a,h; vec3 c,hc,c
 // 平面：貼地的裂縫、焦痕、墨痕、紅色預兆，和立在空中的衝擊環
 const PLN = {RING: 0, CRACK: 1, SCORCH: 2, GLOW: 3, SEAL: 4, WAVE: 5, INK: 6, LINE: 7, CIRCLE: 8, FAN: 9};
 const BUDGET = {0: 10, 1: 6, 3: 3, 5: 5, 6: 4};   // RING、CRACK、GLOW、WAVE、INK
+const BOOM = {鏘: 'parry', 轟: 'finish', 斬: 'finish', 破: 'finish'};
+const BIG = .42;   // 煙長到最大時半徑幾公尺以上算「大團」
+// 美漫：大團的煙也放在這一池（a7.w 大於 0 的就是煙，欄位和粒子一樣）。這一池會把畫布上小兵的編號整塊蓋掉，後製就不會隔著煙畫出後面小兵的外框
 const PLN_V = FOG_V + `
 attribute vec4 a0,a1,a2,a3,a4,a5; uniform float uT,uFps; varying vec2 vU,vS; varying vec4 vK,vM; varying vec3 vC0,vC1;
-void main(){ float t=uT-a0.w,k=t/a2.w; if(t<0.||k>=1.){gl_Position=vec4(2.,2.,2.,1.);return;} if(uFps>0.&&a3.w<5.5&&a3.w>-.5){t=floor(t*uFps)/uFps;k=t/a2.w;}
+#ifdef COMIC
+attribute vec4 a6,a7;` + SIM + `
+void smoke(){ float t=uT-a0.w,k=t/a1.w; if(t<0.||k>=1.){gl_Position=vec4(2.,2.,2.,1.);return;} if(uFps>0.){t=max(floor(t*uFps+a4.w)/uFps,0.);k=min(t/a1.w,.98);}
+  vec3 P,W;float tr;sim(t,a0,a1,a2,0.,P,W,tr); float soft=a7.w,sz=mix(a3.x,a3.y,1.-pow(1.-k,max(a3.w,.2)))*(1.-.9*smoothstep(.5,1.,k)),ty=a4.z,r=a4.x+a4.y*(1.-exp(-t*3.))*.34,c=cos(r),s=sin(r);   // 收尾是整團縮小，不是碎成一片一片：碎片壓在小兵身上會被墨線圈成黑格子
+  P+=vec3(sin(a4.w*40.+t*2.1),.5*sin(a4.w*71.+t*1.7),cos(a4.w*23.+t*1.9))*soft*.25*t; P.y=max(P.y,a2.z+sz*.42); vec2 q=position.xy; vec4 mv=viewMatrix*vec4(P,1.); mv.xy+=mat2(c,s,-s,c)*q*sz; gl_Position=projectionMatrix*mv; vF=fogA(-mv.z);
+  vec4 n=projectionMatrix*vec4(mv.xy,min(mv.z+sz*.9,-.2),1.); gl_Position.z=n.z/n.w*gl_Position.w; float hot=a7.z>1.5?1.-smoothstep(.1,.5,k):a7.z;
+  vU=(vec2(mod(ty,4.),floor(ty/4.))+.5+q*.485)*.25; vS=vec2(-1.); vK=vec4(mix(a7.x,.34,k),1.,0.,hot); vM=vec4(k,1.,a7.z,0.); vC0=a5.rgb; vC1=a6.rgb; }
+#endif
+void main(){
+#ifdef COMIC
+  if(a7.w>0.){smoke();return;}
+#endif
+  float t=uT-a0.w,k=t/a2.w; if(t<0.||k>=1.){gl_Position=vec4(2.,2.,2.,1.);return;} if(uFps>0.&&a3.w<5.5&&a3.w>-.5){t=floor(t*uFps)/uFps;k=t/a2.w;}
   vec3 n=normalize(a1.xyz),x=normalize(cross(abs(n.y)>.95?vec3(0.,0.,1.):vec3(0.,1.,0.),n)),y=cross(n,x); float c=cos(a1.w),s=sin(a1.w);
   vS=a5.x>.5?a2.xy:vec2(mix(a2.x,a2.y,1.-pow(1.-k,a2.z))); vec2 q=position.xy*vS; vec3 P=a0.xyz+(x*c+y*s)*q.x+(y*c-x*s)*q.y; vec4 mv=viewMatrix*vec4(P,1.);
   gl_Position=projectionMatrix*mv; vF=fogA(-mv.z); vU=position.xy; vK=vec4(a3.w,k,a4.w,t); vC0=a3.rgb; vC1=a4.rgb; vM=a5; }`;
-const PLN_F = `uniform sampler2D uCrack,uNoise,uMap; uniform vec3 uCr,uGl,uLine; uniform float uT; varying vec2 vU,vS; varying vec4 vK,vM; varying vec3 vC0,vC1;` + HEAD_F + `
-void main(){ float r=length(vU),k=vK.y,sd=vK.z,a=0.,add=0.,ang=atan(vU.y,vU.x)/6.28318+.5,kd=vK.x+.1; vec3 c=vC0;
+const PLN_F = `uniform sampler2D uCrack,uNoise,uMap; uniform vec3 uCr,uGl,uLine,uS0,uS1; uniform float uT; varying vec2 vU,vS; varying vec4 vK,vM; varying vec3 vC0,vC1;` + HEAD_F + `
+void main(){
+#ifdef COMIC
+  if(vS.x<0.){ vec3 x=texture2D(uMap,vU).rgb; vec2 l=fract(vU*4.)*2.-1.; float e=vK.x,w=clamp(fwidth(x.r),.004,.2),d=max(x.r-(x.b-.5)*.22*e,.95*smoothstep(.62,.28,length(l))),a=smoothstep(e,e+w,d); if(x.r<.004&&d<.1||a<.004)discard;   // 中間補實：不留破洞，洞的邊會被墨線圈成黑點
+    vec3 s0=vC0,s1=vC1,c;   // 和粒子那邊的賽璐璐煙同一套算法，只差完全不透明
+    if(vM.z>1.5){s0=uS0;s1=uS1;} c=mix(s1,s0,step(.44,x.g)); if(vM.z>1.5){float q=.22*(1.-smoothstep(.12,.42,vM.x))*smoothstep(.75,.15,x.g),rm=e+q;if(q>.004)c=mix(vC1,c,smoothstep(rm-w,rm+.001,d));}
+    if(vK.w>.45){float b=e*.6,wt=b+(vM.z>1.5?.78:.46);c=mix(vC1,vC0,smoothstep(b+.2,b+.2+w,x.r));c=mix(c,vec3(1.),smoothstep(wt,wt+w,x.r));}
+    outp(c,a,0.); return; }
+#endif
+  float r=length(vU),k=vK.y,sd=vK.z,a=0.,add=0.,ang=atan(vU.y,vU.x)/6.28318+.5,kd=vK.x+.1; vec3 c=vC0;
   if(kd>7.){ // 紅色預兆：外框＋由外往內填滿，快到時閃
     if(kd>8.&&r>1.)discard; float kk=vM.y>=0.?vM.y:k,ed,dn; vec2 m=(1.-abs(vU))*vS;
     if(kd<8.){ed=min(m.x,m.y);dn=vM.w>.5?vU.y*.5+.5:1.-abs(vU.x);} else {ed=(1.-r)*vS.x;dn=vM.w>.5?r:1.-r;
@@ -172,6 +195,9 @@ void main(){ float r=length(vU),k=vK.y,sd=vK.z,a=0.,add=0.,ang=atan(vU.y,vU.x)/6
   #endif
   #ifdef CEL
     float sw=.5+.5*cos((ang+sd)*6.28318*(kd>5.?3.:1.)+1.2*sin(ang*12.6)); float w=fwidth(r)+.002; th*=.12+sw*.75*(1.-k*.5); a=smoothstep(.95-th,.95-th+w,r)*smoothstep(.96,.96-w,r)*step(k*k*.9,sw+.08); c=mix(vC1,vC0,smoothstep(.95-th*.6,.95-th*.6+w,r));
+    #ifdef COMIC
+    if(kd<1.)add=1.;   // 立在空中的圈只加亮，不蓋掉小兵的編號（蓋了圈的兩邊會多兩條墨線）
+    #endif
   #endif
   #ifdef PAINT
     if(kd>5.)th*=.45; float n=texture2D(uNoise,vec2(ang*2.+sd,r*(kd>5.?2.6:1.3))).r,gap=smoothstep(0.,.1,abs(fract(ang+sd)-.5)-k*.35); a=smoothstep(.95-th*1.6,.95-th,r+(n-.5)*.16)*smoothstep(1.,.95,r+(n-.5)*.05); a=smoothstep(k*.8,k*.8+.16,a*n*1.6)*gap; c=mix(vC1,vC0,floor(n*4.)/3.);
@@ -262,8 +288,11 @@ void main(){ float u=clamp(vD.x,0.,1.),v=clamp(vD.y,0.,1.),al=abs(vE.w),pw=vD.w;
   outp2(glow,c2,ink*al); return;
 #endif
 #ifdef COMIC
-  { float w=fwidth(v)*1.2+.003,k=1.-u,top=.93,inn=top-(.40+.12*hv)*pow(k,.75)*smoothstep(0.,.06,u),e=min(top-v,v-inn),ln=max(w*1.6,.018); vec3 mc=min(vE.r,min(vE.g,vE.b))>.97?mix(uA1,uB1,hv):vE.rgb;
-    if(al<.25||ec>.5||top-inn<ln*1.5){a=0.;c=mc;} else {a=smoothstep(0.,w,e)*step(u,.985); c=mix(uLine,mc,max(smoothstep(ln,ln+w,e),smoothstep(.05,.09,w))); c=mix(c,uA0,smoothstep(ln,ln+w,e)*smoothstep(.58,.58+w*3.,(v-inn)/max(top-inn,.01))*step(v,top-ln));} add=0.; al=1.; }
+  { // 美漫：u 是整條刀光從頭到尾的位置（不是年紀），al 是還剩多寬。頭尾都收成尖的；墨線肚子粗、兩頭細，靠刀身那一側比刀尖那一側粗；尾巴有幾道乾筆線。不挖洞：洞會把後面小兵的編號露出來、圈成黑格子
+    float w=fwidth(v)*1.2+.003,sh=sin(3.1416*pow(u,.6)),top=.93,W=(.46+.14*hv)*sh*min(al,1.),inn=top-W,li=max(.012+.045*sh,w*(.5+1.1*sh))*(1.+.3*hv),lo=max(.006+.016*sh,w*(.35+.55*sh)); vec3 mc=min(vE.r,min(vE.g,vE.b))>.97?mix(uA1,uB1,hv):vE.rgb;
+    a=smoothstep(0.,w,min(top-v,v-inn)); float body=smoothstep(li,li+w,v-inn)*smoothstep(lo,lo+w,top-v),q=(v-inn)/max(W,.01),far=smoothstep(.12,.22,w);
+    c=mix(uLine,mc,max(body,far*step(.06,W))); c=mix(c,uA0,body*smoothstep(.60,.60+w*3.,q+(s2-.5)*.14));
+    c=mix(c,uLine,body*(1.-far)*smoothstep(.45,.75,u)*step(.70-.12*u,texture2D(uNoise,vec2(u*.10+vD.z,q*1.7+vD.z*3.)).r)*step(q,.62)); add=0.; al=1.; }
 #elif defined(CEL)
   float w=fwidth(v)+.004,inn=mix(.46-.12*hv,.93,pow(u,.7)),top=.93; s=texture2D(uNoise,vec2(u*.22+vD.z,v*.3+vD.z)).r; float cut=step(.66-u*.35,s)*step(.1,u); a=smoothstep(inn,inn+w,v)*smoothstep(top+w,top,v)*(1.-cut)*step(u,.97); a=max(a,step(.7+u*.25,s)*step(.12+u*.6,v)*step(v,inn)*step(u,.8)); if(al<.25)a=0.;
   float q=(v-inn)/max(top-inn,.01); c=mix(c2,c1,smoothstep(.28,.28+w*2.,q)); c=mix(c,c0,smoothstep(.66-.14*hv,.66-.14*hv+w*2.,q)); add=0.; if(ec>.5){a=step(.94,v)*step(.62+u*.3,s)*step(u,.85);c=c1;} al=1.;
@@ -299,6 +328,8 @@ const TXT_V = `attribute vec4 a0,a1,a2,a3,a4; varying vec2 vU; varying vec4 vA,v
 // vA：層(-1＝大刷痕)、溶解、熱度、種子；vC：填色＋濃度；vL：外框色
 const TXT_F = `uniform highp sampler2DArray uGly; uniform sampler2D uNoise; varying vec2 vU; varying vec4 vA,vC,vL; const float vF=0.; uniform vec3 uFog;` + OUT + `
 void main(){ vec2 uv=vU*.5+.5; float ds=vA.y,hot=vA.z,sd=vA.w,a; vec3 c,f=vC.rgb,l=vL.rgb;
+  if(vA.x<-1.5&&hot>1.5){ vec2 q=abs(vU); float r=length(vU),d=min((pow(q.x,.6)+pow(q.y,.6)-1.)*.6,r-.60),w=fwidth(r)+.004; a=1.-smoothstep(-w,0.,d); c=mix(l,f,1.-smoothstep(-.05-w,-.05,d)); c=mix(c,l,1.-smoothstep(.50,.50+w,r)); c=mix(c,vec3(.03,.20,.62),1.-smoothstep(.455,.455+w,r)); outp(c,a*vC.w,0.); return; }   // 完美格擋：冷色四角星光＋圓
+  if(vA.x<-1.5&&hot>.5){ float n=(atan(vU.y,vU.x)/6.28318+.5)*21.,i=mod(floor(n)+floor(sd*21.),21.),k=pow(1.-abs(fract(n)-.5)*2.,1.5),R=mix(.50,.74+.26*fract(sin(i*91.7)*437.5),k),r=length(vU),w=fwidth(r)+.004,R2=mix(.40,R*.74,k); a=1.-smoothstep(R-w,R,r); c=mix(l,f,1.-smoothstep(R-.05-w,R-.05,r)); c=mix(c,l,1.-smoothstep(R2+.03,R2+.03+w,r)); c=mix(c,vec3(1.,.66,.07),1.-smoothstep(R2,R2+w,r)); outp(c,a*vC.w,0.); return; }   // 終結技：紅外圈＋黃內圈兩層尖角，刺更多更長
   if(vA.x<-1.5){ float n=(atan(vU.y,vU.x)/6.28318+.5)*15.,i=mod(floor(n)+floor(sd*15.),15.),k=1.-abs(fract(n)-.5)*2.,R=mix(.50+.07*sin(i*4.1),.80+.19*fract(sin(i*91.7)*437.5),k),r=length(vU),w=fwidth(r)+.004; a=1.-smoothstep(R-w,R,r); c=mix(l,f,1.-smoothstep(R-.055-w,R-.055,r)); outp(c,a*vC.w,0.); return; }   // 漫畫爆炸框：15 個尖角，黑邊
   if(vA.x<-.5){ float b=texture2D(uNoise,vec2(uv.x*.5+sd,uv.y*.34+sd)).r,b2=texture2D(uNoise,vec2(uv.x*1.3,uv.y*2.+sd)).g,e=abs(vU.y)+(b2-.5)*.22,dry=smoothstep(.15,1.,uv.x)*.55+ds*.9;
     a=smoothstep(.96,.84,e)*smoothstep(dry-.1,dry+.08,b+.12)*step(uv.x,hot*1.05)*smoothstep(0.,.03,uv.x+(b-.5)*.05); c=mix(l,f,.06+b*.08);
@@ -334,7 +365,14 @@ void main(){ vec2 d=(vU-uP.xy)*vec2(uQ.w,1.),dc=(vU-.5)*2.; float r=length(d),an
 #endif
 #ifdef CEL
   float s=floor(uP.z*18.),n=texture2D(uNoise,vec2(.13+s*.37,an*2.+s*.21)).r,n2=texture2D(uNoise,vec2(.6+s*.11,an*5.+s*.4)).r; float ln=step(1.13-uQ.y*.3,n*.45+n2*.55+smoothstep(.25,1.1,r)*.34)*step(.3,r); c=mix(uC,vec3(1.),ln); a=max(uQ.x*.6,ln*.9);
-  if(uQ.z>.5){ c=mix(vec3(.06,.03,.14),vec3(1.),step(.55,n*.6+n2*.4+(.5-r)*.9)); a=1.; }
+  #ifdef COMIC
+  if(uQ.z>.1&&uQ.z<.5){ float q=uP.z*4.5,th=.015*max(0.,1.-uP.z*4.5),ax=min(abs(d.x),abs(d.y)),l=max(max(step(abs(r-.14-q),th),step(abs(r-.05-q*.62),th*.6)),step(ax,.007*uQ.y/(.25+r))); c=mix(uC,vec3(1.),l); a=max(uQ.x*.45,l*.92); }   // 完美格擋：同心圓往外推＋十字光，不用集中線
+  #endif
+  if(uQ.z>.5){ c=mix(vec3(.06,.03,.14),vec3(1.),step(.55,n*.6+n2*.4+(.5-r)*.9)); a=1.;
+  #ifdef COMIC
+    a=step(.24+(n2-.5)*.16,r);   // 中間留一塊看得到誰打中誰
+  #endif
+  }
 #endif
 #ifdef PAINT
   float n=texture2D(uNoise,vec2(r*.25-uP.z*.3,an*3.)).r,e=smoothstep(1.1-uQ.y*.42,1.18-uQ.y*.42,r*.75+n*.45); c=mix(uC,uC*(.5+n*.5),e); a=max(uQ.x*.45,e*uQ.y*.85);
@@ -377,17 +415,19 @@ void main(){ float fr=1.-abs(dot(normalize(vN),normalize(vV))),n=texture2D(uNois
 // ───────────────────────── 環狀緩衝：一種東西一個 draw call ─────────────────────────
 const quad = () => { const g = new THREE.InstancedBufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(new Float32Array([-1, -1, 0, 1, -1, 0, 1, 1, 0, -1, 1, 0]), 3)); g.setIndex([0, 1, 2, 0, 2, 3]); return g; };
 class Pool {
-  constructor(scene, geo, mat, cap, vecs, order) {
-    this.cap = cap; this.n = vecs * 4; this.a = new Float32Array(cap * this.n); this.ib = new THREE.InstancedInterleavedBuffer(this.a, this.n, 1); this.ib.setUsage(THREE.DynamicDrawUsage); for (let i = 0; i < vecs; i++) geo.setAttribute('a' + i, new THREE.InterleavedBufferAttribute(this.ib, 4, i * 4)); geo.instanceCount = 0;
+  constructor(scene, geo, mat, cap, vecs, order, more = 0) {   // more：後面多留幾格，另外排隊（slotB），不會蓋到前面的
+    this.cap = cap; this.more = more; this.bh = this.bhi = this.bc = 0; this.bl = -1; this.n = vecs * 4; this.a = new Float32Array((cap + more) * this.n); this.ib = new THREE.InstancedInterleavedBuffer(this.a, this.n, 1); this.ib.setUsage(THREE.DynamicDrawUsage); for (let i = 0; i < vecs; i++) geo.setAttribute('a' + i, new THREE.InterleavedBufferAttribute(this.ib, 4, i * 4)); geo.instanceCount = 0;
     this.geo = geo; const m = this.mesh = new THREE.Mesh(geo, mat); m.frustumCulled = false; m.renderOrder = order; m.visible = false; m.matrixAutoUpdate = false; m.name = 'fx'; m.userData.artSkip = true; scene.add(m); this.head = this.hi = this.cnt = 0; this.dead = this.lo = -1;
   }
   slot(until) { const i = this.head; this.head = (i + 1) % this.cap; if (i >= this.hi) this.hi = i + 1; if (until > this.dead) this.dead = until; if (this.lo < 0) { this.lo = i; this.cnt = 0; } this.cnt = Math.min(this.cnt + 1, this.cap); return i * this.n; }
+  slotB() { const i = this.bh; this.bh = (i + 1) % this.more; if (i >= this.bhi) this.bhi = i + 1; if (this.bl < 0) { this.bl = i; this.bc = 0; } this.bc = Math.min(this.bc + 1, this.more); return (this.cap + i) * this.n; }
   touch(i) { this.ib.addUpdateRange(i * this.n, this.n); this.ib.needsUpdate = true; }
   flush(t) {
     if (this.lo >= 0) { const n = this.n, e = this.lo + this.cnt; if (e <= this.cap) this.ib.addUpdateRange(this.lo * n, this.cnt * n); else { this.ib.addUpdateRange(this.lo * n, (this.cap - this.lo) * n); this.ib.addUpdateRange(0, (e - this.cap) * n); } this.ib.needsUpdate = true; this.lo = -1; }
-    const on = t < this.dead; if (!on && this.mesh.visible) this.head = this.hi = 0; this.mesh.visible = on; this.geo.instanceCount = this.hi;
+    if (this.bl >= 0) { const n = this.n, e = this.bl + this.bc, c = this.cap; if (e <= this.more) this.ib.addUpdateRange((c + this.bl) * n, this.bc * n); else this.ib.addUpdateRange(c * n, this.more * n); this.ib.needsUpdate = true; this.bl = -1; }
+    const on = t < this.dead; if (!on && this.mesh.visible) this.head = this.hi = this.bh = this.bhi = 0; this.mesh.visible = on; this.geo.instanceCount = this.bhi ? this.cap + this.bhi : this.hi;
   }
-  clear() { this.a.fill(0); this.head = this.hi = 0; this.dead = this.lo = -1; this.mesh.visible = false; this.ib.clearUpdateRanges(); this.ib.needsUpdate = true; }
+  clear() { this.a.fill(0); this.head = this.hi = this.bh = this.bhi = this.bc = 0; this.bl = -1; this.dead = this.lo = -1; this.mesh.visible = false; this.ib.clearUpdateRanges(); this.ib.needsUpdate = true; }
 }
 // 美術模組的 palette 欄位 → 這裡的欄位
 function fromArt(p, st) { const o = {}, k = st === 'real', g = m => c => k ? [c, m] : c; if (!p) return o; if (p.danger) o.danger = g(1.5)(p.danger); if (p.weak) o.weak = p.weak; if (p.fx) Object.assign(o, p.fx); return o; }
@@ -405,9 +445,9 @@ class FX {
     const solid = {transparent: false, depthWrite: true, blending: THREE.NormalBlending};
     // 美漫的後製看畫布的 alpha 認人（小兵 1.2 以上、地面 0），差很多的地方就畫墨線。煙、火花、墨點只要把小兵的編號擦掉一小塊，那一塊就會被墨線圈成黑格子，所以一律不碰編號；
     // 只有大字、刀光、畫面邊框、黑白格這種整塊蓋住的才擦掉（字和刀面上不要透出後面的外框）。碎塊是實心的：最後畫，編號只加不減，在地上照樣有自己的墨線、在人身上不會圈黑
-    const comic = art?.look === 'comic', wipe = (v, f, o) => mat(v, f, {...(comic ? {blendDstAlpha: THREE.OneMinusSrcAlphaFactor} : {}), ...o}), chip = comic ? {...solid, blending: THREE.CustomBlending, blendDst: THREE.ZeroFactor, blendEquationAlpha: THREE.MaxEquation} : solid;
+    const comic = this.comic = art?.look === 'comic', wipe = (v, f, o) => mat(v, f, {...(comic ? {blendDstAlpha: THREE.OneMinusSrcAlphaFactor} : {}), ...o}), chip = comic ? {...solid, blending: THREE.CustomBlending, blendDst: THREE.ZeroFactor, blendEquationAlpha: THREE.MaxEquation} : solid;
     this.spr = new Pool(scene, quad(), mat(SPR_V, SPR_F), opt.sprites || 1536, 8, 32);
-    this.pln = new Pool(scene, quad(), mat(PLN_V, PLN_F, {polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2}), 128, 6, 20);
+    this.pln = new Pool(scene, quad(), wipe(PLN_V, PLN_F, {polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2}), 128, comic ? 8 : 6, 20, comic ? 224 : 0);
     this.deb = new Pool(scene, chunkGeo(), mat(DEB_V, DEB_F, chip), 256, 6, comic ? 2 : 0);
     this.arw = new Pool(scene, arrowGeo(L), mat(ARW_V, DEB_F, solid), 128, 4, 0);
     const sg = new THREE.InstancedBufferGeometry(), sp = [], si = []; for (let i = 0; i <= 6; i++) sp.push(i / 6, -1, 0, i / 6, 1, 0); for (let i = 0; i < 6; i++) si.push(i * 2, i * 2 + 1, i * 2 + 2, i * 2 + 1, i * 2 + 3, i * 2 + 2); sg.setAttribute('position', new THREE.Float32BufferAttribute(sp, 3)); sg.setIndex(si); for (let i = 0; i < 4; i++) sg.setAttribute('a' + i, this.arw.geo.getAttribute('a' + i));
@@ -417,7 +457,7 @@ class FX {
     this.lights = Array.from({length: opt.lights ?? 1}, () => { const l = new THREE.PointLight(0xffffff, 0, 9, 1.8); l.userData = {t: 1, d: 1, p: 0}; l.name = 'fx'; scene.add(l); return l; });
     this.bodyMat = (fl, c0, c1) => mat(BODY_V, BODY_F, {u: {uC0: {value: v3(...rgb(c0))}, uC1: {value: v3(...rgb(c1))}, uK: {value: 0}, uFl: {value: fl}}, side: THREE.FrontSide, ...(fl ? solid : {})});
     this.mFlash = st === 'real' ? this.bodyMat(1, ['#ffe6c4', 1.1], ['#c98a5c', .45]) : st === 'cel' ? this.bodyMat(1, '#ffffff', '#ffffff') : this.bodyMat(1, '#fff6da', '#f6c06a'); this.mFlash2 = st === 'cel' ? this.bodyMat(1, L.line, L.line) : this.mFlash;
-    this.flashed = []; this.ghosts = []; this.gsrc = new WeakMap(); this.em = []; this.q = []; this.warns = []; this.pools = []; this.recent = 0; this.pw = {}; this._presets();
+    this.flashed = []; this.ghosts = []; this.gsrc = new WeakMap(); this.em = []; this.q = []; this.warns = []; this.pools = []; this.recent = 0; this.pw = {}; this.cw = {t: -9, brk: -9, n: 0, it: null}; this.ht = {x: 0, y: 0, z: 0, dx: 0, dy: 0, dz: 1, t: -9, kt: -9, k: ''}; this.kk = ''; this.kt = -9; this._presets();
     this.cam = {x: 0, y: 0, z: 0, roll: 0, fov: 0, push: 0}; this.pn = {stop: 0, slow: 0, slowK: 1, sh: 0, shT: 0, shD: 1, hz: 30, ps: 0, pT: 0, pD: 1, fov: 0, kick: v3(), kT: 0, spent: []}; this.stats = {sprites: 0, debris: 0, draws: 0};
   }
   _mesh(g, m, o) { const k = new THREE.Mesh(g, m); k.frustumCulled = false; k.renderOrder = o; k.visible = false; k.name = 'fx'; k.userData.artSkip = true; this.scene.add(k); return k; }
@@ -450,6 +490,7 @@ class FX {
       ring: k({...SP, tile: [T.RING], life: [.18, .22], size: [.28, .28], s1: 3.2, ease: 2.6, soft: -.4, er: [0, .55]}, {add: .9, alpha: .12}, {er: [0, .95]}, {er: [0, .95]}),
       gust: k({tile: [T.SPARK], life: [.3, .5], size: [.014, .028], s1: .4, drag: 1.4, stretch: .06, c0: L.wind[0], c1: L.wind[1], er: [0, .5]}, {add: .5, alpha: .45}, {size: [.022, .04], er: [0, .2]}, {size: [.028, .05], er: [0, .8]})
     };
+    if (this.comic) for (const k of ['puff', 'dust', 'smoke', 'fball']) this.K[k].big = true;
     const c = this.col = {}; for (const k of ['dust', 'gold', 'heal', 'fire', 'wind', 'slash', 'ink', 'text', 'smoke']) c[k] = L[k].map(rgb); for (const [k, v] of [['spark', 'spark'], ['low', 'sparkLow'], ['danger', 'danger'], ['line', 'line']]) c[k] = rgb(L[v]); this.cnt = {real: 1, cel: .55, paint: .55}[st]; this.dCol = {metal: rgb(L.metal), wood: rgb(L.wood), stone: rgb(L.stone), cloth: rgb(L.cloth)};
     // 五種提示色：青橙金白紅，三種美術都分得開
     this.tint = {gold: rgb(L.weak || '#ffc83a'), red: rgb('#ff3a24'), cyan: rgb('#5fe0f0'), orange: rgb('#ff8c2a'), white: rgb('#ffffff'), green: rgb('#7be07a')};
@@ -457,7 +498,9 @@ class FX {
 
   // ── 底層：一顆粒子／一片平面／一塊碎屑。不產生垃圾物件，遊戲也可以直接叫 ──
   p(k, x, y, z, vx = 0, vy = 0, vz = 0, sz = 1, lf = 1, dl = 0, c0 = k.c0, c1 = k.c1, rot = R() * TAU) {
-    const life = rr(k.life[0], k.life[1]) * lf, s = rr(k.size[0], k.size[1]) * sz, a = this.spr.a, b = this.t + dl; let i = this.spr.slot(b + life);
+    let life = rr(k.life[0], k.life[1]) * lf, a = this.spr.a, i; const s = rr(k.size[0], k.size[1]) * sz, b = this.t + dl;
+    // 美漫的大團煙：平面那一池本來就在畫（而且會畫到煙散掉）才搬過去，所以不會多一次繪製；差一點點就讓煙早點散。小煙粒不搬
+    if (k.big && s * k.s1 > BIG && this.pln.dead - b > life * .6) { life = Math.min(life, this.pln.dead - b); a = this.pln.a; i = this.pln.slotB(); } else i = this.spr.slot(b + life);
     a[i++] = x; a[i++] = y; a[i++] = z; a[i++] = b; a[i++] = vx; a[i++] = vy; a[i++] = vz; a[i++] = life; a[i++] = k.g; a[i++] = k.drag; a[i++] = this.gy; a[i++] = k.bounce;
     a[i++] = s; a[i++] = s * k.s1; a[i++] = k.stretch; a[i++] = k.ease; a[i++] = k.soft > .2 && this.style !== 'paint' ? (rot - Math.PI) * .2 : rot; a[i++] = k.spin * (R() - .5) * 2; a[i++] = k.tile[R() * k.tile.length | 0]; a[i++] = R();
     a[i++] = c0[0]; a[i++] = c0[1]; a[i++] = c0[2]; a[i++] = k.add; a[i++] = c1[0]; a[i++] = c1[1]; a[i++] = c1[2]; a[i++] = k.alpha; a[i++] = k.er[0]; a[i++] = k.er[1]; a[i++] = k.hot; a[i++] = k.soft;
@@ -466,7 +509,7 @@ class FX {
     // 大片貼地的東西最吃顯示卡：同一瞬間（0.22 秒內）每種只放前幾片，三十下一起打時後面的看不出差別
     const top = BUDGET[kind]; if (top) { const l = this.pw[kind] ||= []; while (l.length && this.t - l[0] > .22) l.shift(); if (l.length >= top) return -1; l.push(this.t); }
     const a = this.pln.a, b = this.t + dl; let i = this.pln.slot(b + life); const at0 = i; a[i++] = x; a[i++] = y; a[i++] = z; a[i++] = b; a[i++] = nx; a[i++] = ny; a[i++] = nz; a[i++] = roll; a[i++] = s0; a[i++] = s1; a[i++] = ease; a[i++] = life;
-    a[i++] = c0[0]; a[i++] = c0[1]; a[i++] = c0[2]; a[i++] = kind; a[i++] = c1[0]; a[i++] = c1[1]; a[i++] = c1[2]; a[i++] = R(); a[i++] = box; a[i++] = mk; a[i++] = ang; a[i++] = fm; return at0;
+    a[i++] = c0[0]; a[i++] = c0[1]; a[i++] = c0[2]; a[i++] = kind; a[i++] = c1[0]; a[i++] = c1[1]; a[i++] = c1[2]; a[i++] = R(); a[i++] = box; a[i++] = mk; a[i++] = ang; a[i++] = fm; if (this.comic) a.fill(0, i, i + 8); return at0;
   }
   // shape：0 碎石 1 木條 2 半面盾；加 10 是翹起的石板
   chunk(col, x, y, z, vx, vy, vz, sx, sy, sz, life, dl = 0, heat = 0, shape = 0, ax = R() - .5, ay = R() - .5, az = R() - .5, spin = rr(8, 26)) {
@@ -500,8 +543,24 @@ class FX {
     m = Math.max(q < .5 ? 0 : 1, [0, 1, 2, 3, 5, 7][L] * q * (mat === 'stone' || wood || blunt ? 1.5 : 1)); for (let i = 0; i < m; i++) { this.cone(fx, fy + .2, fz, .55); const v = (1.5 + L) * (.4 + R() * .9); this.p(K.puff, x, y, z, this.dx * v, this.dy * v, this.dz * v, .5 + L * .18, .8 + L * .1, .03 + R() * .03); }
     if (L >= 3 && y - this.gy < 2.4 && o.floor !== false) { this.dustRing(p, S0 * 1.3, .05, q); if (o.ink !== false && L >= 3) this.inkMark(p, {dir: v3(fx, fy, fz), r: S0 * 1.15}); if (L >= 4) this.crack(p, {r: S0 * .95, level: L - 2, dl: .04}); }
     this.light(p, L, .5, c0); if (L >= 2) this.punchAt(p, .1 + L * .12);
-    if (o.target) this.flash(o.target, feel(L).flash); if (o.crit) this.word('破！', v3(x, y + .62, z), {color: 'gold', size: .5}); if (o.ch) this.char(o.ch, p, {level: L, i: o.i, n: o.n}); if (L >= 4) this.screen({flash: L === 5 ? .4 : .22, lines: L === 5 ? 1 : .6, dur: .18 + L * .03, impact: L === 5, at: p, color: c0});
+    if (o.target) this.flash(o.target, feel(L).flash); if (o.crit) this._crit(p, o.crit === 'break'); if (o.ch) this.char(o.ch, p, {level: L, i: o.i, n: o.n}); this._at(p, fx, fy, fz); if (L >= 3 && q > .4) this._accent(L > 3 ? 'finish' : 'heavy'); if (L >= 4) this.screen({flash: L === 5 ? .4 : .22, lines: L === 5 ? 1 : .6, dur: .18 + L * .03, impact: L === 5, at: p, color: c0});
   }
+  // 打中弱點的字：0.6 秒內只跳一次「破！」，後面連著打中的併成一個小字「3連」（原地換數字，不會疊一堆）；停手 0.6 秒後再打中才又跳「破！」。
+  // 真正的破防（crit: 'break'，或 boom('破')）不受這個限制：字比較大、停比較久，小字讓開；連數從破防後重新數，大字還在的時候打中的也算
+  _crit(p, brk) {
+    const w = this.cw, on = this.rt - w.t < .6; w.t = this.rt; if (brk) { this._broke(); this.word('破！', v3(p.x, p.y + .62, p.z), {color: 'gold', size: .95, hold: .6, minPx: 52}); return; } if (this.rt < w.brk) { w.n = on ? w.n + 1 : 1; return; } if (!on) { w.n = 1; w.it = null; this.word('破！', v3(p.x, p.y + .62, p.z), {color: 'gold', size: .5}); return; }
+    w.n = Math.min(99, w.n + 1); C.setFromMatrixColumn(this.camera.matrixWorld, 0).multiplyScalar(.5); const q = v3(p.x + C.x, p.y + .2, p.z + C.z), s = w.n + '連'; if (w.it && this.items.includes(w.it)) { for (const c of s) this._glyph(c); w.it.w = [...s]; w.it.p.copy(q); w.it.t = Math.min(w.it.t, .05); } else w.it = this.word(s, q, {color: 'gold', size: .26, hold: .35, minPx: 20});
+  }
+  _broke() { const w = this.cw; if (w.it) this.items = this.items.filter(i => i !== w.it); w.it = null; w.n = 0; w.brk = this.rt + .7; w.t = this.rt; }
+  // ── 三種大場面一眼分得出來（只有美漫）：重擊＝暖橘、一大顆星芒和粗短線往外炸；終結技＝黑墨潑開、黑邊白刀痕交叉、金點、黑白一格；完美格擋＝冷青色十字光和同心圓，沒有灰塵也沒有墨 ──
+  // 全部放在火花那一池（剛打中，那一池一定正在畫），不會多一次繪製。kind：'heavy'｜'finish'｜'parry'
+  _accent(kind, h = this.ht) {
+    this.kk = kind; this.kt = this.rt; if (!this.comic || this.rt - h.t > .25 || h.k === kind && h.kt === this.rt) return; h.k = kind; h.kt = this.rt; const K = this.K, {x, y, z, dx, dy, dz} = h, T = this.tint, dl = .02;
+    if (kind === 'parry') { const c = T.cyan, w = T.white; this.p(K.cross, x, y, z, 0, 0, 0, 2.3, .8, 0, w, c, 0); this.p(K.cross, x, y, z, 0, 0, 0, 1.1, .9, dl, w, c, .785); this.p(K.ring, x, y, z, 0, 0, 0, 1.7, 1.2, 0, w, c); for (let i = 0; i < 12; i++) { const a = i / 12 * TAU; C.setFromMatrixColumn(this.camera.matrixWorld, 0).multiplyScalar(Math.cos(a)); D.setFromMatrixColumn(this.camera.matrixWorld, 1).multiplyScalar(Math.sin(a)); C.add(D).multiplyScalar(i % 3 ? 6 : 10); this.p(K.line, x, y, z, C.x, C.y, C.z, i % 3 ? 1 : 1.5, 1.3, dl, w, c); } return; }
+    if (kind === 'heavy') { const w = this.col.gold[0], c = T.orange; this.p(K.flash, x, y, z, 0, 0, 0, 1.5, 1.1, dl, w, c); for (let i = 0; i < 9; i++) { this.cone(dx, dy + .15, dz, .75); const v = 9 + R() * 7; this.p(K.line, x, y, z, this.dx * v, this.dy * v, this.dz * v, 2.1, 1.3, dl, w, c); } return; }
+    const w = T.white, b = this.col.line, l = this.col.gold; this.p(K.splat, x, y, z, dx, dy, dz, 2, 1.5, 0); this.p(K.cut, x, y, z, dx, dy, dz, 2.7, 1.5, dl, w, b); this.p(K.cut, x, y, z, -dz, .9 - dy, dx, 1.9, 1.4, dl * 2, w, b); this.p(K.flash, x, y, z, 0, 0, 0, 1.25, 1.2, dl, l[0], T.red); this.ink(h, D.set(dx, dy, dz), 7, 7, 1.5); for (let i = 0; i < 9; i++) { this.cone(dx, .5, dz, 1); const v = 4 + R() * 5; this.p(K.mote, x, y, z, this.dx * v, this.dy * v, this.dz * v, 1.3, 1, dl, l[0], l[1]); }
+  }
+  _at(p, dx, dy, dz) { const h = this.ht; if (h.t === this.rt) return h; h.x = p.x; h.y = p.y; h.z = p.z; h.dx = dx; h.dy = dy; h.dz = dz; h.t = this.rt; h.k = ''; return h; }   // 記住這一格第一個打中的地方，大字晚一點叫也知道要炸在哪
   /** 碎屑：mat wood|stone|armor|shield */
   debris(p, dir, n, v0, mat, k = 1, sp = .6) { const {x, y, z} = dir, b = this.style === 'real' ? 1 : 1.3; for (let i = 0; i < n; i++) { this.cone(x, y, z, sp); const v = v0 * (.4 + R()), s = (.014 + R() * .026) * k * b, w = mat === 'shield' ? (R() < .6 ? 'wood' : 'armor') : mat, d = [p.x, p.y, p.z, this.dx * v, this.dy * v, this.dz * v];
     if (w === 'wood') this.chunk(this.dCol.wood, ...d, s * 1.1, s * .32, s * (1.8 + R() * 2.2), 1.2 + R() * .8); else if (w === 'stone') this.chunk(this.dCol.stone, ...d, s * 1.4, s * 1.05, s * 1.2, 1.2 + R() * .8); else this.chunk(this.dCol.metal, ...d, s * 1.2, s * .22, s * 1.5, 1 + R() * .6, 0, .8); } }
@@ -536,26 +595,26 @@ class FX {
     const q = this.load(p), K = this.K, L = cl(level, 1, 4); A.copy(n).normalize(); const nx = A.x, ny = A.y, nz = A.z; const re = this.style === 'real' ? .6 : 1; this.p(K.flash, p.x, p.y, p.z, 0, 0, 0, (.4 + L * .12) * re); this.p(K.core, p.x, p.y, p.z, 0, 0, 0, (.7 + L * .12) * re); this.plane(PLN.RING, p.x, p.y, p.z, nx, ny, nz, .08, .5 + L * .2, .2, this.col.spark, this.col.low);
     B.crossVectors(A, UP).normalize(); if (o.dir) B.copy(o.dir).normalize(); const bx = B.x, by = B.y, bz = B.z, m = (26 + L * 14) * this.cnt * q; this.p(K.cut, p.x, p.y, p.z, bx, by, bz, .55 + L * .1, 1.2);   // 刀刃貼著盾面刮出一條亮線
     for (let i = 0; i < m; i++) { const s = i % 2 ? 1 : -1; this.cone(bx * s * .9 + nx * .55, by * s * .9 + ny * .5 + .55, bz * s * .9 + nz * .55, .55); const v = (3.5 + L * 1.5) * (.25 + R() * R() * 1.3), o2 = rr(-.12, .12); this.p(K.spark, p.x + bx * o2, p.y + by * o2, p.z + bz * o2, this.dx * v, this.dy * v, this.dz * v, 1.05, 1.1, R() * .04); }
-    for (let i = 0; i < 3; i++) this.p(K.puff, p.x - nx * .3, this.gy + .1, p.z - nz * .3, -nx * 2 + rr(-1, 1), .4, -nz * 2 + rr(-1, 1), .8); this.light(p, L, .4); this.punchAt(p, .2); if (o.target) this.flash(o.target, 45);
+    for (let i = 0; i < 3; i++) this.p(K.puff, p.x - nx * .3, this.gy + .1, p.z - nz * .3, -nx * 2 + rr(-1, 1), .4, -nz * 2 + rr(-1, 1), .8); this.light(p, L, .4); this.punchAt(p, .2); if (o.target) this.flash(o.target, 45); this._at(p, -nx, -ny, -nz);
   }
   /** parry(點, 朝敵人的方向, {target})：完美格擋，一眼就和普通格擋不同 */
   parry(p, n, o = {}) {
-    const q = this.load(p), K = this.K, {x, y, z} = p, c = this.col.slash, w = this.col.spark, l = this.col.gold; A.copy(n).normalize(); const nx = A.x, ny = A.y, nz = A.z; const re = this.style === 'real' ? .42 : 1; this.p(K.flash, x, y, z, 0, 0, 0, 1.4 * re, 1.3 * re); this.p(K.core, x, y, z, 0, 0, 0, 1.6 * re, 1.2 * re); this.p(K.cut, x, y, z, 1, .15, 0, 1.9, 1.8); this.p(K.cut, x, y, z, -.12, 1, 0, 1.15, 1.6, .02);   // 十字光
+    const q = this.load(p), K = this.K, {x, y, z} = p, c = this.col.slash, w = this.comic ? this.tint.white : this.col.spark, l = this.comic ? [this.tint.cyan, this.tint.cyan] : this.col.gold; A.copy(n).normalize(); const nx = A.x, ny = A.y, nz = A.z; const re = this.style === 'real' ? .42 : 1; this._at(p, -nx, -ny, -nz); this._accent('parry'); this.p(K.flash, x, y, z, 0, 0, 0, 1.4 * re, 1.3 * re); this.p(K.core, x, y, z, 0, 0, 0, 1.6 * re, 1.2 * re); this.p(K.cut, x, y, z, 1, .15, 0, 1.9, 1.8); this.p(K.cut, x, y, z, -.12, 1, 0, 1.15, 1.6, .02);   // 十字光
     this.plane(PLN.RING, x, y, z, nx, ny, nz, .1, 1.4, .3, w, l[1]); this.plane(PLN.RING, x, y, z, nx, ny, nz, .1, 2.5, .5, l[0], l[1], .07); this.plane(PLN.RING, x, y, z, nx, ny, nz, .1, 3.4, .6, w, l[1], .15); B.crossVectors(A, UP).normalize(); C.crossVectors(B, A);
     for (let i = 0; i < 52 * this.cnt * q; i++) { const a = R() * TAU, s = Math.cos(a), t = Math.sin(a), v = 5 + R() * 9; this.p(K.spark, x, y, z, (B.x * s + C.x * t) * v + nx * 2, (B.y * s + C.y * t) * v + 1.5, (B.z * s + C.z * t) * v + nz * 2, 1.25, 1.2, 0, w, l[1]); } for (let i = 0; i < 12 * this.cnt; i++) { this.cone(nx, ny, nz, 1.1); this.p(K.mote, x, y, z, this.dx * 4, this.dy * 4, this.dz * 4, 1.1, 1, R() * .12); }
-    this.dustRing(p, 1.2, .04, .7); this.light(p, 5 * re, .5, l[1]); this.punchAt(p, .8); this.screen({flash: .22, lines: .45, dur: .24, at: p, color: l[0]}); if (o.target) this.flash(o.target, 90); if (o.ch) this.char(o.ch, p, {level: 4});
+    if (!this.comic) this.dustRing(p, 1.2, .04, .7); this.light(p, 5 * re, .5, l[1]); this.punchAt(p, .8); this.screen({flash: .22, lines: .45, dur: .24, at: p, color: l[0]}); if (o.target) this.flash(o.target, 90); if (o.ch) this.char(o.ch, p, {level: 4});
   }
   /** 預兆閃光：'block' 白色十字（可以擋，配 sfx 'ding'）；'danger' 紅色三角爆刺＋紅環（擋不住，配 sfx 'hum'）。形狀不同，色弱也分得出來 */
   tell(src, kind = 'block') { const p = at(src, v3()), K = this.K; this.ground(p.x, p.z); if (kind === 'block') { this.p(K.cross, p.x, p.y, p.z, 0, 0, 0, 1, 1, 0, this.tint.white, this.tint.white, 0); this.p(K.cross, p.x, p.y, p.z, 0, 0, 0, .55, 1.3, .06, this.tint.white, this.tint.white, .785); this.p(K.core, p.x, p.y, p.z, 0, 0, 0, .5, 1, 0, this.tint.white, this.tint.white); } else { const c = this.col.danger, d = [c[0] * .8, c[1] * .3, c[2] * .3]; for (let i = 0; i < 3; i++) this.p(K.cut, p.x, p.y, p.z, Math.cos(i * 2.094 + 1.57), Math.sin(i * 2.094 + 1.57), 0, 1, 2, 0, c, d); this.p(K.flash, p.x, p.y, p.z, 0, 0, 0, .8, 2.4, 0, c, d); this.p(K.ring, p.x, p.y, p.z, 0, 0, 0, 1.1, 2.2, 0, c, d); this.p(K.ring, p.x, p.y, p.z, 0, 0, 0, .8, 2.2, .12, c, d); } }
-  /** 紅色預兆範圍。shape:'line'{len,w}｜'circle'{r}｜'fan'{r,ang 全角弧度}；time 幾秒後打下來（算世界時間：暫停會停、慢動作會慢，和出招判定同步；clock 給出招的人就跟那個人的時鐘走）；fill:'in' 由外往內填滿、'out' 由起點往外。
+  /** 紅色預兆範圍。shape:'line'{len,w}｜'circle'{r}｜'fan'{r,ang 全角弧度}；time 幾秒後打下來（算世界時間：暫停會停、慢動作會慢，和出招判定同步；clock 給出招的人就跟那個人的時鐘走，他退場時圈圈自己收掉）；fill:'in' 由外往內填滿、'out' 由起點往外。
    *  回傳 {set(k 0~1) 改成自己控制進度, move(pos,dir), end()} */
   warn({shape = 'circle', pos, dir = null, r = 2, len = 6, w = 1.2, ang = Math.PI / 2, time = 1, fill = 'in', color = null, clock = null}) {
     const c = color ? rgb(color) : this.col.danger, hot = this.style === 'real' ? [2.6, 1.6, .9] : [1, .93, .75], me = this, P = this.pln, kind = {line: PLN.LINE, circle: PLN.CIRCLE, fan: PLN.FAN}[shape], d = v3(0, 0, 1); if (dir) d.set(dir.x, 0, dir.z).normalize(); const pose = (q, e) => { const m = shape === 'line' ? len / 2 : 0; return [q.x + e.x * m, me.ground(q.x, q.z) + .022, q.z + e.z * m]; }, [x, y, z] = pose(pos, d);
-    const i = this.plane(kind, x, y, z, 0, 1, 0, shape === 'line' ? w / 2 : r, shape === 'line' ? len / 2 : r, time + .06, c, hot, 0, 1, this._roll(Math.atan2(d.x, d.z)), 1, -1, ang / 2, fill === 'in' ? 0 : 1), sig = P.a[i + 3], ck = clock?.clock || clock || this.scene.userData.worldClock, now = () => ck ? ck.t : me.wt, W = {i, sig, now, t0: now(), end: now() + time + .06, born: this.t}; this.warns.push(W);
+    const i = this.plane(kind, x, y, z, 0, 1, 0, shape === 'line' ? w / 2 : r, shape === 'line' ? len / 2 : r, time + .06, c, hot, 0, 1, this._roll(Math.atan2(d.x, d.z)), 1, -1, ang / 2, fill === 'in' ? 0 : 1), sig = P.a[i + 3], ck = clock?.clock || clock || this.scene.userData.worldClock, now = () => ck ? ck.t : me.wt, W = {i, sig, now, t0: now(), end: now() + time + .06, born: this.t}; if (clock?.clock && clock.on) W.un = clock.on('remove', () => { W.end = -1e9; me._warn(W); }); this.warns.push(W);
     const ok = () => P.a[i + 3] === sig && !W.off, h = {set(k) { if (ok()) { P.a[i + 21] = cl(k); W.end = now() + .5; me._warn(W); } }, move(q, e = d) { if (!ok()) return; d.set(e.x, 0, e.z).normalize(); const [x, y, z] = pose(q, d); P.a[i] = x; P.a[i + 1] = y; P.a[i + 2] = z; P.a[i + 7] = me._roll(Math.atan2(d.x, d.z)); P.touch(i / P.n); }, end() { if (ok()) { W.end = -1e9; me._warn(W); } }}; return h;
   }
   // 預警的進度照世界時間走：每張畫面把「活多久」改成現在的比例該有的值。回傳 false＝結束了
-  _warn(W) { const P = this.pln, i = W.i; if (W.off || P.a[i + 3] !== W.sig) return false; const k = (W.now() - W.t0) / Math.max(1e-6, W.end - W.t0); if (k >= 1 || W.end < W.t0) { W.off = true; P.a[i + 11] = .001; P.touch(i / P.n); return false; } P.a[i + 11] = Math.max(1e-4, this.t - W.born) / Math.max(1e-5, k); P.dead = Math.max(P.dead, this.t + .3); P.touch(i / P.n); return true; }
+  _warn(W) { const P = this.pln, i = W.i; if (W.off || P.a[i + 3] !== W.sig) { W.un?.(); W.un = null; return false; } const k = (W.now() - W.t0) / Math.max(1e-6, W.end - W.t0); if (k >= 1 || W.end < W.t0) { W.off = true; W.un?.(); W.un = null; P.a[i + 11] = .001; P.touch(i / P.n); return false; } P.a[i + 11] = Math.max(1e-4, this.t - W.born) / Math.max(1e-5, k); P.dead = Math.max(P.dead, this.t + .3); P.touch(i / P.n); return true; }
 
   // ───────────── 塵土、腳步、衝刺、挑空、蓄力 ─────────────
   dust(p, {r = 1, dir = null, n = 6} = {}) { this.load(p); for (let i = 0; i < n; i++) { const a = R() * TAU; this.p(this.K.dust, p.x + Math.cos(a) * r * .3 * R(), this.gy + .1, p.z + Math.sin(a) * r * .3 * R(), Math.cos(a) * r * 1.2 + (dir ? dir.x * 3 : 0), .4 + R() * .7, Math.sin(a) * r * 1.2 + (dir ? dir.z * 3 : 0), .7 + r * .25); } for (let i = 0; i < n * .8; i++) { const a = R() * TAU; this.chunk(this.dCol.stone, p.x, this.gy + .05, p.z, Math.cos(a) * rr(.5, 2) * r, rr(1.2, 3), Math.sin(a) * rr(.5, 2) * r, .016, .012, .014, 1); } }
@@ -647,7 +706,7 @@ class FX {
   /** 大面積亮光、紅邊、黑白格共用一個額度：0.35 秒最多一次（一秒最多三次）；同一格的算同一次 */
   _flashOk() { const s = this.scr, d = this.rt - s.last; if (d > 1e-4 && d < .35) return false; if (d >= .35) s.last = this.rt; return true; }
   /** 全螢幕：flash 亮度、lines 集中線、impact 黑白衝擊格（只有賽璐璐）。閃色和黑白共用一個上限：0.35 秒最多一次＝一秒最多三次，閃色 80 毫秒內退完，保護眼睛 */
-  screen({flash = 0, lines = 0, dur = .2, color = this.col.spark, impact = false, at: q = null} = {}) { const s = this.scr; if (this.style === 'real') flash *= .5; if ((flash > .1 || impact) && !this._flashOk()) { flash = 0; impact = false; } let x = .5, y = .5; if (q) { D.copy(q).project(this.camera); if (D.z < 1) { x = D.x * .5 + .5; y = D.y * .5 + .5; } } s.t = 0; s.d = dur; s.f = flash; s.l = lines; s.im = impact; s.u.uP.value.set(x, y, 0, 0); s.u.uC.value.set(...rgb(color)); }
+  screen({flash = 0, lines = 0, dur = .2, color = this.col.spark, impact = false, at: q = null} = {}) { const s = this.scr, kd = this.comic && this.rt - this.kt < .3 ? this.kk : ''; if (this.style === 'real') flash *= .5; if (kd === 'finish' && lines) { lines = Math.max(lines, .8); impact ||= flash > .04; } s.pr = kd === 'parry' && !impact; if (s.pr) color = this.tint.cyan; if ((flash > .1 || impact) && !this._flashOk()) { flash = 0; impact = false; } let x = .5, y = .5; if (q) { D.copy(q).project(this.camera); if (D.z < 1) { x = D.x * .5 + .5; y = D.y * .5 + .5; } } s.t = 0; s.d = dur; s.f = flash; s.l = lines; s.im = impact; s.u.uP.value.set(x, y, 0, 0); s.u.uC.value.set(...rgb(color)); }
   /** 畫面邊緣暈開一圈色。完美閃避＝墨色：fx.edge()；油罐爆炸＝橘；新招＝金 */
   edge(color = this.pal.ink[0], dur = .55, k = 1) { const s = this.scr, c = rgb(color), m = Math.max(1, ...c); if (c[0] * .21 + c[1] * .72 + c[2] * .07 > .05 && !this._flashOk()) return; s.et = 0; s.ed = dur; s.ek = k; s.eu.uE.value.set(c[0] / m, c[1] / m, c[2] / m, 0); }
   _initScreen(mat) { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute([-1, -1, 0, 3, -1, 0, -1, 3, 0], 3)); const V = 'varying vec2 vU; void main(){vU=position.xy*.5+.5;gl_Position=vec4(position.xy,0.,1.);}', mk = () => ({uP: {value: new THREE.Vector4(.5, .5, 0, 0)}, uC: {value: v3(1, 1, 1)}, uQ: {value: new THREE.Vector4(0, 0, 0, 1)}, uE: {value: new THREE.Vector4(0, 0, 0, 0)}}), u = mk(), eu = mk(); this.scr = {m: this._mesh(g, mat(V, SCR_F, {u, depthTest: false}), 900), e: this._mesh(g, mat(V, SCR_F, {u: eu, depthTest: false}), 899), u, eu, t: 1, d: 0, last: -9, f: 0, l: 0, et: 1, ed: 0, ek: 1}; }
@@ -661,24 +720,26 @@ class FX {
   _trails(dt) {
     const Q = this.TR, tp = this.tp, td = this.td, te = this.te, now = this.t; let slot = 0;
     for (let ti = this.trails.length - 1; ti >= 0; ti--) { const T0 = this.trails[ti], s = T0.s; if (T0.st) { if (now - T0.last > T0.life) this.trails.splice(ti, 1); continue; } if (now > T0.end) T0.h.on = false;
-      if (T0.h.on && dt > 0 && now > T0.last) { T0.fn(A, B); const o = s[0], w = T0.h.power; if (o && T0.sp && w >= 1.5 && w < 10) { const vx = (B.x - o.x) / dt, vy = (B.y - o.y) / dt, vz = (B.z - o.z) / dt, v = Math.hypot(vx, vy, vz); if (v > 9) { T0.acc += v * dt * w * 1.3 * this.cnt; this.ground(B.x, B.z); while (T0.acc > 1) { T0.acc--; const q = R(), k = .28; this.p(this.K.spark, mx(o.x, B.x, q), mx(o.y, B.y, q), mx(o.z, B.z, q), vx * k * R() + rr(-1, 1), vy * k * R() + rr(-.4, 1.4), vz * k * R() + rr(-1, 1), .75, .8); } } } s.unshift({a: A.x, b: A.y, c: A.z, x: B.x, y: B.y, z: B.z, t: now, w, v: o && w < 10 ? cl((Math.hypot(B.x - o.x, B.y - o.y, B.z - o.z) / dt - 2.5) / 7) : w < 10 ? 0 : 1}); T0.last = now; }
+      if (T0.h.on && dt > 0 && now > T0.last) { T0.fn(A, B); const o = s[0], w = T0.h.power, cm = this.comic && w < 10; if (cm && o && (B.x - o.x) ** 2 + (B.y - o.y) ** 2 + (B.z - o.z) ** 2 < 1e-4) T0.last = now; else { if (o && T0.sp && w >= 1.5 && w < 10) { const vx = (B.x - o.x) / dt, vy = (B.y - o.y) / dt, vz = (B.z - o.z) / dt, v = Math.hypot(vx, vy, vz); if (v > 9) { T0.acc += v * dt * w * 1.3 * this.cnt; this.ground(B.x, B.z); while (T0.acc > 1) { T0.acc--; const q = R(), k = .28; this.p(this.K.spark, mx(o.x, B.x, q), mx(o.y, B.y, q), mx(o.z, B.z, q), vx * k * R() + rr(-1, 1), vy * k * R() + rr(-.4, 1.4), vz * k * R() + rr(-1, 1), .75, .8); } } } s.unshift({a: A.x, b: A.y, c: A.z, x: B.x, y: B.y, z: B.z, t: now, w, v: o && w < 10 ? Math.max(cm ? o.v * .75 : 0, cl((Math.hypot(B.x - o.x, B.y - o.y, B.z - o.z) / dt - 2.5) / 7)) : w < 10 ? 0 : 1}); T0.last = now; } }
       while (s.length > 2 && now - s[s.length - 2].t > T0.life) s.pop(); if (s.length > 40) s.pop(); if (!T0.h.on && (!s.length || now - s[0].t > T0.life)) this.trails.splice(ti, 1); }
     const cr = (a, b, c, d, t) => .5 * (2 * b + (c - a) * t + (2 * a - 5 * b + 4 * c - d) * t * t + (3 * b - a - 3 * c + d) * t * t * t), put = (o, x, y, z, u, v, sd, w, c, al) => { tp[o * 3] = x; tp[o * 3 + 1] = y; tp[o * 3 + 2] = z; td[o * 4] = u; td[o * 4 + 1] = v; td[o * 4 + 2] = sd; td[o * 4 + 3] = w; te[o * 4] = c[0]; te[o * 4 + 1] = c[1]; te[o * 4 + 2] = c[2]; te[o * 4 + 3] = al; };
     for (const T0 of this.trails) { const s = T0.s, n = s.length;
       if (T0.st) { const k = now - T0.last; if (k < 0 || slot >= this.TN) continue; const P = T0.st, base = slot++ * Q * 4, u = k / T0.life, cp = this.camera.position; for (let i = 0; i < Q; i++) { const f = i / (Q - 1) * (P.length - 1), a = Math.min(P.length - 2, f | 0), t = f - a; A.lerpVectors(P[a], P[a + 1], t); B.subVectors(P[P.length - 1], P[0]); C.subVectors(cp, A).cross(B).setLength(T0.w * (1 - u * .5) * (1.15 - f / (P.length - 1) * .6)); for (let j = 0; j < 4; j++) { const v = j / 3, q = v * 2 - 1; put(base + i * 4 + j, A.x + C.x * q, A.y + C.y * q, A.z + C.z * q, u, v, T0.seed, 21, T0.col, 1); } } continue; }
-      if (n < 2) continue; const off = T0.h.on ? 1 : cl(1 - (now - s[0].t) / T0.life * 1.2), heavy = s[0].w < 10 && (s[0].w >= 3 || s[n - 1].w >= 3), band = s[0].w > 10;
+      if (n < 2) continue; const off = T0.h.on ? 1 : cl(1 - (now - s[0].t) / T0.life * 1.2), band = s[0].w > 10, cm = this.comic && !band, heavy = !cm && s[0].w < 10 && (s[0].w >= 3 || s[n - 1].w >= 3);
       for (let pass = heavy ? 0 : 1; pass < 2; pass++) { if (slot >= this.TN) break; const base = slot++ * Q * 4; let px = 0, py = 0, pz = 0;
-        for (let i = 0; i < Q; i++) { const f = i / (Q - 1) * (n - 1), k = Math.min(n - 2, f | 0), t = f - k, p1 = s[k], p2 = s[k + 1], p0 = s[k - 1] || p1, p3 = s[k + 2] || p2; let ax = cr(p0.a, p1.a, p2.a, p3.a, t), ay = cr(p0.b, p1.b, p2.b, p3.b, t), az = cr(p0.c, p1.c, p2.c, p3.c, t), bx = cr(p0.x, p1.x, p2.x, p3.x, t), by = cr(p0.y, p1.y, p2.y, p3.y, t), bz = cr(p0.z, p1.z, p2.z, p3.z, t);
-          const u = cl((now - mx(p1.t, p2.t, t)) / T0.life), w = mx(p1.w, p2.w, t), sv = Math.max(.002, mx(p1.v, p2.v, t) * off), gx = bx - ax, gy = by - ay, gz = bz - az, gl = Math.hypot(gx, gy, gz) || 1; if (!band) { const ex = pass ? .087 : .17, nr = Math.pow(u, 1.4) * .5 + (pass ? 0 : .1); bx += gx * ex; by += gy * ex; bz += gz * ex; ax += gx * nr; ay += gy * nr; az += gz * nr; }   // 尾巴往刀尖收窄；刀尖外留一點給光暈
+        for (let i = 0; i < Q; i++) { const qi = i / (Q - 1), f = qi * (n - 1), k = Math.min(n - 2, f | 0), t = f - k, p1 = s[k], p2 = s[k + 1], p0 = s[k - 1] || p1, p3 = s[k + 2] || p2; let ax = cr(p0.a, p1.a, p2.a, p3.a, t), ay = cr(p0.b, p1.b, p2.b, p3.b, t), az = cr(p0.c, p1.c, p2.c, p3.c, t), bx = cr(p0.x, p1.x, p2.x, p3.x, t), by = cr(p0.y, p1.y, p2.y, p3.y, t), bz = cr(p0.z, p1.z, p2.z, p3.z, t);
+          const u = cl((now - mx(p1.t, p2.t, t)) / T0.life), w = mx(p1.w, p2.w, t); let sv = Math.max(.002, mx(p1.v, p2.v, t) * off), v0 = 0; const gx = bx - ax, gy = by - ay, gz = bz - az, gl = Math.hypot(gx, gy, gz) || 1;
+          if (cm) { sv = T0.al * sm(.1, .6, sv) * (1 - sm(.55, 1, u)); v0 = Math.max(0, .93 - .62 * Math.sin(Math.PI * Math.pow(qi, .6)) * Math.min(1, sv) - .05); bx += gx * .087; by += gy * .087; bz += gz * .087; }   // 寬度＝位置的形狀 × 揮得多快 × 還剩多久；網格只留有畫的那一段
+          else if (!band) { const ex = pass ? .087 : .17, nr = Math.pow(u, 1.4) * .5 + (pass ? 0 : .1); bx += gx * ex; by += gy * ex; bz += gz * ex; ax += gx * nr; ay += gy * nr; az += gz * nr; }   // 尾巴往刀尖收窄；刀尖外留一點給光暈
           const tx = i ? bx - px : 0, ty = i ? by - py : 0, tz = i ? bz - pz : 0; px = bx; py = by; pz = bz; let nx = ty * gz - tz * gy, ny = tz * gx - tx * gz, nz = tx * gy - ty * gx; const nl = Math.hypot(nx, ny, nz); if (nl > 1e-6) { nx /= nl; ny /= nl; nz /= nl; } else nx = ny = nz = 0; const ww = band ? 0 : w;
-          for (let j = 0; j < 4; j++) { const v = j / 3, wob = Math.sin(u * 9 + v * 4 + T0.seed * 20) * .03 * ww * u * gl + (pass === 0 ? -.03 * ww * (.3 + u) : 0) + Math.sin(v * Math.PI) * .015 * ww * gl; put(base + i * 4 + j, mx(ax, bx, v) + nx * wob, mx(ay, by, v) + ny * wob, mx(az, bz, v) + nz * wob, u, v, T0.seed, w, T0.col, (pass === 0 ? -1 : 1) * T0.al * sv); } } } }
+          for (let j = 0; j < 4; j++) { const v = cm ? v0 + (1 - v0) * j / 3 : j / 3, wob = Math.sin(u * 9 + v * 4 + T0.seed * 20) * .03 * ww * u * gl + (pass === 0 ? -.03 * ww * (.3 + u) : 0) + Math.sin(v * Math.PI) * .015 * ww * gl; put(base + i * 4 + j, mx(ax, bx, v) + nx * wob, mx(ay, by, v) + ny * wob, mx(az, bz, v) + nz * wob, cm ? qi : u, v, T0.seed, w, T0.col, cm ? sv : (pass === 0 ? -1 : 1) * T0.al * sv); } } } }
     this.tm.visible = slot > 0; if (slot) { const g = this.tm.geometry, v = slot * Q * 4; g.setDrawRange(0, slot * (Q - 1) * 18); for (const [k, n] of [['position', 3], ['d', 4], ['e', 4]]) { const b = g.attributes[k]; b.clearUpdateRanges(); b.addUpdateRange(0, v * n); b.needsUpdate = true; } }
   }
 
   // ───────────── 毛筆字 ─────────────
-  _initText(mat) { const Z = this.GZ = 256, N = this.GL = 40, t = this.gt = new THREE.DataArrayTexture(this.gd = new Uint8Array(Z * Z * 2 * N), Z, Z, N); t.format = THREE.RGFormat; t.type = THREE.UnsignedByteType; t.magFilter = t.minFilter = THREE.LinearFilter; t.needsUpdate = true; this.gm = new Map(); this.txt = new Pool(this.scene, quad(), mat(TXT_V, TXT_F, {u: {uGly: {value: t}}, depthTest: false}), 160, 5, 60); this.items = []; this.tags = []; this.nums = []; }
-  /** 先把會用到的字畫好（換關時叫一次；圖集最多同時 40 個不同的字，太久沒用的會被換掉）。會等字型載入 */
-  async preload(text) { const s = [...new Set([...text])].slice(0, this.GL); try { await document.fonts.load(`700 200px ${this.font}`, s.join('')); } catch {} const B = globalThis.__bzBoot; for (const c of s) this._glyph(c, true, B?.bake ? B : null); }
+  _initText(mat) { const Z = this.GZ = 256, N = this.GL = 56, t = this.gt = new THREE.DataArrayTexture(this.gd = new Uint8Array(Z * Z * 2 * N), Z, Z, N); t.format = THREE.RGFormat; t.type = THREE.UnsignedByteType; t.magFilter = t.minFilter = THREE.LinearFilter; t.needsUpdate = true; this.gm = new Map(); this.txt = new Pool(this.scene, quad(), mat(TXT_V, TXT_F, {u: {uGly: {value: t}}, depthTest: false}), 160, 5, 60); this.items = []; this.tags = []; this.nums = []; }
+  /** 先把會用到的字畫好（換關時叫一次；圖集最多同時 56 個不同的字，太久沒用的會被換掉）。會等字型載入 */
+  async preload(text) { const s = [...new Set([...text, ...(this.comic ? '破!連' : '')])].slice(0, this.GL); try { await document.fonts.load(`700 200px ${this.font}`, s.join('')); } catch {} const B = globalThis.__bzBoot; for (const c of s) this._glyph(c, true, B?.bake ? B : null); }
   _glyph(ch, redraw, bg = null) { let g = this.gm.get(ch); if (g) { g.u = this.rt; if (!redraw) return g.l; } else { let l = this.gm.size; if (l >= this.GL) { const busy = new Set([...this.items.flatMap(i => i.w || [i.ch]), ...this.tags.flatMap(t => [...t.text])]); let o = null; for (const [k, v] of this.gm) if (!busy.has(k) && (!o || v.u < this.gm.get(o).u)) o = k; o ??= this.gm.keys().next().value; l = this.gm.get(o).l; this.gm.delete(o); } this.gm.set(ch, g = {l, u: this.rt}); }
     const Z = this.GZ, o = g.l * Z * Z * 2, a = glyphSrc(ch, Z, this.font), put = m => { if (this.gm.get(ch) !== g) return; this.gd.set(m, o); this.gt.addLayerUpdate(g.l); this.gt.needsUpdate = true; }, now = () => put(glyphData(...a)); if (bg?.bake) { this.gd.fill(0, o, o + Z * Z * 2); bg.bake('glyph', a, put, now); } else now(); return g.l; }   // bg：載入時交給背景算
   _tint(c, d) { return c ? this.tint[c] || rgb(c) : d; }
@@ -687,8 +748,9 @@ class FX {
   /** 短句跳字：「破！」「妙！」「卡！」「新招！」。size 公尺，color 'gold'|'red'|'cyan'|'orange'|'white'|'green' 或色碼。
    *  minPx：字在螢幕上最矮幾像素（網頁像素，不是實體像素）。遠處的字會放大到這麼高；整句比畫面寬時會縮到剛好放得下。不給＝至少畫面高的 10%（直式會很大） */
   // 漫畫命中字：畫面左上空處一個大字加爆炸框，停 .14 秒、.06 秒淡出；p 在左上就換右上；同一刀只出一次
-  boom(ch, p = null) { if (this.t - (this._bm ?? -9) < .4) return; this._bm = this.t; this._glyph(ch); let sd = -1; if (p) { D.copy(at(p, D)).project(this.camera); if (D.x < -.1 && D.y > -.1) sd = 1; } this.items.push({ch, st: 'boom', t: 0, sd: R(), x: sd, r: rr(-.1, .02), c: this._tint('#fff8e6')}); }
-  word(text, p, {size = .5, color = 'white', hold = .4, minPx = 0} = {}) { text = text.replace(/！/g, '!'); for (const c of text) this._glyph(c); this.items.push({w: [...text], st: 'word', p: at(p, v3()), t: 0, size, hold, minPx, sd: R(), r: rr(-.06, .06), c: this._tint(color)}); }
+  // 框有三種：重擊橘色一層、終結技紅黃兩層、完美格擋青色四角星。{kind: 'heavy'|'finish'|'parry'} 可以指定，不給就照字：鏘＝格擋；轟斬破＝終結；其他＝重擊。回傳 true＝字真的出來了；0.4 秒內剛出過一個就回傳 false（破防的連數照樣歸零）
+  boom(ch, p = null, {kind = BOOM[ch] || 'heavy'} = {}) { const cool = this.t - (this._bm ?? -9) < .4, w = this.cw; if (ch === '破') { this._broke(); if (cool) w.brk = w.t = -9; } if (cool) return false; this._bm = this.t; this._accent(kind); this._glyph(ch); let sd = -1; if (p) { D.copy(at(p, D)).project(this.camera); if (D.x < -.1 && D.y > -.1) sd = 1; } this.items.push({ch, st: 'boom', kind, t: 0, sd: R(), x: sd, r: rr(-.1, .02), c: this._tint('#fff8e6')}); return true; }
+  word(text, p, {size = .5, color = 'white', hold = .4, minPx = 0} = {}) { text = text.replace(/！/g, '!'); for (const c of text) this._glyph(c); const it = {w: [...text], st: 'word', p: at(p, v3()), t: 0, size, hold, minPx, sd: R(), r: rr(-.06, .06), c: this._tint(color)}; this.items.push(it); return it; }
   /** 傷害數字：同時最多 24 個；給 key（敵人編號）時同一個敵人 0.25 秒內的會加總 */
   number(v, p, {crit = false, key = null, color = null} = {}) { v = Math.round(v); const o = key != null && this.nums.find(n => n.key === key && n.t < .25); if (o) { o.v += v; o.t = Math.min(o.t, .06); o.crit ||= crit; return; } if (this.nums.length >= 24) this.nums.shift(); for (const c of String(v)) this._glyph(c); this.nums.push({v, p: at(p, v3()), t: 0, crit, key, x: rr(-.18, .18), c: this._tint(color)}); }
   /** 頭上的字（弱點字、部件木牌、喊話）：follow 是 Vector3、Object3D 或取點函式，h 字高公尺。回傳 {text, visible, color, remove()} */
@@ -709,12 +771,12 @@ class FX {
   _bill(x, y, z, w, h, rot, l, ds, hot, al, sd, c, ln = this.col.text[1], sk = this.style === 'cel' ? .15 : 0) { const s = Math.sin(rot), k = Math.cos(rot); X1.set(k * w, s * w, 0); Y1.set(-s * h + k * h * sk, k * h + s * h * sk, 0); this._put(x, y, z, X1, Y1, l, ds, hot, c, al, ln, sd); }
   _text(rd) {
     const c = this.camera, fv = Math.tan((c.fov || 50) * Math.PI / 360), Dp = 3, H = 2 * Dp * fv, W = H * (c.aspect || 1), I = this.items; this.tn = 0; c.updateMatrixWorld(); M4.copy(c.matrixWorld).invert(); const tall = W < H * .85, G = ch => this._glyph(ch);
-    const adv = ch => /[0-9!]/.test(ch) ? .55 : 1, row = (w, x, y, z, s, rot, ds, hot, al, sd, col, rs, gap = .92) => { const tot = w.reduce((a, c) => a + adv(c), 0) * s * gap; let u = -tot / 2; w.forEach((ch, i) => { const q = adv(ch) * s * gap, m = u + q / 2; u += q; this._bill(x + m * Math.cos(rot), y + m * Math.sin(rot), z, s / 2, s / 2, rot + (rs ? rs[i] : 0), G(ch), ds, hot, al, sd + i * .13, col); }); };
+    const adv = ch => /[0-9!]/.test(ch) ? .55 : ch <= '~' ? latW(ch, this.font) : 1, row = (w, x, y, z, s, rot, ds, hot, al, sd, col, rs, gap = .92) => { const tot = w.reduce((a, c) => a + adv(c), 0) * s * gap; let u = -tot / 2; w.forEach((ch, i) => { const q = adv(ch) * s * gap, m = u + q / 2; u += q; this._bill(x + m * Math.cos(rot), y + m * Math.sin(rot), z, s / 2, s / 2, rot + (rs ? rs[i] : 0), G(ch), ds, hot, al, sd + i * .13, col); }); };
     for (const t of this.tags) { t.t += rd; if (!t.visible) continue; at(t.follow, A).applyMatrix4(M4); if (A.z > -.5) continue; const pop = t.t < .2 ? eb(t.t / .2) : 1; row([...t.text], A.x, A.y + (t.bob ? Math.sin(t.t * 3 + t.sd * 9) * .03 : 0), A.z, t.h * 1.35 * pop, 0, 0, .15 + .15 * Math.sin(t.t * 5), 1, t.sd, this._tint(t.color), null, .8); }
     for (let i = this.nums.length - 1; i >= 0; i--) { const n = this.nums[i]; n.t += rd; if (n.t > .62) { this.nums.splice(i, 1); continue; } A.copy(n.p).applyMatrix4(M4); if (A.z > -.5) continue; const s = -A.z * fv * 2 * (n.crit ? .085 : .056) * (n.t < .07 ? 1.7 - n.t * 10 : 1), k = -A.z * fv * 2; row([...String(n.v)], A.x + n.x, A.y + k * (.05 + .13 * (1 - (1 - Math.min(1, n.t / .4)) ** 2)), A.z, s, 0, 0, cl(1 - n.t * 9), cl((.62 - n.t) / .16), .2, n.c || (n.crit ? this.tint.gold : this.tint.white), null, .82); }
     for (let j = I.length - 1; j >= 0; j--) { const it = I[j]; it.t += rd; const t = it.t; if ((it.st === 'pop' && !it.n && t > it.hold + .28) || (it.st === 'boom' && t > .26) || (it.st === 'die' && t > .5) || (it.st === 'word' && t > it.hold + .3) || (it.st === 'idiom' && t > .08 + it.hold + .25 + it.w.length * it.stagger) || (it.st === 'fuse' && t > 1.1) || ((it.st === 'big' || it.st === 'brush') && it.f.t > it.f.slam + 1.05)) I.splice(j, 1); }
     for (const it of I) { const t = it.t; if (t < 0) continue;
-      if (it.st === 'word') { A.copy(it.p).applyMatrix4(M4); if (A.z > -.5) continue; const k = t < .08 ? 1.9 - 11 * t : 1, hh = -A.z * fv * .93, ww = hh * (c.aspect || 1); let m = Math.max(it.size, -A.z * fv * 2 * (it.minPx > 0 ? it.minPx * 1.28 / (globalThis.innerHeight || 390) : .1)); if (it.minPx > 0) m = Math.min(m, ww / (.55 * it.w.length)); const hw = m * .55 * it.w.length; A.x = hw < ww ? cl(A.x, hw - ww, ww - hw) : 0; row(it.w, A.x, Math.min(A.y + m * .9, hh - m * .75) + t * .4, A.z, m * 1.2 * k, it.r, cl((t - it.hold) / .3), cl(1 - t / .14), 1, it.sd, it.c); }
+      if (it.st === 'word') { A.copy(it.p).applyMatrix4(M4); if (A.z > -.5) continue; const n = it.w.reduce((a, c) => a + adv(c), 0), k = t < .08 ? 1.9 - 11 * t : 1, hh = -A.z * fv * .93, ww = hh * (c.aspect || 1); let m = Math.max(it.size, -A.z * fv * 2 * (it.minPx > 0 ? it.minPx * 1.28 / (globalThis.innerHeight || 390) : .1)); if (it.minPx > 0) m = Math.min(m, ww / (.55 * n)); const hw = m * .55 * n; A.x = hw < ww ? cl(A.x, hw - ww, ww - hw) : 0; row(it.w, A.x, Math.min(A.y + m * .9, hh - m * .75) + t * .4, A.z, m * 1.2 * k, it.r, cl((t - it.hold) / .3), cl(1 - t / .14), 1, it.sd, it.c); }
       else if (it.st === 'idiom') { // 3D 空間大字：擠進畫面
         A.copy(it.p).applyMatrix4(M4); if (A.z > -2) A.z = -2; const n = it.w.length, two = tall && n === 4, col = two ? 2 : n, hh = -A.z * fv, ww = hh * (c.aspect || 1), s = Math.min(it.size, ww * 1.84 / col / .95, hh * (two ? .5 : .8)), rows = two ? 2 : 1, bw = s * col * .475; const X = cl(A.x, -Math.max(0, ww * .96 - bw), Math.max(0, ww * .96 - bw)), Y = cl(A.y + s * .35, -hh * .35, hh * .92 - s * rows * .5);
         for (let i = 0; i < n; i++) { const q = t - i * it.stagger; if (q < 0) continue; const k = q < .08 ? 1.4 - 5 * q : 1, end = cl((t - .08 - it.hold - i * it.stagger) / .25), x = X + ((two ? i % 2 : i) - (col - 1) / 2) * s * .95, y = Y - (two ? (i >> 1) - .5 : 0) * s * .98; this._bill(x, y, A.z, s * .62 * k, s * .62 * k, it.rs[i], G(it.w[i]), end, cl(1 - q / .16), 1, it.sd + i * .13, it.c);
@@ -722,7 +784,7 @@ class FX {
       else if (it.st === 'fuse') { at(it.p, A); const gx = A.x, gz = A.z, gy = this.ground(gx, gz), k = cl(t / .2), e = k * k; if (t < .22) { A.set(gx, gy + it.h, gz).applyMatrix4(M4); const n = it.w.length - 1, pin = n > 2, lift = Math.sin(k * 3.14) * .35 - (1 - k) * .3; for (let i = 0; i < n; i++) { const [dx, dy, z = 1] = (FUSE[it.lay]?.length === n ? FUSE[it.lay] : FUSE[n > 2 ? 'pin' : 'lr'])[i], r = mx(1.5, pin ? .3 : .12, pin ? cl(k * 1.35) ** 2 : e), q = (pin ? mx(.42, .3, k) : .42) * z; this._bill(A.x + dx * r, A.y + dy * r + lift, A.z, q, q, (Math.sign(dx) || 0) * (1 - k) * .5, G(it.w[i]), 0, k > .8 ? 1 : 0, 1, it.sd + i * .2, it.c); } }
         else { if (!it.done) { it.done = 1; const p = v3(gx, gy + it.h, gz), K = this.K, c = this.col.gold; this.p(K.flash, p.x, p.y, p.z, 0, 0, 0, 1.1, 1.2, 0, c[0], c[1]); this.p(K.ring, p.x, p.y, p.z, 0, 0, 0, 1.4, 1, 0, c[0], c[1]); p.y = gy; this.dustRing(p, 1.8, .04); this.plane(PLN.RING, gx, gy + .05, gz, 0, 1, 0, .3, it.size * 2, .4, c[0], c[1], .04); this.plane(PLN.INK, gx, gy + .012, gz, 0, 1, 0, it.size * .85, it.size * .85, 1.2, this.col.ink[0], this.col.ink[1], .02, 1, R() * 6, 1); for (let i = 0; i < 18; i++) { const a = i / 18 * TAU; this.p(K.mote, gx, gy + .1, gz, Math.cos(a) * 6, rr(.5, 2), Math.sin(a) * 6, 1, 1, .04); } it.cb?.(); this.light(p, 3, .4, c[0]); }
           const q = t - .22, f = q < .13 ? eb(q / .13) : 1, s = it.size * .62 * Math.max(.05, f), end = cl((t - .75) / .35); A.set(gx, gy + .05, gz).applyMatrix4(M4); D.setFromMatrixColumn(c.matrixWorld, 0).setY(0).normalize(); C.set(D.z, 0, -D.x); X1.copy(D).multiplyScalar(s).transformDirection(M4).multiplyScalar(s); Y1.copy(C).multiplyScalar(1).transformDirection(M4).multiplyScalar(s); this._put(A.x, A.y, A.z, X1, Y1, G(it.w.at(-1)), end, cl(1 - q / .2), it.c, 1, this.col.text[1], it.sd); } }
-      else if (it.st === 'boom') { const s = Math.min(H * .135, W * .15) * (t < .05 ? 1.35 - 7 * t : 1), end = cl((t - .19) / .06), x = it.x * Math.min(W * .27, H * .62), y = H * .17; this._bill(x, y, -Dp - .01, s * 2.1, s * 1.75, it.r, -2, 0, 0, 1 - end, it.sd, this._tint('#f08a1e')); this._bill(x, y, -Dp, s, s, it.r, G(it.ch), 0, cl(1 - t / .06), 1 - end, it.sd, it.c); }
+      else if (it.st === 'boom') { const kd = it.kind, fin = kd === 'finish', par = kd === 'parry', s = Math.min(H * .135, W * .15) * (fin ? (t < .07 ? 2 - 13.4 * t : 1.06) : par ? (t < .03 ? .7 + 16 * t : t < .07 ? 1.18 - 4.5 * (t - .03) : 1) : t < .05 ? 1.35 - 7 * t : 1), end = cl((t - .19) / .06), x = it.x * Math.min(W * .27, H * .62), y = H * .17; this._bill(x, y, -Dp - .01, s * (fin ? 2.3 : par ? 2.35 : 2.1), s * (fin ? 1.95 : par ? 2.1 : 1.75), par ? 0 : it.r, -2, 0, fin ? 1 : par ? 2 : 0, 1 - end, it.sd, this._tint(fin ? '#ea2f1c' : par ? '#a8f0ff' : '#f08a1e'), this.col.text[1], par ? 0 : .15); this._bill(x, y, -Dp, s, s, it.r, G(it.ch), 0, cl(1 - t / .06), 1 - end, it.sd, it.c); }
       else if (it.st === 'pop') { A.copy(it.p).applyMatrix4(M4); if (A.z > -.3) A.z = -.3; A.multiplyScalar(Dp / -A.z); const s = H * (.105 + it.lv * .022), k = t < .09 ? 2.5 - 1.6 * (t / .09) : t < .16 ? .9 + .1 * (t - .09) / .07 : 1, out = it.n ? 0 : cl((t - it.hold) / .28); let x = A.x + it.sx * s * .5, y = A.y + s * .75 + t * H * .035, z = s; if (it.n && t > it.hold) { const f = sm(0, 1, (t - it.hold) / .22), [tx, ty] = this._slot(it.i, it.n, H, W); x = mx(x, tx, f); y = mx(y, ty, f) + Math.sin(f * 3.14) * H * .05; z = mx(s, H * .085, f); if (f >= 1) { it.st = 'slot'; it.t = 0; } } this._bill(x, y, -Dp, z * k * .55, z * k * .55, it.r, G(it.ch), out, cl(1 - t / .16), 1, it.sd, it.c); }
       else if (it.st === 'slot' || it.st === 'die') { const [x, y] = this._slot(it.i, it.n, H, W), d = it.st === 'die', s = H * .047 * (1 + (d ? 0 : .25 * Math.exp(-t * 12))); this._bill(x, d ? y - t * t * H * .9 : y, -Dp, s, s, d ? it.r + t * 2 * (it.sd - .5) : it.r * .4, G(it.ch), d ? cl(t / .45) : 0, d ? 0 : .6 * Math.exp(-t * 6), 1, it.sd, it.c); }
       else if (it.st === 'big') { const n = it.m, two = tall && n === 4, s = two ? Math.min(W * .42, H * .26) : Math.min(H * .32, W * .9 / n), x = (two ? it.i % 2 - .5 : it.i - (n - 1) / 2) * s * .97, y0 = H * .08, y = y0 + (two ? (it.i < 2 ? .5 : -.5) * s * 1.02 : 0), k = t < .1 ? 3.6 - 27.2 * t : t < .18 ? .88 + 1.5 * (t - .1) : 1 + (t - .18) * .05, end = cl((it.f.t - it.f.slam - .62) / .34);
@@ -752,22 +814,24 @@ class FX {
     for (const l of this.lights) { const u = l.userData; u.t += adv; l.intensity = u.t < u.d ? u.p * (1 - u.t / u.d) ** 2 : 0; }
     for (let i = this.flashed.length - 1; i >= 0; i--) { const e = this.flashed[i]; e.t -= rd; if (e.t <= 0) { e.m.material = e.mat; this.flashed.splice(i, 1); } else if (e.t < e.d * .35) e.m.material = this.mFlash2; }
     for (const g of this.ghosts) if (g.k < 1) { g.k = Math.min(1, g.k + adv / g.life); g.mat.uniforms.uK.value = this.style === 'cel' ? Math.floor(g.k * 5) / 5 : g.k; if (g.k >= 1) g.parts.forEach(m => m.visible = false); }
-    const s = this.scr, as = this.camera.aspect || 1; if (s.t < s.d) { s.t += rd; const k = cl(1 - s.t / s.d); s.u.uP.value.z = s.t; s.u.uQ.value.set(s.f * Math.max(0, 1 - (s.t / Math.min(s.d, .08)) ** 2), s.l * Math.sqrt(k), s.im && s.t < .05 ? 1 : 0, as); s.m.material.blendDstAlpha = s.im && s.t < .05 ? s.e.material.blendDstAlpha : THREE.OneFactor; s.m.visible = k > 0; } else s.m.visible = false; if (s.et < s.ed) { s.et += rd; const k = cl(s.et / s.ed); s.eu.uP.value.z = s.et; s.eu.uQ.value.w = as; s.eu.uE.value.w = s.ek * (k < .15 ? k / .15 : 1 - sm(.15, 1, k)); s.e.visible = s.eu.uE.value.w > .01; } else s.e.visible = false;
+    const s = this.scr, as = this.camera.aspect || 1; if (s.t < s.d) { s.t += rd; const k = cl(1 - s.t / s.d); s.u.uP.value.z = s.t; s.u.uQ.value.set(s.f * Math.max(0, 1 - (s.t / Math.min(s.d, .08)) ** 2), s.l * Math.sqrt(k), s.im && s.t < .05 ? 1 : s.pr ? .25 : 0, as); s.m.material.blendDstAlpha = s.im && s.t < .05 ? s.e.material.blendDstAlpha : THREE.OneFactor; s.m.visible = k > 0; } else s.m.visible = false; if (s.et < s.ed) { s.et += rd; const k = cl(s.et / s.ed); s.eu.uP.value.z = s.et; s.eu.uQ.value.w = as; s.eu.uE.value.w = s.ek * (k < .15 ? k / .15 : 1 - sm(.15, 1, k)); s.e.visible = s.eu.uE.value.w > .01; } else s.e.visible = false;
     for (const p of [this.spr, this.pln, this.deb]) p.flush(this.t); this.arw.flush(this.wt); this.stk.visible = this.arw.mesh.visible; this.stk.geometry.instanceCount = this.arw.hi; const st = this.stats; st.sprites = this.spr.hi; st.debris = this.deb.hi; st.draws = 0; for (const m of this._all()) if (m.visible) st.draws++; for (const g of this.ghosts) for (const m of g.parts) if (m.visible) st.draws++;
   }
   _all() { return this.ms ||= [this.spr.mesh, this.pln.mesh, this.deb.mesh, this.arw.mesh, this.stk, this.tm, this.txt.mesh, this.scr.m, this.scr.e]; }
   /** 開場先編譯所有 shader、上傳貼圖 */
   prewarm(renderer) { const m = this._all(), o = m.map(x => x.visible); m.forEach(x => x.visible = true); const rt = renderer.getRenderTarget(); if (this.art?.post && !rt) renderer.setRenderTarget(this._wrt ||= new THREE.WebGLRenderTarget(2, 2, {type: THREE.HalfFloatType})); renderer.compile(this.scene, this.camera); renderer.setRenderTarget(rt); for (const t of [this.U.uMap.value, this.U.uNoise.value, this.U.uCrack.value, this.gt]) if (!t.pending) renderer.initTexture(t); m.forEach((x, i) => x.visible = o[i]); }
-  clear() { for (const p of [this.spr, this.pln, this.deb, this.arw]) p.clear(); for (const k of ['trails', 'arrows', 'em', 'q', 'items', 'tags', 'nums', 'pools', 'warns']) this[k].length = 0; this.fin = null; const s = this.scr, n = this.pn; s.t = s.et = 1; s.d = s.ed = 0; s.last = -9; for (const f of this.flashed) f.m.material = f.mat; this.flashed.length = 0; for (const g of this.ghosts) { g.k = 1; g.parts.forEach(m => m.visible = false); } this.tm.visible = false; this.recent = n.stop = n.slow = n.sh = n.ps = 0; n.kick.set(0, 0, 0); n.spent = []; for (const l of this.lights) l.intensity = 0; }
+  clear() { for (const w of this.warns) { w.off = true; w.un?.(); w.un = null; } for (const p of [this.spr, this.pln, this.deb, this.arw]) p.clear(); for (const k of ['trails', 'arrows', 'em', 'q', 'items', 'tags', 'nums', 'pools', 'warns']) this[k].length = 0; this.fin = null; this.cw.t = this.cw.brk = this.ht.t = this.kt = -9; this.cw.it = null; this.cw.n = 0; this._bm = -9; const s = this.scr, n = this.pn; s.t = s.et = 1; s.d = s.ed = 0; s.last = -9; for (const f of this.flashed) f.m.material = f.mat; this.flashed.length = 0; for (const g of this.ghosts) { g.k = 1; g.parts.forEach(m => m.visible = false); } this.tm.visible = false; this.recent = n.stop = n.slow = n.sh = n.ps = 0; n.kick.set(0, 0, 0); n.spent = []; for (const l of this.lights) l.intensity = 0; }
   dispose() { this.clear(); for (const p of [this.spr, this.pln, this.deb, this.arw, this.txt]) p.geo.dispose(); for (const m of this._all()) { this.scene.remove(m); m.geometry.dispose(); } this.lights.forEach(l => this.scene.remove(l)); for (const g of this.ghosts) g.parts.forEach(m => { this.scene.remove(m); m.skeleton?.boneTexture?.dispose(); }); this.own.forEach(m => m.dispose()); for (const t of [this.U.uMap.value, this.U.uNoise.value, this.U.uCrack.value, this.gt]) t.dispose(); }
 }
 const X1 = v3(), Y1 = v3(), eb = x => 1 + 2.7 * (x - 1) ** 3 + 1.7 * (x - 1) ** 2;
 
 // 毛筆字：楷體加粗 → 邊緣抖動 → 飛白 → 甩墨點。回傳每像素兩個數：筆畫、外擴的墨邊
-let gcv, gcx;
+let gcv, gcx; const LW = new Map();
+// 英文字母照字型真正的寬度排（中文字一律一格）。字是用 0.7 格高畫的，row() 還會乘 0.92
+function latW(ch, font) { let w = LW.get(font + ch); if (!w) { const x = document.createElement('canvas').getContext('2d'); x.font = `700 100px ${font}`; LW.set(font + ch, w = x.measureText(ch).width / 100 * .7 / .92 + .03); } return w; }
 // 字先用畫布畫出來（這段只能在主程式做，很快），剩下的交給 glyphData
 function glyphSrc(ch, Z, font) {
-  if (!gcv) { gcv = document.createElement('canvas'); gcx = gcv.getContext('2d', {willReadFrequently: true}); } if (gcv.width !== Z) gcv.width = gcv.height = Z; const x = gcx, r = rng(ch.codePointAt(0)), num = /[0-9!]/.test(ch); x.clearRect(0, 0, Z, Z); x.font = `700 ${Z * .7}px ${font}`; x.textAlign = 'center'; x.textBaseline = 'alphabetic'; const m = x.measureText(ch), bx = Z / 2 + (m.actualBoundingBoxLeft - m.actualBoundingBoxRight) / 2, by = Z / 2 + (num ? Z * .24 : (m.actualBoundingBoxAscent - m.actualBoundingBoxDescent) / 2); x.fillStyle = x.strokeStyle = '#fff'; x.lineJoin = 'round'; x.fillText(ch, bx, by); let dn = 0; { const q = x.getImageData(0, 0, Z, Z).data; for (let i = 3; i < q.length; i += 16) dn += q[i]; dn = cl((dn * 4 / 255 / Math.max(1, (m.actualBoundingBoxAscent + m.actualBoundingBoxDescent) * (m.actualBoundingBoxLeft + m.actualBoundingBoxRight)) - .24) / .16); } x.lineWidth = Z * (num ? .045 : mx(.034, .003, dn)); if (dn < .95 || num) x.strokeText(ch, bx, by);
+  if (!gcv) { gcv = document.createElement('canvas'); gcx = gcv.getContext('2d', {willReadFrequently: true}); } if (gcv.width !== Z) gcv.width = gcv.height = Z; const x = gcx, r = rng(ch.codePointAt(0)), num = /[0-9!]/.test(ch); x.clearRect(0, 0, Z, Z); x.font = `700 ${Z * .7}px ${font}`; x.textAlign = 'center'; x.textBaseline = 'alphabetic'; const m = x.measureText(ch), bx = Z / 2 + (m.actualBoundingBoxLeft - m.actualBoundingBoxRight) / 2, by = Z / 2 + (ch <= '~' ? Z * .24 : (m.actualBoundingBoxAscent - m.actualBoundingBoxDescent) / 2); x.fillStyle = x.strokeStyle = '#fff'; x.lineJoin = 'round'; x.fillText(ch, bx, by); let dn = 0; { const q = x.getImageData(0, 0, Z, Z).data; for (let i = 3; i < q.length; i += 16) dn += q[i]; dn = cl((dn * 4 / 255 / Math.max(1, (m.actualBoundingBoxAscent + m.actualBoundingBoxDescent) * (m.actualBoundingBoxLeft + m.actualBoundingBoxRight)) - .24) / .16); } x.lineWidth = Z * (num ? .045 : mx(.034, .003, dn)); if (dn < .95 || num) x.strokeText(ch, bx, by);
   const src = x.getImageData(0, 0, Z, Z).data, al = new Uint8Array(Z * Z); for (let i = 0; i < al.length; i++) al[i] = src[i * 4 + 3]; return [ch, Z, al, dn];
 }
 const inkGlyph = (ch, Z, font) => glyphData(...glyphSrc(ch, Z, font));
@@ -789,7 +853,7 @@ export function inkTrack(el, {n = 4, size = 44, gap = 6, font = FONT, style = 'r
 const FUSE = {lr: [[-1, 0], [1, 0]], tb: [[0, 1], [0, -1]], in: [[0, 0, 1.35], [1, 0, .7]], pin: [[0, .95], [-.95, -.75], [.95, -.75]]};
 const GEOS = new WeakMap();
 // 低面版：把靠得很近的頂點併成一個（位置和法線取平均、蒙皮用離平均最近的那個），拿掉變成一條線的三角形。給殘影這種只看剪影、半秒就散掉的東西用
-function lowGeo(g, max = 1800) {
+export function lowGeo(g, max = 1800) {
   const ix = g.index, p = g.attributes.position, nr = g.attributes.normal, si = g.attributes.skinIndex, sw = g.attributes.skinWeight, V = p.count, T = ix ? ix.count : V; if (T / 3 <= max || !nr) return g;
   g.computeBoundingBox(); const b = g.boundingBox, X = new Float32Array(V * 3), rep = new Uint32Array(V); for (let i = 0; i < V; i++) { X[i * 3] = p.getX(i); X[i * 3 + 1] = p.getY(i); X[i * 3 + 2] = p.getZ(i); }
   for (let cell = Math.max(b.max.x - b.min.x, b.max.y - b.min.y, b.max.z - b.min.z) / 38 * Math.max(1, Math.sqrt(T / 3 / 6500)); ; cell *= 1.12) {

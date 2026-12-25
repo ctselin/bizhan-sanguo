@@ -21,6 +21,8 @@ export const G = {
 };
 export const QUIP = { 呆: ['它比我還會站。', 'It stands better than I do.'], 呂: ['你把誰叫來了？！', 'WHO did you just call?!'], 呂2: ['他走了。', "He's gone."], 沐: ['洗頭要挑時間。', 'Pick a better time to wash your hair.'], 杏: ['先吃再打。', 'Eat first. Fight later.'], blob: ['這也在我的計畫裡。大概吧。', 'That was part of my plan. Probably.'] };
 // 畫面上跳出來的喊聲。?nozh=1 時換成英文
-const CRY = { '砰！': 'BAM!', '準！': 'NICE!', '坑！': 'PIT!', '黏！': 'STUCK!', '轟！': 'BOOM!', '假的！': 'FAKE!', '繞路！': 'DETOUR!', '嘿！': 'HEY!', '？': '?', '救命！': 'HELP!', '下雨啦！': 'RAIN!', '橋！': 'BRIDGE!', '聽懂了！': 'GOT IT!', '落馬！': 'DOWN!', '我不打了！': 'I QUIT!', '沒有牆！衝啊！': 'NO WALL! GO!', '衝！': 'CHARGE!', '衝門！': 'SMASH THE WALL!', '圍住他！': 'GET HIM!', '癒': '+' };
-export const cry = t => zh.nozh() ? CRY[t] || t : zh.show(t);
-export const CRY_CHARS = () => [...new Set([...(zh.nozh() ? Object.values(CRY) : Object.keys(CRY)).join('')])].join('');
+const CRY = { '砰！': 'BAM!', '準！': 'NICE!', '坑！': 'PIT!', '黏！': 'STUCK!', '轟！': 'BOOM!', '假的！': 'FAKE!', '繞路！': 'DETOUR!', '嘿！': 'HEY!', '？': '?', '救命！': 'HELP!', '下雨啦！': 'RAIN!', '橋！': 'BRIDGE!', '聽懂了！': 'GOT IT!', '落馬！': 'DOWN!', '我不打了！': 'I QUIT!', '沒有牆！衝啊！': 'NO WALL! GO!', '衝！': 'CHARGE!', '癒': '+' };
+// 波才的兩道軍令：英文直接用教學詞庫（core/zh-data.json 的 phrases），這裡不另外寫一份
+export const ORDER = { gate: '衝門！', hero: '圍住他！' }; const phrase = t => zh.data().phrases.find(p => p.zh === t)?.en;
+export const cry = t => zh.nozh() ? CRY[t] || phrase(t) || t : zh.show(t);
+export const CRY_CHARS = () => { const L = [...Object.keys(CRY), ...Object.values(ORDER)]; return [...new Set([...(zh.nozh() ? L.map(cry) : L).join('')])].join(''); };

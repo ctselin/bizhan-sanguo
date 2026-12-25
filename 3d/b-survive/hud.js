@@ -3,6 +3,9 @@ import { THREE, clamp } from '../core/engine.js';
 import { icon } from '../core/icons.js';
 import { T } from './tune.js';
 import { onTap } from './tap.js';
+// 從旅程頁進來的（網址有 from=journey），離開就回地圖；直接開這一關的回首頁。重玩不換網址，所以一直記得
+const Q = new URLSearchParams(location.search);
+export const OUT = Q.get('from') === 'journey' ? ['回地圖', 'Map', '../journey/index.html?art=comic' + (Q.get('nozh') === '1' ? '&nozh=1' : '')] : ['首頁', 'Home', '../index.html'];
 
 export const ICON = Object.fromEntries(Object.entries({ dodge: 'dodge', kick: 'kick', reload: 'reload', cards: 'cards', pause: 'pause', zi: 'search', jar: 'oiljar', bow: 'firearrow', rep: 'crossbow' }).map(([k, n]) => [k, icon(n, { size: 48 })]));
 // 張飛的頭像：黑臉、豹眼、虎鬚
@@ -16,9 +19,10 @@ const FACE = {
   men: `<svg viewBox="0 0 100 100"><g><path d="M8 92q0-20 17-20t17 20z" fill="#8a6a44" stroke="#17110c" stroke-width="2.5"/><circle cx="25" cy="56" r="15" fill="#e2ae80" stroke="#17110c" stroke-width="2.5"/><path d="M10 53q15-9 30 0l0-6Q25 34 10 47z" fill="#a8302a" stroke="#17110c" stroke-width="2.5"/><circle cx="20" cy="58" r="2" fill="#17110c"/><circle cx="30" cy="58" r="2" fill="#17110c"/><ellipse cx="25" cy="65" rx="3" ry="2.5" fill="#6e2a20"/><path d="M58 92q0-20 17-20t17 20z" fill="#6f7a4a" stroke="#17110c" stroke-width="2.5"/><circle cx="75" cy="56" r="15" fill="#d99c6a" stroke="#17110c" stroke-width="2.5"/><path d="M60 53q15-9 30 0l0-6Q75 34 60 47z" fill="#a8302a" stroke="#17110c" stroke-width="2.5"/><circle cx="70" cy="58" r="2" fill="#17110c"/><circle cx="80" cy="58" r="2" fill="#17110c"/><ellipse cx="75" cy="65" rx="3" ry="2.5" fill="#6e2a20"/><path d="M50 8q-11 0-11 10h7q0-4 4-4t4 4q0 3-4 6t-4 8h7q0-3 4-6t4-8q0-10-11-10zM46 34h8v7h-8z" fill="#ffe08a" stroke="#17110c" stroke-width="2.5" stroke-linejoin="round"/></g></svg>`,
 };
 const ARROW = '<svg viewBox="0 0 64 64" width="64" height="64"><path d="M4 16h30V4l27 28-27 28V48H4z" fill="#e3210f" stroke="#fff0d8" stroke-width="3.5" stroke-linejoin="round"/></svg>', el = (cls, html = '', p) => { const d = document.createElement('div'); d.className = cls; d.innerHTML = html; p?.append(d); return d; };
+const BUFF = [['fire', '炎', '#f0632a', T.parts.buff], ['wood', '林', '#3fae62', T.parts.buff], ['rest', '休', '#3f9fe0', T.parts.restSec]];
 const TIP = {
   inf: ['被包圍的時候，用踢擊開一條路，再翻滾出去。', 'When you are surrounded, kick a way open, then roll out.'], shield: ['盾兵的正面射不穿。繞到背後打，或是用火。', 'You cannot shoot through his shield. Hit him from behind, or use fire.'], fire: ['你的火也會燒到自己。丟罐子以前先看腳下。', 'Your fire burns you too. Look at your feet before you throw a jar.'], oil: ['油罐爆炸也會傷到自己。離遠一點再射它。', 'Exploding oil hurts you too. Stand back before you shoot it.'], flame: ['火還在燒，先別踩進去。', 'The fire is still burning. Stay out of it.'], none: ['地上變紅，就先離開那裡。', 'When the ground turns red, get out of there first.'],
-  archer: ['看到紅線就往旁邊跑，糧倉可以擋箭。', 'When you see the red line, run sideways. The granary blocks arrows.'], bomber: ['油罐兵靠近就踢他，他會飛回去爆。', 'When an oil-jar bomber gets close, kick him. He blows up where he lands.'], dengmao: ['看他頭上的字：「突」往旁邊閃，「掃」往後退，「擲」快滾出紅圈。', 'Read the word above his head. 突: dodge sideways. 掃: back off. 擲: roll out of the red circle.'], granary: ['橘色虛線就是油罐兵的路。先射他們。', 'The orange line shows where the bombers run. Shoot them first.'],
+  archer: ['看到紅線就往旁邊跑，糧倉可以擋箭。', 'When you see the red line, run sideways. The granary blocks arrows.'], bomber: ['油罐兵靠近就踢他，他會飛回去爆。', 'When an oil-jar bomber gets close, kick him. He blows up where he lands.'], dengmao: ['看他頭上的字：「突」往旁邊閃，「掃」往後退，「擲」快滾出紅圈。', 'Read the character above his head. 突: dodge sideways. 掃: back off. 擲: roll out of the red circle.'], granary: ['橘色虛線就是油罐兵的路。先射他們。', 'The orange line shows where the bombers run. Shoot them first.'],
 };
 
 export class Hud {
@@ -27,8 +31,10 @@ export class Hud {
     this.bars = el('b-bars', `<div class="b-bar"><em></em><i></i><span data-zh="生命">${s('生命')}</span><b></b></div><div class="b-bar g"><em></em><i></i><span data-zh="糧倉">${s('糧倉')}</span><b></b></div><div class="b-bar x"><i></i></div>`, R); const q = c => this.bars.querySelector(c); this.grB = q('.g b'); this.hpI = q('.b-bar i'); this.hpE = q('.b-bar em'); this.hpB = q('.b-bar b'); this.grI = q('.g i'); this.grE = q('.g em'); this.xpI = q('.x i');
     this.comboEl = el('b-combo', '<span></span><s></s>', R); this.stageEl = el('b-stage', T.stages.map(c => `<b data-zh="${c}">${s(c)}</b>`).join(''), R); this.sayEl = el('b-say', `<div class="p">${ZHANG}<div class="b-stamp">${icon('check', { size: 22 })}</div></div><div class="w"></div>`, R); this.sayW = this.sayEl.querySelector('.w'); this.stampEl = this.sayEl.querySelector('.b-stamp'); this.cryEl = el('b-fuse b-cry', '', R);
     this.arrows = {}; for (const k in T.gates) { const a = this.arrows[k] = el('b-arrow', ARROW + `<b data-zh="${T.gates[k].ch}">${s(T.gates[k].ch)}</b>`, R); a.on = false; a.v = new THREE.Vector3(T.gates[k].x, 1.6, T.gates[k].z); a.g = T.gates[k]; } { const a = this.arrows.boss = el('b-arrow big', ARROW + `<b data-zh="將">${s('將')}</b>`, R); a.on = false; a.v = new THREE.Vector3(); } for (let i = 0; i < 4; i++) { const a = this.arrows['e' + i] = el('b-arrow edge', ARROW + '<b></b>', R); a.on = false; a.v = new THREE.Vector3(); a.edge = { n: 0 }; }
+    { const a = this.arrows.bomb = el('b-arrow edge bomb', ARROW.replace('#e3210f', '#f08a10') + `<b>${icon('oiljar', { size: 24 })}</b>`, R); a.on = false; a.v = new THREE.Vector3(); a.edge = { n: 0, d: 1e9 }; }          // 往糧倉衝的油罐兵，不管多遠都指給你看
+    this.buffEl = el('b-buffs', '', R); this.buffs = {};
     this.bossEl = el('b-boss', `<b data-zh="鄧茂">${s('鄧茂')}</b><div><em></em><i></i><s style="left:66%"></s><s style="left:33%"></s></div>`, R); this.bossI = this.bossEl.querySelector('i'); this.bossE = this.bossEl.querySelector('em'); el('b-shade', '', E.root);
-    const mk = (cls, p) => { const c = document.createElement('canvas'); c.width = c.height = 176; c.className = cls; p.append(c); return c.getContext('2d'); }; this.ring = mk('b-ring', input.button('reload').el); this.mini = mk('b-mini', R); this.over = el('b-over', '', E.root);
+    const mk = (cls, p) => { const c = document.createElement('canvas'); c.width = c.height = 176; c.className = cls; p.append(c); return c.getContext('2d'); }; this.ring = mk('b-ring', input.button('reload').el); this.over = el('b-over', '', E.root);
     input.on('looking', v => E.root.classList.toggle('lkon', !!v && input.looking)); input.on('lookup', e => { if (e.text === null && !e.el) this.look3d(e); }); input.on('device', d => E.root.classList.toggle('kb', d === 'kb')); E.on('resize', () => this.layout()); this.layout();
     E.on('pause', () => { if (!this.over.classList.contains('on')) this.panel('pause'); }); E.on('resume', () => { if (this.mode === 'pause') this.close(); });
   }
@@ -39,7 +45,7 @@ export class Hud {
     if (hit) zh.openGloss(hit.ch, { x: x + (input._ox || 0), y: y + (input._oy || 0) });
   }
   layout() { const { w, h, portrait } = this.S.engine.size, fs = Math.max(24, Math.min(w, h) * .068); this.root.style.setProperty('--fs', fs + 'px'); this.root.style.setProperty('--z', portrait ? 1 : clamp(h / 390, 1, 1.25)); const I = this.S.input, z = I.button('zi'); if (z.o.port !== portrait) { z.set(portrait ? { x: 103, top: 31, port: true } : { x: 28, top: 92.5, port: false }); I.button('swap')?.set(portrait ? { x: 180, y: 183 } : { x: 277, y: 58 }); } this._bb = null; }
-  reset() { this.close(); this.hurt(); this.granary(true); this.jars(); this.weapon(); this.xp(); this.combo(0); this.stage(0); this.S.engine.root.classList.remove('dead'); this.boss(false); this.cryEl.classList.remove('on'); this.bars.classList.remove('low'); this._mag = -1; }
+  reset() { this.close(); this.buffEl.replaceChildren(); this.buffs = {}; this.hurt(); this.granary(true); this.jars(); this.weapon(); this.xp(); this.combo(0); this.stage(0); this.S.engine.root.classList.remove('dead'); this.boss(false); this.cryEl.classList.remove('on'); this.bars.classList.remove('low'); this._mag = -1; }
   // ── 左上 ──
   hurt() { const h = this.S.hero, k = clamp(h.hp / T.hero.hp); this.hpI.style.transform = this.hpE.style.transform = `scaleX(${k})`; this.hpB.textContent = Math.ceil(h.hp); this.bars.classList.toggle('low', k < .3 && k > 0); if (this._hp > h.hp) { this.bars.classList.remove('hit'); void this.bars.offsetWidth; this.bars.classList.add('hit'); } this._hp = h.hp; }
   // 糧倉血條；挨炸時整條閃
@@ -52,9 +58,11 @@ export class Hud {
   stage(i) { [...this.stageEl.children].forEach((b, j) => { b.className = j === i ? 'on' : j < i ? 'ok' : ''; }); }
   part(ch) { this.S.engine.root.classList.toggle('holding', !!ch); const b = this.S.input.button('drop'); if (b && b.o.hidden !== !ch) b.set({ hidden: !ch }); if (b && ch) b.set({ text: this.S.zh.show(ch), disabled: false }); }
   cry(text, y) { const e = this.cryEl; e.textContent = text; e.style.top = Math.round(Math.min(y, this.S.engine.size.h * .57)) + 'px'; e.style.fontSize = Math.min(44, this.S.engine.size.w * .78 / [...text].reduce((n, c) => n + (c > '~' ? 1.08 : .62), 0)) + 'px'; e.classList.remove('on'); void e.offsetWidth; e.classList.add('on'); clearTimeout(this._ct); this._ct = setTimeout(() => e.classList.remove('on'), 1000); }
-  fused(a, b, o) { const s = c => this.S.zh.show(c); this.S.director.lane(`${s(a)}＋${s(b)} → ${s(o)}`, '', 1.2); }
+  fused(a, b, o, en = '') { const s = c => this.S.zh.show(c); this.S.director.lane(`${s(a)}＋${s(b)} → ${s(o)}`, en, 1.6); }
   // ── 敵將血條 ──
   boss(on) { this.bossEl?.classList.toggle('on', on); this.S.engine.root.classList.toggle('boss', on); if (on) { this._bbT = 0; this.bossHp(); } }
+  // 血條的顏色：鐵灰是甲擋住了，金色是破綻
+  bossMood(m) { if (m === this._mood) return; this._mood = m; this.bossEl.classList.toggle('dull', m === 'dull'); this.bossEl.classList.toggle('open', m === 'open'); }
   bossHp() { const k = clamp(this.S.boss.hp / T.boss.hp); this.bossI.style.transform = this.bossE.style.transform = `scaleX(${k})`; }
   // ── 喊話 ──
   say(line, o = {}) { const e = this.sayEl; clearTimeout(this._st); this.stampEl.classList.remove('on'); if (!line) { this.sayBox = null; return e.classList.remove('on'); } const who = line.lane ? '' : o.who || 'zhang'; if (who && who !== this._who) { this._who = who; e.querySelector('.p svg').outerHTML = FACE[who]; } e.classList.toggle('bare', !who); e.classList.toggle('foe', who === 'deng'); if (line.lane) { const nz = this.S.zh.nozh(); this.sayW.textContent = nz && line.en || line.text; if (!nz && line.en) this.sayW.append(el('zh-en', line.en)); } const L = [].concat(line).filter(Boolean), W = this.sayW; if (line.lane); else if (L.length > 1) { W.replaceChildren(...L.map(l => { const d = el('sg'); this.S.zh.render(l, d); return d; })); } else this.S.zh.render(L[0], W); e.classList.toggle('two', L.length > 1); W.style.fontSize = ''; { const fs = parseFloat(getComputedStyle(W).fontSize), { w, portrait } = this.S.engine.size, room = w - (who ? e.querySelector('.p').offsetWidth || 50 : 0) - (portrait ? 28 : 440); e.classList.toggle('stack', L.length > 1 && (portrait || [...W.children].reduce((n, c) => n + c.offsetWidth, 40) > room)); if (W.offsetWidth > room) W.style.fontSize = Math.max(17, Math.floor(fs * room / W.offsetWidth)) + 'px'; } e.classList.remove('on'); void e.offsetWidth; e.classList.add('on'); { const h = e.offsetWidth / 2, c = this.S.engine.size.w / 2; this.sayBox = { l: c - h, r: c + h, t: e.offsetTop, b: e.offsetTop + e.offsetHeight }; } }
@@ -70,13 +78,23 @@ export class Hud {
   edges() {
     const { foes, hero, rig, engine: E, won, over } = this.S, { w } = E.size; for (let i = 0; i < 4; i++) { const g = this.arrows['e' + i].edge; g.n = 0; g.d = 1e9; g.hot = false; }
     if (!hero.dead && !won && !over) for (const f of foes.list) {
-      if (f.boss || f.gone || f.exit || f.st === 'die' || f.type === 'flee') continue; const p = f.c.pos, d = Math.hypot(p.x - hero.pos.x, p.z - hero.pos.z); if (d > 15) continue; const q = rig.toScreen(_v.set(p.x, 1, p.z), 0); if (q.on) continue;
+      if (f.boss || f.gone || f.exit || f.st === 'die' || f.type === 'flee' || f.goal === 'g') continue; const p = f.c.pos, d = Math.hypot(p.x - hero.pos.x, p.z - hero.pos.z); if (d > 15) continue; const q = rig.toScreen(_v.set(p.x, 1, p.z), 0); if (q.on) continue;
       const a = this.arrows['e' + (q.x <= 1 ? 0 : q.x >= w - 1 ? 1 : q.y <= 1 ? 2 : 3)], g = a.edge, hot = f.st === 'wind'; g.n++; if (hot && !g.hot || hot === g.hot && d < g.d) { g.d = d; a.v.set(p.x, 1, p.z); } g.hot ||= hot;
     }
     for (let i = 0; i < 4; i++) { const k = 'e' + i, a = this.arrows[k], g = a.edge, near = a.on && a.at && Object.values(this.arrows).some(b => b !== a && !b.edge && b.on && b.at && Math.hypot(b.at.x - a.at.x, b.at.y - a.at.y) < 62); this.arrow(k, g.n > 0); a.classList.toggle('dup', !!near && !g.hot); if (g.n && g.n !== g.was) { g.was = g.n; a.lastChild.textContent = g.n; } a.classList.toggle('hot', g.hot); }
   }
+  // 油罐兵往糧倉衝：看不到的用橘色箭頭指，快到了糧倉血條就一直閃
+  bombs() {
+    const { foes, hero, rig, won, over } = this.S, a = this.arrows.bomb, g = a.edge; g.n = 0; g.d = 1e9; g.hot = false; let near = false;
+    if (!hero.dead && !won && !over) for (const f of foes.list) { if (f.type !== 'bomber' || f.goal !== 'g' || f.gone || f.st === 'die' || f.st === 'fly') continue; const p = f.c.pos, d = foes.far(f); near ||= d < 7; if (rig.toScreen(_v.set(p.x, 1, p.z), 0).on) continue; g.n++; g.hot ||= f.st === 'wind'; if (d < g.d) { g.d = d; a.v.set(p.x, 1, p.z); } }
+    this.arrow('bomb', g.n > 0); a.classList.toggle('hot', g.hot); this.grI.parentElement.classList.toggle('risk', near);
+  }
+  // 拼字的效果還剩多久：左上血條旁邊的小圓，外圈慢慢少
+  timers() {
+    const h = this.S.hero, two = !!h.cards?.[24]; for (const [k, ch, col, all] of BUFF) { const v = Math.max(0, h.buff?.[k] || 0); let e = this.buffs[k]; if (v > 0 && !e) { e = this.buffs[k] = el('b-buff', `<b data-zh="${ch}">${this.S.zh.show(ch)}</b>${two ? '<u>x2</u>' : ''}`, this.buffEl); e.style.setProperty('--c', col); } if (e && v <= 0) { e.remove(); delete this.buffs[k]; } else if (e) e.style.setProperty('--k', clamp(v / (all * (two ? 2 : 1))) * 360 + 'deg'); }
+  }
   // ── 每格 ──
-  frame() { if (!((this._eg = (this._eg || 0) + 1) % 6)) this.edges();
+  frame() { if (!((this._eg = (this._eg || 0) + 1) % 6)) { this.edges(); this.bombs(); this.timers(); }
     const { rig, hero, engine: E, stat } = this.S, { w, h: H, portrait } = E.size, sf = this.S.input.safe, pad = H * .03 + 26;
     // 邊緣箭頭：貼著邊，離安全區邊固定 3% 高。碰到按鈕、血條、泡泡就沿著邊滑開，不往畫面中間退
     for (const k in this.arrows) {
@@ -85,28 +103,26 @@ export class Hud {
       const hs = rig.toScreen(hero.pos, 0), box = [...this.blocks(), { left: hs.x - 14, right: hs.x + 14, top: hs.y - 44, bottom: hs.y + 10 }], bad = (x, y) => box.some(r => x > r.left - 30 && x < r.right + 30 && y > r.top - 30 && y < r.bottom + 30); if (bad(X, Y)) { let free = false; const v = side ? side === 1 : Math.abs(X - w / 2) / w > Math.abs(Y - H / 2) / H; for (let n = 10; n < 460; n += 10) { const s = [n, -n].map(m => v ? [X, Y + m] : [X + m, Y]).filter(([x, y]) => x >= X0 - 1 && x <= X1 + 1 && y >= Y0 - 1 && y <= Y1 + 1 && !bad(x, y)); if (s.length) { [X, Y] = s[0]; free = true; break; } } if (!free) { const u = v ? (X < w / 2 ? 1 : -1) : (Y < H / 2 ? 1 : -1); out: for (let n = 10; n < 320; n += 10) for (const m of [0, 40, -40, 80, -80, 120, -120]) { const x = v ? X + u * n : X + m, y = v ? Y + m : Y + u * n; if (x >= X0 - 1 && x <= X1 + 1 && y >= Y0 - 1 && y <= Y1 + 1 && !bad(x, y)) { X = x; Y = y; break out; } } } }          // 整條邊都滿了（直式上面）：往裡面退到第一個空位
       a.at = { x: X, y: Y }; a.style.transform = `translate(${X}px,${Y}px)`; a.firstChild.style.transform = `rotate(${ang}rad)`;
     }
-    if (this._combo >= 3) this.comboEl.lastChild.style.transform = `scaleX(${clamp(stat.comboT / T.combo)})`; const R = hero.reload; if (R || this._mag !== hero.mag || this._was) { this.dial(this.ring, true); this._mag = hero.mag; this._was = !!R; }
-    const c = this.mini.canvas; const pull = hero.draw > .02; if (pull && !hero.dead) { const p = rig.toScreen(_v.set(hero.c.root.position.x, 1, hero.c.root.position.z), 0); c.style.display = 'block'; c.style.transform = `translate(${p.x}px,${p.y}px)`; this.dial(this.mini, false); } else if (c.style.display !== 'none') c.style.display = 'none';
+    if (this._combo >= 3) this.comboEl.lastChild.style.transform = `scaleX(${clamp(stat.comboT / T.combo)})`; const R = hero.reload; if (R || this._mag !== hero.mag || this._was) { this.dial(this.ring); this._mag = hero.mag; this._was = !!R; }
   }
-  // 彈匣環：平常是剩幾支箭；裝填時是掃動的指針＋金色區
-  dial(g, main) {
-    const h = this.S.hero, R = h.reload, M = h.magMax / h.use, L = h.mag / h.use, W = { mag: M }, C = 88, r = main ? 76 : 70, A0 = -Math.PI / 2, arc = (a, b, c, w) => { g.beginPath(); g.arc(C, C, r, A0 + a * 6.2832, A0 + b * 6.2832); g.strokeStyle = c; g.lineWidth = w; g.stroke(); }; g.clearRect(0, 0, 176, 176); g.lineCap = 'butt'; arc(0, 1, '#120c08b0', main ? 15 : 18);
-    if (!main) { const B = T.bow, z = B.shake, k = clamp(h.draw / z), ok = h.draw >= B.good[0] && h.draw <= B.good[1]; arc(B.good[0] / z, B.good[1] / z, ok ? '#fff6c0' : '#ffbf2e', 20); arc(0, k, ok ? '#fff' : h.draw > B.good[1] ? '#ff8a4a' : '#ffe0b0', 11); return; }      // 拉弓：拉到金色區放開最痛
+  // 彈匣環：平常是剩幾支箭；裝填時是掃動的指針＋金色區。拉弓的蓄力在腳下的圈（models.js 的 footGauge）
+  dial(g) {
+    const h = this.S.hero, R = h.reload, M = h.magMax / h.use, L = h.mag / h.use, W = { mag: M }, C = 88, r = 76, A0 = -Math.PI / 2, arc = (a, b, c, w) => { g.beginPath(); g.arc(C, C, r, A0 + a * 6.2832, A0 + b * 6.2832); g.strokeStyle = c; g.lineWidth = w; g.stroke(); }; g.clearRect(0, 0, 176, 176); g.lineCap = 'butt'; arc(0, 1, '#120c08b0', 15);
     if (!R) { const full = Math.floor(L + 1e-6), rest = L - full, col = h.perfect ? '#ffd45e' : L <= M * .26 ? '#ff5a3c' : '#f4ead0'; for (let i = 0; i < W.mag; i++) arc((i + .14) / W.mag, (i + .86) / W.mag, i < full ? col : '#ffffff26', 10); if (rest > .01) arc((full + .14) / W.mag, (full + .14 + .72 * rest) / W.mag, col, 10); return; }          // 不夠射一次的零頭只亮一小段
-    const k = clamp(R.t / R.dur), a = T.perfect.at, b = Math.min(.99, a + T.perfect.real / R.dur); arc(0, k, R.jam > 0 ? '#ff4a30' : '#e8dcc0', main ? 9 : 11); if (!R.judged || R.gold > 0) { arc(a, b, R.gold > 0 ? '#fff6c0' : '#ffbf2e', main ? 16 : 20); } const q = A0 + k * 6.2832; g.beginPath(); g.moveTo(C + Math.cos(q) * (r - 14), C + Math.sin(q) * (r - 14)); g.lineTo(C + Math.cos(q) * (r + 11), C + Math.sin(q) * (r + 11)); g.strokeStyle = '#fff'; g.lineWidth = 6; g.lineCap = 'round'; g.stroke();
+    const k = clamp(R.t / R.dur), a = T.perfect.at, b = Math.min(.99, a + T.perfect.real / R.dur); arc(0, k, R.jam > 0 ? '#ff4a30' : '#e8dcc0', 9); if (!R.judged || R.gold > 0) { arc(a, b, R.gold > 0 ? '#fff6c0' : '#ffbf2e', 16); } const q = A0 + k * 6.2832; g.beginPath(); g.moveTo(C + Math.cos(q) * (r - 14), C + Math.sin(q) * (r - 14)); g.lineTo(C + Math.cos(q) * (r + 11), C + Math.sin(q) * (r + 11)); g.strokeStyle = '#fff'; g.lineWidth = 6; g.lineCap = 'round'; g.stroke();
   }
   // ── 蓋板 ── mode：pause｜lost。打贏的結算在 end.js
   close() { this.over.classList.remove('on', 'win'); this.mode = ''; this.S.engine.root.classList.remove('panel'); this.S.input.show(true); }
   panel(mode) {
-    const { zh, hero, stat, engine: E, director, parts } = this.S, s = t => zh.show(t), O = this.over, nz = zh.nozh(), num = (t, en, v) => `<span><span data-zh="${t}">${nz ? en : s(t)}</span><b>${v}</b></span>`, two = (t, en) => nz ? en : `<span data-zh="${t}">${s(t)}</span><small>${en}</small>`; this.mode = mode; const btn = (id, t, en, c = '') => `<button class="${c}" data-id="${id}">${nz ? en : s(t)}</button>`;
-    const nums = `<div class="b-num">${num('撐了', 'Time', Math.floor(director.t / 60) + ':' + String(Math.floor(director.t % 60)).padStart(2, '0'))}${num('打倒', 'KO', stat.kills)}${num('最高連殺', 'Best streak', stat.best)}${num('聽懂', 'Understood', stat.fast + stat.use)}${parts.fused.length ? num('拼字', 'Fused', parts.fused.map(s).join('')) : ''}</div>`;
-    if (mode === 'pause') O.innerHTML = `<h1>${two('暫停', 'Paused')}</h1><div class="b-btns">${btn('go', '繼續', 'Resume')}${btn('again', '再來', 'Again', 's')}${btn('home', '首頁', 'Home', 's')}</div><p class="fine">改編自《三國演義》，主角是虛構的，戰役順序與人物相遇經過改編。</p>`;
-    else { const by = this.S.lostBy === 'granary' ? 'granary' : hero.by, t = TIP[by] || TIP.none; O.innerHTML = `<h1></h1><p>${two(t[0], t[1])}</p>${nums}<div class="b-btns">${btn('again', '再來', 'Again')}${btn('home', '首頁', 'Home', 's')}</div>`; const h = O.querySelector('h1'), foe = { inf: '步兵', shield: '盾兵', archer: '弓手', bomber: '油罐兵', dengmao: '鄧茂' }[by], line = foe && director.call.say({ type: 'lostTo', enemy: director.foeId(foe) }); if (line) zh.render(line, h); else h.innerHTML = two(...by === 'granary' ? ['糧倉被炸毀了', 'The granary blew up'] : by === 'fire' ? ['被自己的火燒倒了', 'Burned by your own fire'] : by === 'flame' ? ['被火燒倒了', 'Burned by the fire'] : by === 'oil' ? ['被油罐炸倒了', 'Blown up by an oil jar'] : ['這次倒下了', 'Down this time']); }
+    const { zh, hero, stat, engine: E, director, parts } = this.S, s = t => zh.show(t), O = this.over, nz = zh.nozh(), num = (t, en, v) => `<span><span data-zh="${t}">${nz ? en : s(t)}</span><b>${v}</b></span>`, two = (t, en) => nz ? en : `<span data-zh="${t}">${s(t)}</span><small>${en}</small>`; this.mode = mode; const btn = (id, t, en, c = '') => `<button class="${c}" data-id="${id}">${nz ? en : `${s(t)}<small>${en}</small>`}</button>`;
+    const nums = `<div class="b-num">${num('撐了', 'Time', Math.floor(director.t / 60) + ':' + String(Math.floor(director.t % 60)).padStart(2, '0'))}${num('打倒', 'KO', stat.kills)}${num('最高連殺', 'Best streak', stat.best)}${num('聽懂', 'Understood', stat.fast + stat.use)}${parts.fused.length ? num('合字', 'Combined', parts.fused.map(s).join('')) : ''}</div>`;
+    if (mode === 'pause') O.innerHTML = `<h1>${two('暫停', 'Paused')}</h1><div class="b-btns">${btn('go', '繼續', 'Resume')}${btn('again', '再來', 'Try again', 's')}${btn('home', OUT[0], OUT[1], 's')}</div><p class="fine">改編自《三國演義》，主角是虛構的，戰役順序與人物相遇經過改編。</p>`;
+    else { const by = this.S.lostBy === 'granary' ? 'granary' : hero.by, t = TIP[by] || TIP.none; O.innerHTML = `<h1></h1><p>${two(t[0], t[1])}</p>${nums}<div class="b-btns">${btn('again', '再來', 'Try again')}${btn('home', OUT[0], OUT[1], 's')}</div>`; const h = O.querySelector('h1'), foe = { inf: '步兵', shield: '盾兵', archer: '弓手', bomber: '油罐兵', dengmao: '鄧茂' }[by], line = foe && director.call.say({ type: 'lostTo', enemy: director.foeId(foe) }); if (line) zh.render(line, h); else h.innerHTML = two(...by === 'granary' ? ['糧倉被炸毀了', 'The granary blew up'] : by === 'fire' ? ['被自己的火燒倒了', 'Burned by your own fire'] : by === 'flame' ? ['被火燒倒了', 'Burned by the fire'] : by === 'oil' ? ['被油罐炸倒了', 'Blown up by an oil jar'] : ['這次倒下了', 'Down this time']); }
     O.classList.add('on'); E.root.classList.add('panel'); if (mode !== 'pause') this.S.input.show(false); this.wire(O);
   }
   // 蓋板上的按鈕。畫面停著（切到別的程式再回來）也要能按
   wire(O) {
-    const E = this.S.engine; for (const b of O.querySelectorAll('button[data-id]')) onTap(b, () => { this.S.sfx.play('uiOk'); if (b.dataset.id === 'home') location.href = '../index.html'; else if (b.dataset.id === 'go') E.resume(); else this.S.restart(); });
+    const E = this.S.engine; for (const b of O.querySelectorAll('button[data-id]')) onTap(b, () => { this.S.sfx.play('uiOk'); if (b.dataset.id === 'home') location.href = OUT[2]; else if (b.dataset.id === 'go') E.resume(); else this.S.restart(); });
   }
 }
 const _v = new THREE.Vector3();

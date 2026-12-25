@@ -14,6 +14,7 @@ const blank = () => ({
     plans: {}, wild: [], letter: '', nemesis: '', rumor: 0, calls: { day: 0, text: 0, hear: 0 } },
   words: {}, best: { a: null, b: null, c: null },
   story: { chapter: 1, seen: [], trophies: [], heroes: [] },
+  facts: {},      // 「真的假的？」小知識卡（journey/facts.json）：{ f1a: 1 } 1＝猜對、0＝猜錯，沒猜過的不放
   mode: { a: {}, b: { merit: 0 }, c: { keys: [], flags: [] } },
   // 中文系統的設定（core/zh.js 用）：繁簡、標音、接字難度 0～1、台詞裡已經亮過金光的詞
   zh: { script: 'trad', reading: 'pinyin', skill: .3, shown: [] },
@@ -41,6 +42,7 @@ const clean = o => {
     for (const k in WORD) if (!num(x[k])) x[k] = WORD[k];
     if ('lost' in x && !num(x.lost)) delete x.lost;
   }
+  for (const k of Object.keys(o.facts)) if (!/^f\d[a-z]$/.test(k) || (o.facts[k] !== 0 && o.facts[k] !== 1)) delete o.facts[k];
   for (const m of Object.keys(o.best)) {
     const b = o.best[m]; if (b === null) continue; if (!isObj(b)) { o.best[m] = null; continue; }
     for (const k of ['rank', 'score', 'clears']) if (!num(b[k])) b[k] = 0;
@@ -52,10 +54,13 @@ let mem = null; // 無痕模式存不進去時，至少這一次玩得下去
 
 export function load() {
   if (mem) return mem;
+  let raw = null;
   try {
-    const o = JSON.parse(localStorage.getItem(KEY));
+    raw = localStorage.getItem(KEY); const o = JSON.parse(raw);
     if (isObj(o) && o.v === 1) return clean(fill(o, blank()));
   } catch {}
+  // 有存檔卻看不懂（壞掉、或以後的新版本）：下一次存檔會蓋掉它，先留一份原樣的，之後還救得回來
+  if (raw) try { if (localStorage.getItem(KEY + '.bak') === null) localStorage.setItem(KEY + '.bak', raw); } catch {}
   return blank();
 }
 // 每次都「先讀最新的 → 改 → 寫回」，兩個分頁才不會互相蓋掉

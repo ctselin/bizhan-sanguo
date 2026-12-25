@@ -69,11 +69,11 @@ export class Cry {
   pick(q, e) {
     if (!this.on || !q || this.S.engine.paused) return; shield(e, this.S.engine.root); const { S } = this, { zh, sfx, director, ally, input } = S, at = (s, f) => S.after(s, () => { if (!S.over) f(); }, S.engine.time.real); document.activeElement?.blur?.(); this.close(); this.busy = true; sfx.play('uiOk'); log('cry', { ev: 'pick', id: this.fixed ? 'own' : q[0], cry: q[5] });
     SAVE.update(o => { o.player.cry = q[5]; o.player.cryEn = q[6]; o.mode.b.cry = this.fixed ? 'own' : q[0]; }); const P = zh.getPlayer(); zh.setPlayer({ ...P, name: P.zh, cry: q[5], cryEn: q[6] }); const D = (t, en) => zh.dialog(t, { en, ink: false });
-    if (this.fixed) { director.say(D('這句我會！', 'That one I know!'), 3, { sec: 1.2 }); sfx.play('shout', { vol: 1 }); ally.shout(); at(1.25, () => { this.shout(false); input.vibrate(30); }); at(2.6, () => { this.busy = false; }); return; }
+    if (this.fixed) { director.say(D('這句我會！', 'That one I know!'), 3, { sec: 1.2 }); sfx.play('shout', { vol: 1 }); ally.shout(); at(1.25, () => { sfx.play('hornCharge', { vol: .8 }); this.shout(false); input.vibrate(30); }); at(2.6, () => { this.busy = false; }); return; }
     director.say(D(q[2] + '！！', q[1]), 3, { sec: 1.6 }); sfx.play('shout', { vol: 1 }); ally.shout(); S.rig.shakePx(4, .2);
     at(1.65, () => { director.say(D('……' + q[3], '...' + q[4]), 3, { sec: 1.9, who: 'men' }); sfx.play('crowd', { vol: .5, pitch: 3 }); });
     at(3.6, () => { director.say(D(`改成這樣：${q[5]}！`, `Let's make it: ${q[6]}`), 3, { sec: 2.2, who: 'guan' }); sfx.play('hey', { vol: .8 }); });
-    at(4.7, () => { this.shout(false); input.vibrate(30); }); at(6, () => { this.busy = false; });
+    at(4.7, () => { sfx.play('hornCharge', { vol: .8 }); this.shout(false); input.vibrate(30); }); at(6, () => { this.busy = false; });
   }
   // 主角喊、全寨跟著喊：大字從主角頭上跳出來
   shout(big = true) {

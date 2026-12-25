@@ -23,10 +23,10 @@ export class Boss {
   // 藏起來時站在牆外的平地上：不能打、不會推人
   show(v) { const c = this.c; c.hidden = !v; c.root.visible = v; c.body.noHit = c.body.noPush = !v; if (!v) c.warp(0, 0, -30, 0); c.body.vel.set(0, 0, 0); c.body.kb.set(0, 0, 0); }
   reset() {
-    this.clear(); this.show(false); if (this.pole) this.pole.visible = true; Object.assign(this, { f: null, on: false, stage: 1, t: 0, dead: false, pending: null, told: {}, last: [], n: 0, wt: -99, off: null }); this.fly.visible = false; this.spear = null; this.S.rig.lock(null); this.S.hud?.boss(false);
+    this.clear(); this.show(false); if (this.pole) this.pole.visible = true; Object.assign(this, { f: null, on: false, stage: 1, t: 0, dead: false, pending: null, told: {}, toldA: 0, toldT: -99, dullN: 0, clT: -9, last: [], n: 0, wt: -99, off: null }); this.fly.visible = false; this.spear = null; this.S.rig.lock(null); this.S.hud?.boss(false);
     for (const d of this.doors) { d.o.position.copy(d.p); d.o.rotation.set(0, d.r, 0); d.v = null; }
   }
-  clear() { if (this.poleQ) this.dig(null); this.word?.remove(); this.word = null; this.mark?.end(); this.mark = null; if (this.f) this.f.open = 0; }
+  clear() { this.guard?.remove(); this.guard = null; this.dullT = 0; if (this.poleQ) this.dig(null); this.word?.remove(); this.word = null; this.mark?.end(); this.mark = null; if (this.f) this.f.open = 0; }
   get hp() { return this.f ? Math.max(0, this.f.hp) : 0; }
   // 出招中：大字和喝采先等一下
   get busy() { return !!this.on && ['wind', 'dash', 'again'].includes(this.f?.st); }
@@ -37,7 +37,7 @@ export class Boss {
     this.f = { id: 9001, boss: true, type: 'boss', K: { xp: 0, reach: 2 }, c, gate: 'south', squad: null, goal: null, hp: B.hp, shield: 0, hot: 0, st: 'enter', t: 0, near: false, tint: new THREE.Color(1, 1, 1), slow: 0, burn: 0, bt: .5, speed: B.speed, open: 0, cd: .7, plan: 'thrust', dir: { x: 0, z: -1 } }; c.data = this.f; this.lift(1); foes.list.push(this.f);
     for (const d of this.doors) d.v = { x: d.s * (1.2 + Math.random()), y: 4.2 + Math.random(), z: -7.5 - Math.random() * 1.5, rx: -3.4 - Math.random(), ry: d.s * 1.6 };          // 門板往裡面飛
     const p = v3(0, 1.4, 13.6); fx.debris(p, v3(0, .3, -1), 22, 8, 'wood', 2.2, 1.2); fx.dustRing(v3(0, 0, 13), 3); fx.poof(v3(0, 0, 13), { r: 2.2 }); sfx.play('treeFall', { pos: p }); sfx.play('explosion', { pos: p, vol: .5 }); sfx.play('gong', { vol: 1 }); rig.shakePx(9, .35); input.vibrate(60); camp.alert('south', true);
-    const P = E.size.portrait; S.dist = S.far(); rig.set({ dist: S.dist }, .8); rig.bias(v3(0, 0, 8), P ? .5 : .6, 1.5); this.pos.copy(S.hero.pos); this.off = { x: 0, z: 0 }; rig.lock(this); S.after(.35, () => this.say('dengIn', 1.9)); S.after(2.6, () => camp.alert('south', false)); S.hud.boss(true); log('phase', { phase: 'boss' }); log('spawn', { boss: true }); sfx.music?.intensity?.(1);
+    const P = E.size.portrait; S.dist = S.far(); rig.set({ dist: S.dist }, .8); rig.bias(v3(0, 0, 8), P ? .5 : .6, 1.5); this.pos.copy(S.hero.pos); this.off = { x: 0, z: 0 }; rig.lock(this); S.after(.35, () => this.say('dengIn', 1.9)); S.after(1, () => sfx.play('hornEnemy', { vol: .9, pitch: -3 })); S.after(2.6, () => camp.alert('south', false)); S.hud.boss(true); log('phase', { phase: 'boss' }); log('spawn', { boss: true }); sfx.music?.intensity?.(1);
   }
   // 夜裡提亮，天亮時收回來
   lift(k) { const v = 1 + ((LIFT[this.S.engine.art.name] || 1) - 1) * .8 * k; this.c.setTint(this.f.tint.setRGB(v, v, v)); }
@@ -114,6 +114,11 @@ export class Boss {
     const K = B.throw, { hero, fx, sfx, rig } = this.S, p = f.spot, h = hero.pos, q = v3(p.x, 0, p.z); fx.dustRing(q, K.r); fx.debris(v3(p.x, .1, p.z), v3(0, 1, 0), 12, 5, 'stone', 1.4); fx.bump(v3(p.x, .4, p.z), v3(0, 1, 0), 3); sfx.play('hitWood', { pos: q, pitch: -5 }); sfx.play('land', { pos: q }); rig.shakePx(7, .25);
     const hit = Math.hypot(h.x - p.x, h.z - p.z) < K.r + .1 && hero.hurt(K.dmg, { x: h.x - p.x || .1, z: h.z - p.z }, 'dengmao', 8); if (hit) log('bossHit', { move: 'throw' }); log('strike', { id: f.id, foe: 'dengmao', move: 'throw', hit: !!hit }); if (this.spear) this.spear.down = 0;
   }
+  // ── 甲 ── 打太快、又沒有破綻：箭彈開，頭上出「甲」，血條變鐵灰。頭兩次張飛會講
+  clank(p, x, z) {
+    const { fx, sfx, engine: E, director, zh } = this.S, f = this.f, t = E.time.world.t; this.dullT = .45; if (t - (this.clT ?? -9) < .11) return; this.clT = t; const q = p || v3(f.c.pos.x, 1.4, f.c.pos.z); fx.block(v3(q.x - x * .5, Math.min(q.y, 1.5), q.z - z * .5), v3(-x, .35, -z), 1, {}); sfx.play('hitArmor', { pos: q, vol: .5, pitch: 5 });
+    if ((this.dullN = (this.dullN || 0) + 1) > 6 && (this.toldA || 0) < 2 && this.t - (this.toldT ?? -99) > 18) { this.toldA = (this.toldA || 0) + 1; this.toldT = this.t; this.dullN = 0; director.lane('他有甲！等「破綻」再打！', zh.nozh() ? 'His armor cuts the damage. Shoot when his health bar turns gold!' : 'His armor cuts the damage. Shoot when 破綻 (his weak spot) turns gold!', 2.6, 2); sfx.play('hey', { vol: .8 }); log('callout', { tip: 'armor' }); }
+  }
   // ── 破綻 ──
   // 槍卡在地上：舉起往下劈 → 槍尖落地那一刻噴土 → 往後拔兩下，拔不出來
   jam(f) {
@@ -126,7 +131,7 @@ export class Boss {
     const q = this.pole; if (!q) return; if (!f) { if (this.poleQ) q.quaternion.copy(this.poleQ); this.poleQ = null; return; } this.poleQ ||= q.quaternion.clone(); f.c.weaponLine(_da, _db); const h = q.parent.getWorldPosition(_dh), l = _db.distanceTo(h) || 1, a = Math.asin(clamp((_db.y - h.y) / l, -1, 1)) - Math.asin(clamp((-.12 - h.y) / l, -1, 1)); _dx.set(_db.z - h.z, 0, -(_db.x - h.x)).normalize().applyQuaternion(q.parent.getWorldQuaternion(_dq).invert()); q.quaternion.copy(this.poleQ).premultiply(_dq.setFromAxisAngle(_dx, a * k));
   }
   weak(f, sec, why) {
-    const { fx, zh, director, sfx, ally } = this.S, c = f.c; f.open = Math.max(f.open, sec); this.word?.remove(); this.word = null; const tag = () => { if (!(f.open > 0) || f.hp <= 0 || this.f !== f || this.word) return; this.word = fx.tag(zh.show('破綻') + '!', () => _t.set(c.root.position.x, 3.1, c.root.position.z), { h: .75, color: 'gold' }); this.word.gold = true; }; if (this.S.big('破', v3(c.pos.x, 1.6, c.pos.z), 0)) this.S.after(.3, tag); else tag(); sfx.play('chargeReady', { vol: 1 }); zh.use('破綻'); log('open', { why, sec });
+    const { fx, zh, director, sfx, ally } = this.S, c = f.c; f.open = Math.max(f.open, sec); this.word?.remove(); this.word = null; const tag = () => { if (!(f.open > 0) || f.hp <= 0 || this.f !== f || this.word) return; this.word = fx.tag(zh.show('破綻') + '!', () => _t.set(c.root.position.x, 3.1, c.root.position.z), { h: .75, color: 'gold' }); this.word.gold = true; }; const big = this.S.big('破', v3(c.pos.x, 1.6, c.pos.z), 0); fx.hit(v3(c.pos.x, 1.6, c.pos.z), v3(0, 1, 0), 3, 'armor', { crit: !big && 'break', color: big && fx.col.gold, ink: false }); fx._broke(); this.S.after(big ? .3 : .6, tag);          /* 真正破防：爆炸框的「破」出不來，就用共用檔的大「破！」。連數在這裡歸零，不看畫面上出的是字還是圖示 */ sfx.play('chargeReady', { vol: 1 }); zh.use('破綻'); log('open', { why, sec });
     if (why === 'stage' || this.t - this.wt < 6) return; this.wt = this.t; director.say(director.call.say({ type: 'W5' }), 3, { sec: 1.4 }); sfx.play('shout', { vol: .8 }); ally.shout(); log('callout', { tip: 'W5' });
   }
   // 受傷以後：跨過 66%、33% 就跪下；正在出的招取消
@@ -147,7 +152,8 @@ export class Boss {
   }
   // 鏡頭看主角和敵將的中間（直式畫面窄，偏少一點）；離太遠就只跟主角，敵將用邊緣箭頭指
   frame(dt) {
-    if (!this.on || !this.off) return; const { hero, engine: E, hud, rig } = this.S, h = hero.c.root.position, p = this.c.root.position, P = E.size.portrait, dx = p.x - h.x, dz = p.z - h.z, far = Math.hypot(dx, dz) > B.far || this.dead && this.S.end.t > 1.8, mx = this.dead ? 3 : T.cam.lock.x[P ? 1 : 0], mz = T.cam.lock.z[P ? 1 : 0], k = 1 - Math.exp(-3.2 * dt); this.off.x += ((far ? 0 : clamp(dx, -mx, mx)) - this.off.x) * k; this.off.z += ((far ? 0 : this.dead ? clamp(dz, -4, 2.5) : clamp(dz, P ? -mz : -9, mz)) - this.off.z) * k; this.pos.set(h.x + this.off.x, h.y, h.z + this.off.z);
+    if (!this.on || !this.off) return; { const { fx, zh, hud } = this.S, f = this.f, on = (this.dullT = Math.max(0, (this.dullT || 0) - dt)) > 0 && !(f?.open > 0) && !this.dead, r = this.c.root.position; if (on && !this.guard) this.guard = fx.tag(zh.show('甲'), () => _t.set(r.x, 2.75, r.z), { h: .62, color: '#b9c6d6' }); else if (!on && this.guard) { this.guard.remove(); this.guard = null; } if (this.guard) this.guard.visible = !this.word; hud.bossMood(f?.open > 0 && !this.dead ? 'open' : on ? 'dull' : ''); }
+    const { hero, engine: E, hud, rig } = this.S, h = hero.c.root.position, p = this.c.root.position, P = E.size.portrait, dx = p.x - h.x, dz = p.z - h.z, far = Math.hypot(dx, dz) > B.far || this.dead && this.S.end.t > 1.8, mx = this.dead ? 3 : T.cam.lock.x[P ? 1 : 0], mz = T.cam.lock.z[P ? 1 : 0], k = 1 - Math.exp(-3.2 * dt); this.off.x += ((far ? 0 : clamp(dx, -mx, mx)) - this.off.x) * k; this.off.z += ((far ? 0 : this.dead ? clamp(dz, -4, 2.5) : clamp(dz, P ? -mz : -9, mz)) - this.off.z) * k; this.pos.set(h.x + this.off.x, h.y, h.z + this.off.z);
     hud.arrows.boss.v.set(p.x, 1.6, p.z); hud.arrow('boss', !this.dead && !this.S.over && !rig.sees(p, .02));
   }
 }

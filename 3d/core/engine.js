@@ -152,14 +152,15 @@ export class Loader extends Emitter {
   json(url) { return this._once(url, () => this.track(fetch(url).then(r => { if (!r.ok) throw Error(r.status + ' ' + url); return r.json(); }), 1, url)); }
   buffer(url) { return this._once(url, () => this.track(fetch(url).then(r => { if (!r.ok) throw Error(r.status + ' ' + url); return r.arrayBuffer(); }), 1, url)); }
   texture(url, { srgb = true, repeat = false } = {}) { return this._once(url, () => this.track(this.tl.loadAsync(url).then(t => { if (srgb) t.colorSpace = THREE.SRGBColorSpace; if (repeat) t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 2; return t; }), 1, url)); }
-  // 沒有就回 null，不丟錯（素材還沒到時用）
-  async try(kind, url, ...a) { try { return await this[kind](url, ...a); } catch (e) { console.info('[loader] 沒有 ' + url); return null; } }
+  // 沒有就回 null，不丟錯（素材還沒到時用）。關卡載入時模型是因為斷線沒到的，馬上跟 go() 說（lost），請他重試，不然會用灰色假人開打
+  async try(kind, url, ...a) { try { return await this[kind](url, ...a); } catch (e) { if (e?.net && kind === 'gltf') this.lost?.(e); console.info('[loader] 沒有 ' + url); return null; } }
 }
 
 const CSS = `.eg-root{position:fixed;inset:0;overflow:hidden;background:#15171b;touch-action:none;overscroll-behavior:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;-webkit-tap-highlight-color:transparent}
 .eg-root canvas.eg-c{position:absolute;inset:0;width:100%;height:100%;display:block;touch-action:none;outline:none}
 .eg-load{position:absolute;inset:0;z-index:90;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:16px;background:#15171b;color:#f2ead8;transition:opacity .35s;font:600 20px/1.4 "Noto Serif TC","Songti TC",serif}.eg-load.off{opacity:0;pointer-events:none}
 .eg-load b{font-size:34px;letter-spacing:.2em;margin-right:-.2em}.eg-bar{width:min(280px,60vw);height:6px;border-radius:3px;background:#ffffff22;overflow:hidden}.eg-bar i{display:block;height:100%;width:100%;background:#e0703a;transform-origin:0 50%;transform:scaleX(0);transition:transform .15s}.eg-load small{opacity:.6;font:13px system-ui}
+.eg-lost{position:fixed;inset:0;z-index:99;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;width:100%;border:0;background:#15171bf2;color:#f2ead8;font:600 17px/1.4 system-ui,sans-serif;cursor:pointer;touch-action:manipulation}.eg-lost b{font:900 30px/1.2 "Noto Serif TC","Songti TC",serif}
 .eg-dbg{position:absolute;left:calc(env(safe-area-inset-left) + 6px);top:calc(env(safe-area-inset-top) + 6px);z-index:80;font:11px/1.35 ui-monospace,Consolas,monospace;color:#fff;background:#0009;padding:5px 7px;border-radius:5px;pointer-events:none;white-space:pre}`;
 
 // ───────────────────────── 引擎 ─────────────────────────
@@ -180,16 +181,20 @@ export class Engine extends Shared {
   // ── 啟動 ──
   async _boot() {
     const o = this.opts; this.artName = this.q.get('art') || o.art || 'grey'; this._loadUI(); this.art = await loadArt(this.artName, o.artBase);
-    let r; try { r = this.renderer = new THREE.WebGLRenderer({ canvas: this.canvas, antialias: !this.art.post || this.art.name === 'grey', powerPreference: 'high-performance', stencil: false }); } catch (e) { this.loading.fail('這台裝置打不開 3D 畫面 · 3D graphics (WebGL) is not available'); throw e; }
+    let r; try { r = this.renderer = new THREE.WebGLRenderer({ canvas: this.canvas, antialias: !this.art.post || this.art.name === 'grey', powerPreference: 'high-performance', stencil: false }); } catch (e) { this.loading.fail('打不開 3D 畫面。請把瀏覽器整個關掉再打開 · No 3D graphics (WebGL). Please close the browser and open it again.'); throw e; }
     r.shadowMap.enabled = true; r.shadowMap.type = THREE.PCFShadowMap; r.toneMapping = THREE.ACESFilmicToneMapping; r.info.autoReset = false; const sm = r.shadowMap, sr = sm.render; sm.render = (...a) => { const i = r.info.render, c = i.calls, t = i.triangles; sr.apply(sm, a); this.perf.shCalls += i.calls - c; this.perf.shTris += i.triangles - t; }; this.load = new Loader(r); this.load.on('progress', (k, l) => this.loading.set(k, l));
-    this._resize(); const rs = () => this._resize(); addEventListener('resize', rs); addEventListener('orientationchange', () => setTimeout(rs, 120)); window.visualViewport?.addEventListener('resize', rs);
+    this._resize(); const rs = () => this._resize(); addEventListener('resize', rs); addEventListener('orientationchange', () => setTimeout(rs, 120)); window.visualViewport?.addEventListener('resize', rs); if (globalThis.ResizeObserver) new ResizeObserver(rs).observe(this.root);   // iPhone 轉方向時，resize 有時比版面早到：版面真的變了再量一次
     const hide = h => { if (this._hidden === h) return; this._hidden = h; this._last = 0; this.emit(h ? 'hide' : 'show'); if (!h) this._kick(); };
     document.addEventListener('visibilitychange', () => hide(document.hidden)); addEventListener('pagehide', () => hide(true)); addEventListener('pageshow', () => hide(document.hidden));
-    this.canvas.addEventListener('webglcontextlost', e => { e.preventDefault(); this._lost = true; this.emit('hide'); }); this.canvas.addEventListener('webglcontextrestored', () => { this._lost = false; this._last = 0; this.emit('show'); this._kick(); });
-    const g = () => { for (const t of ['pointerup', 'touchend', 'keydown']) removeEventListener(t, g, true); this.gestured = true; this.emit('gesture'); }; for (const t of ['pointerup', 'touchend', 'keydown']) addEventListener(t, g, true);   // 手機要碰過螢幕才能出聲
+    this.canvas.addEventListener('webglcontextlost', e => { e.preventDefault(); this._lost = true; this.emit('hide'); this._lostUI(); }); this.canvas.addEventListener('webglcontextrestored', () => { this._lost = false; this._last = 0; this._lostEl?.remove(); this._lostEl = null; this.emit('show'); this._kick(); });
+    const g = () => { for (const t of ['pointerup', 'touchend', 'keydown']) removeEventListener(t, g, true); const f = () => { this.gestured = true; this.emit('gesture'); }, B = globalThis.__bzBoot; if (!B?.done && (B?.card || B?.gate)) B.open.then(f); else f(); /* 有人請我們等、或從旅程地圖來的（卡片可能還沒出現）：開打前碰螢幕都先記著，不然關卡的音樂會先響。解鎖聲音不受影響（sfx.js 自己聽） */ }; for (const t of ['pointerup', 'touchend', 'keydown']) addEventListener(t, g, true);   // 手機要碰過螢幕才能出聲
     await this.art.init?.(this); this._scopeLamps(); this.setTimeOfDay(this.q.get('time') || o.time || 'day'); const p = this.art.post?.(r, this.scene, this.camera); this.post = p && typeof p.render === 'function' ? p : null; this.post?.setSize?.(this.size.w, this.size.h, this.size.pr);
     if (this.q.has('debug')) { this._dbg = document.createElement('div'); this._dbg.className = 'eg-dbg'; this.root.append(this._dbg); }
     this._test(); this._running = true; this._loop = this._loop.bind(this); this._kick(); return this;
+  }
+  // 手機記憶體不夠時會把 3D 畫面收走（iPhone 切出去再回來最常見）。通常一秒內會還；看得到畫面超過 1.5 秒還沒還，就請他點一下重開，不要讓他對著黑畫面
+  _lostUI() {
+    let t = 0; const step = () => { if (!this._lost || this._lostEl) return; if (document.hidden) t = 0; else if (++t >= 6) { const e = this._lostEl = document.createElement('button'); e.type = 'button'; e.className = 'eg-lost'; e.innerHTML = `<b>${this.nozh ? '↻' : '點一下，重新開始'}</b><span>The picture was lost. Tap to reload.</span>`; e.onclick = () => location.reload(); for (const k of ['pointerdown', 'touchstart', 'touchmove']) e.addEventListener(k, x => x.stopPropagation(), { passive: true }); document.body.append(e) /* 掛在 body：旅程的小知識卡也在 body，掛在引擎裡會被它蓋住 */; return; } setTimeout(step, 250); }; setTimeout(step, 250);
   }
   _kick() { cancelAnimationFrame(this._raf); this._raf = requestAnimationFrame(this._loop); }
   _resize() {
@@ -238,7 +243,7 @@ export class Engine extends Shared {
   // 載入畫面蓋著（_busy）時不畫：一畫就會把所有著色器排隊逐一編譯，卡好幾秒；留給 warm() 平行編
   _loop(now) {
     if (!this._running || this._hidden || this._lost) return; this._raf = requestAnimationFrame(this._loop);
-    if (!this._last) { this._last = now; return; } const gap = now - this._last;
+    if (!this._last) { this._last = now; return; } if (this.holding) { this._last = now; return; }      /* 等他按「好了」：畫面用的時間（特效、介面）也停 */ const gap = now - this._last;
     // 120Hz 螢幕隔張畫（固定規則，省電省熱）；60／90Hz 每張都畫
     if (gap < 9.4 && !this._drop) { this._drop = 1; return; } this._drop = 0; this._last = now;
     const real = Math.min(gap / 1000, .1), P = this.perf, t0 = performance.now(); let n = 0;
@@ -257,16 +262,24 @@ export class Engine extends Shared {
   define(name, def) { this._scenes.set(name, def); return this; }
   async go(name, params = {}) {
     const def = this._scenes.get(name); if (!def) throw Error('沒有場景：' + name); this.loading.show(); this._busy = true; const lm = this.loadMs = { go: Math.round(performance.now()) }, mark = k => { lm[k] = Math.round(performance.now()); };   // loadMs：各階段在開頁後第幾毫秒完成
-    if (this.current) { this.current.exit?.(); this.emit('exit', this.currentName); } const old = this._scope; this._scope = {}; for (const l of [this._ticks, this._frames]) for (let i = l.length; i--;) if (old && l[i].scope === old) { l[i].dead = true; l.splice(i, 1); }
-    for (const f of old?.offs || []) f(); for (const l of old?.lamps || []) this.art.untrackFire?.(l);   // 上一局的監聽和燈火
-    this._timers = this._timers.filter(t => t.scope !== old || !old); this.time.reset(); this.time.world.scale = 1; if (old) this._clearStage(); this.load.begin(); this.current = null; const wasPaused = this.paused; this.paused = true; const ui0 = this._ui0 ||= warmUI(this.root, { early: true }).catch(() => { });   // 介面樣式先畫一輪，趁還在下載
-    try { await def.load?.(this, params); } catch (e) { this.loading.fail('載入失敗，請重新整理 · Load failed: ' + e.message); this._busy = false; throw e; }
-    mark('load'); this.current = def; this.currentName = name; if (def.tick) this.onTick(def.tick.bind(def), 0); if (def.frame) this.onFrame(def.frame.bind(def), 0); def.enter?.(params); this.loading.warm(.1); await globalThis.__bzBoot?.baked?.(); mark('bake');
+    if (this.current) { this.current.exit?.(); this.emit('exit', this.currentName); } const old = this._scope; this._endScope(old); this._scope = {}; this.time.reset(); this.time.world.scale = 1; if (old) this._clearStage(); this.load.begin(); this.current = null; const wasPaused = this.paused; this.paused = true; const ui0 = this._ui0 ||= warmUI(this.root, { early: true }).catch(() => { });   // 介面樣式先畫一輪，趁還在下載
+    const quiet = on => { for (const x of globalThis.__bzWait || []) if (on) x.play = () => null; else delete x.play; };
+    // 載入畫面已經說失敗了（B.stop）、或 load 時有模型斷線沒到：這一次就到此為止，不管走到哪一步，都從 catch 出去
+    const B = globalThis.__bzBoot; let off; const halt = new Promise((_, no) => { off = B?.onStop?.(() => no(Error('載入已經停了'))); this.load.lost = no; }), or = p => Promise.race([halt, p]); halt.catch(() => { });
+    try {
+    await or(def.load?.(this, params)); this.load.lost = null; mark('load'); this.current = def; this.currentName = name; if (def.tick) this.onTick(def.tick.bind(def), 0); if (def.frame) this.onFrame(def.frame.bind(def), 0); const gate = !old && B?.gate; if (B) B.late = true; if (gate) quiet(true); await or(def.enter?.(params)); this.paused = true;   // 射擊關的開局會叫 resume()，不再停一次的話，遊戲會在載入畫面後面先跑
+    this.loading.warm(.1); await or(B?.baked?.()); mark('bake');
     // 三件同時做：聲音算完（最多等 2 秒；重開一局不等，以前重開都白等 2 秒）、場景真的畫一次、介面的每種樣式真的畫一次
     const w0 = performance.now(), ms = {}, end = k => { ms[k] = Math.round(performance.now() - w0); this.loading.warm(.1 + .3 * Object.keys(ms).length); }, wait = [...(globalThis.__bzWait || [])];
     const sound = Promise.race([Promise.all(wait.map(x => x.ready)), new Promise(f => setTimeout(f, old ? 0 : 2000))]).then(() => { for (const x of wait) x.calm?.(); end('sound'); });
-    await Promise.all([sound, this.warm().then(() => end('scene')), ui0.then(() => warmUI(this.root, { sync: () => this.finish() })).then(r => { end('ui'); ms.ui = r; })]); end('all'); this.warmMs = ms; mark('ready'); this.paused = false; if (wasPaused && !old) this._last = 0; this._acc = 0; this._busy = false; this.resetStats(); this.loading.hide(); this.emit('scene', name); return def;
+    await or(Promise.all([sound, this.warm().then(() => end('scene')), ui0.then(() => warmUI(this.root, { sync: () => this.finish() })).then(r => { end('ui'); ms.ui = r; })])); end('all'); this.warmMs = ms; mark('ready'); if (gate) { this.holding = true; gate.up(); await or(gate.open); this.holding = false; B.gate = null; quiet(false); }   // 有人請我們等（boot.js 的 hold）：全部停在這裡，等他按了才開打
+    } catch (e) {      // 資料、進場、預熱，哪一步壞掉都從這裡出去：這一局登記的全部拆掉，不留半個遊戲在後面跑，也不發 scene
+      quiet(false); this.holding = false; this._endScope(this._scope); this.current = null; this.paused = true; this._busy = false; this.loading.fail(e?.net ? '網路斷了，點一下再試一次。 · Connection problem. Tap to try again.' : '載入失敗，點一下再試一次。 · Could not load. Tap to try again.'); throw e;
+    } finally { off?.(); this.load.lost = null; }
+    this.paused = false; if (wasPaused && !old) this._last = 0; this._acc = 0; this._busy = false; this.resetStats(); this.loading.hide(); this.emit('scene', name); return def;
   }
+  // 一局結束：這一局登記的每格工作、監聽、燈火、計時全部拆掉
+  _endScope(s) { if (!s) return; for (const l of [this._ticks, this._frames]) for (let i = l.length; i--;) if (l[i].scope === s) { l[i].dead = true; l.splice(i, 1); } for (const f of s.offs || []) f(); for (const l of s.lamps || []) this.art.untrackFire?.(l); this._timers = this._timers.filter(t => t.scope !== s); }
   // 先把著色器和貼圖準備好，開打第一秒才不會頓
   // 等顯示卡把前面的工作真的做完（gl.finish 在瀏覽器裡不保證會等，讀一個像素才會）
   finish() { const gl = this.renderer.getContext(); gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, this._px ||= new Uint8Array(4)); }
@@ -311,7 +324,7 @@ export class Engine extends Shared {
     const B = globalThis.__bzBoot, mine = !!B?.el; let d = B?.el; if (mine) B.adopt(this.root); else { d = document.createElement('div'); d.className = 'eg-load'; d.innerHTML = '<b></b><div class="eg-bar"><i></i></div><small>Loading…</small>'; this.root.append(d); } d.querySelector('b').textContent = this.opts.title || '筆戰三國'; const bar = d.querySelector('i'), sm = d.querySelector(':scope>small');
     // 進度：第一次 下載 55%、關卡準備 30%、預熱 15%；之後重開沒有下載。warm 由 go() 回報
     let first = mine, k = 0, w = 0; const paint = () => first ? B.show(.55 * B.k + .3 * k + .15 * w) : bar.style.transform = `scaleX(${.8 * k + .2 * w})`; if (mine) B.engine = paint;
-    this.loading = { el: d, show() { k = w = 0; paint(); d.classList.remove('off'); }, set(x) { k = x; paint(); }, warm(x) { k = 1; w = x; paint(); }, hide() { k = w = 1; if (first) { B.k = 1; paint(); first = false; B.engine = null; B.end?.(); setTimeout(() => { sm.textContent = ''; d.querySelector('.eg-load-tips')?.remove(); }, 400); } paint(); d.classList.add('off'); }, fail(t) { first = false; if (mine) B.engine = () => { }; sm.textContent = t; sm.style.opacity = 1; d.classList.remove('off'); } };
+    this.loading = { el: d, show() { k = w = 0; paint(); d.classList.remove('off'); }, set(x) { k = x; paint(); }, warm(x) { k = 1; w = x; paint(); }, hide() { k = w = 1; if (first) { B.k = 1; paint(); first = false; B.engine = null; B.end?.(); setTimeout(() => { sm.textContent = ''; d.querySelector('.eg-load-tips')?.remove(); }, 400); } paint(); d.classList.add('off'); }, fail(t) { first = false; if (mine) { B.engine = () => { }; const [a, b = ''] = t.split(' · '); return B.stop(a, b, true); } sm.textContent = t; sm.style.opacity = 1; d.classList.remove('off'); } };
   }
   // ── 測試掛勾 window.__t ──
   _test() {

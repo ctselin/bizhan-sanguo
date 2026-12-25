@@ -63,8 +63,8 @@ const LOW = BONES.map(b => LOWER.has(b)), AQ = new Float32Array(NB * 4), AP = ne
 export class CharLib {
   // base：chars 資料夾網址；physics：給了就會自動貼地面、把動作前衝交給 body
   constructor(engine, { base = new URL('../chars/', import.meta.url).href, physics = null, shadows = 8, blob = true } = {}) {
-    this.engine = engine; this.base = base; this.physics = physics; this.clips = {}; this.meta = {}; this.types = new Map(); this.chars = []; this.maxShadows = shadows; this.dummyAnim = true; this._id = 0; this._fr = new THREE.Frustum(); this._mx = new THREE.Matrix4(); this.stat = { posed: 0, drawn: 0 };
-    engine.onTick(() => { for (let i = 0; i < this.chars.length; i++) this.chars[i]._tickA(); }, -1000, { keep: true }); engine.onTick(() => { for (const c of this.chars.slice()) c._tick(); }, 10, { keep: true }); engine.onFrame((dt, a) => this._frame(dt, a), 0, { keep: true }); engine.on('exit', () => this.clear()); this.useBlob = blob;
+    this.engine = engine; this.base = base; this.physics = physics; this.clips = {}; this.meta = {}; this.types = new Map(); this.chars = []; this.maxShadows = shadows; this._late = new Set(); this.dummyAnim = true; this._id = 0; this._fr = new THREE.Frustum(); this._mx = new THREE.Matrix4(); this.stat = { posed: 0, drawn: 0 };
+    engine.onTick(() => { for (let i = 0; i < this.chars.length; i++) this.chars[i]._tickA(); }, -1000, { keep: true }); engine.onTick(() => { for (const c of this.chars.slice()) c._tick(); if (this._late.size && !(engine.tickNo % 30)) this._sweep(); }, 10, { keep: true }); engine.onFrame((dt, a) => this._frame(dt, a), 0, { keep: true }); engine.on('exit', () => this.clear()); this.useBlob = blob;
   }
   // 載入動作。dummy:true 直接用測試動作；檔案還沒到也會自動退回測試動作
   async init({ dummy = false, anim = 'anim' } = {}) {
@@ -86,7 +86,9 @@ export class CharLib {
   spawn(id, { x = 0, y, z = 0, yaw = 0, clock, tint = 0xffffff, scale, anim = 'idle' } = {}) {
     const T = this.types.get(id); if (!T) throw Error('還沒 define：' + id); const c = T.free.pop() || new Char(this, T); c._reset(clock || this.engine.time.clock(id)); c.ownClock = !clock; c.scale = scale ?? T.scale; c.setTint(tint); y ??= this.physics ? this.physics.floorAt(x, z) : 0; c.warp(x, y, z, yaw); c.play(anim, { fade: 0, from: this.engine.rng.next() * (this.meta[anim]?.dur || 0) * (this.meta[anim]?.loop ? 1 : 0) }); this.chars.push(c); if (T.crowd) T.crowd.add(c); else this.engine.stage.add(c.root); c.alive = true; return c;
   }
-  remove(c) { const i = this.chars.indexOf(c); if (i < 0) return; this.chars.splice(i, 1); c.alive = false; c.emit('remove'); c._ev?.clear(); if (c.ownClock) this.engine.time.drop(c.clock); if (c.body && this.physics) this.physics.remove(c.body); c.body = null; if (c.type.crowd) { c.type.crowd.remove(c); c.type.free.push(c); } else c.root.removeFromParent(); }
+  remove(c) { const i = this.chars.indexOf(c); if (i < 0) return; this.chars.splice(i, 1); c.alive = false; c.emit('remove'); c._ev?.clear(); if (c.ownClock) this.engine.time.drop(c.clock); if (c.body && this.physics) this.physics.remove(c.body); c.body = null; if (c.type.crowd) { c.type.crowd.remove(c); c.type.free.push(c); } else { c.root.removeFromParent(); c._free(); this._sweep(); } }
+  // 等著放掉的骨架（脫下來的裝備、退場的人）：場上還有網格在用（合併出來的輪廓、影子，或借給了別人）就先留著，每半秒再看一次
+  _sweep() { const L = this._late; if (!L.size) return; const U = new Set(), f = o => { if (o.isSkinnedMesh) U.add(o.skeleton); }; this.engine.stage.traverse(f); for (const c of this.chars) c.rig?.traverse(f); for (const s of L) if (!U.has(s)) { s.dispose(); L.delete(s); } }
   clear() { for (const c of this.chars.slice()) this.remove(c); for (const T of this.types.values()) { T.crowd?.dispose(); } this.types.clear(); const b = this.blobs; if (b) { b.removeFromParent(); b.geometry.dispose(); b.material.map?.dispose(); b.material.dispose(); b.dispose?.(); this.blobs = null; } }
   _frame(dt, alpha) {
     const E = this.engine, cam = E.camera, f = E.focus, n = this.chars.length; this._fr.setFromProjectionMatrix(this._mx.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse)); this.stat.posed = 0; const near = n > 20;
@@ -113,9 +115,10 @@ function mergeSkins(root) {
   root.traverse(o => { if (o.isMesh) o.castShadow = o.receiveShadow = true; });
 }
 // 把裝備掛上人物。三種 GLB 都吃：①跟身體同骨架的 SkinnedMesh ②節點名稱＝骨頭名（各掛各的）③整顆掛在部位的骨頭上（原點＝骨頭原點）
+// host 只認身體本體的網格：借到別件裝備的骨架，那件一脫就跟著沒了
 function attach(root, slot, obj) {
-  const bones = {}; let host = null; root.traverse(o => { if (o.isBone && !(o.name in bones)) bones[o.name] = o; if (o.isSkinnedMesh && !host) host = o; }); const parts = [], sk = []; obj.updateMatrixWorld(true); const skinned = []; obj.traverse(o => { if (o.isSkinnedMesh) skinned.push(o); });
-  if (skinned.length) { for (const m of skinned) { const s = m.skeleton, bs = s.bones.map(b => bones[b.name] || bones.hips), same = host && host.skeleton.bones.length === bs.length && bs.every((b, i) => host.skeleton.bones[i] === b); m.removeFromParent(); m.frustumCulled = false; (host?.parent || root).add(m); let k = host?.skeleton; if (!same) sk.push(k = new THREE.Skeleton(bs, s.boneInverses.map(b => b.clone()))); m.bind(k, m.bindMatrix.clone()); parts.push(m); } return { parts, obj, sk }; }          // sk：替這件裝備另建的骨架，脫掉時要釋放（跟身體共用的不算）
+  const bones = {}; let host = null; root.traverse(o => { if (o.isBone && !(o.name in bones)) bones[o.name] = o; if (o.isSkinnedMesh && !host && !o.userData.worn && !o.userData.artSkip && !o.userData.artOutline) host = o; }); const parts = [], sk = []; obj.updateMatrixWorld(true); const skinned = []; obj.traverse(o => { if (o.isSkinnedMesh) skinned.push(o); });
+  if (skinned.length) { for (const m of skinned) { const s = m.skeleton, bs = s.bones.map(b => bones[b.name] || bones.hips), same = host && host.skeleton.bones.length === bs.length && bs.every((b, i) => host.skeleton.bones[i] === b); m.removeFromParent(); m.frustumCulled = false; m.userData.worn = true; (host?.parent || root).add(m); let k = host?.skeleton; if (!same) sk.push(k = new THREE.Skeleton(bs, s.boneInverses.map(b => b.clone()))); m.bind(k, m.bindMatrix.clone()); parts.push(m); } return { parts, obj, sk }; }          // sk：替這件裝備另建的骨架，脫掉時要釋放（跟身體共用的不算）
   const named = []; obj.traverse(o => { if (o !== obj && o.name.replace(/[._]\d+$/, '') in BI && !o.isBone) named.push(o); }); if (named.length) for (const o of named) { const b = bones[o.name.replace(/[._]\d+$/, '')]; o.position.set(0, 0, 0); o.quaternion.identity(); b.add(o); parts.push(o); } else { const t = [].concat(SLOTS[slot] || slot); t.forEach((bn, i) => { const o = i ? obj.clone() : obj; if (i) o.scale.x *= -1; bones[bn]?.add(o); parts.push(o); }); }
   for (const p of parts) p.traverse(o => { if (o.isMesh) { o.frustumCulled = false; o.castShadow = true; } }); return { parts, obj };
 }
@@ -186,7 +189,10 @@ export class Char extends Emitter {
     if (this.type.crowd) throw Error('群體角色的裝備在 define 時決定'); const no = this._eq = (this._eq || 0) + 1, tag = (this._eqs ||= {}); tag[slot] = no; const o = typeof glb === 'string' ? await this.lib._gear(glb) : glb; if (tag[slot] !== no) return null; this.unequip(slot); if (!o) return null;
     this.engine.art.applyCharacter?.(o); const off = [].concat(hide || []); o.traverse(x => { if (x.userData.hide) off.push(...[].concat(x.userData.hide)); });      /* 要在掛上去之前收集：掛的時候蒙皮的節點會搬離 o */ const a = this.equipped[slot] = attach(this.rig, slot, o); if (slot === 'main' || slot === 'offhand') { a.line = null; Object.assign(a, gearTag(o, glb)); a.two = hands ? hands > 1 : a.long || a.xbow; } a.hide = [...new Set(off)]; this._hide(); this._grip(); this.mats = null; this._stale = true; this.emit('equip', slot, o); return o;
   }
-  unequip(slot) { (this._eqs ||= {})[slot] = 0; const a = this.equipped[slot]; if (!a) return; if (this._r) this._hold(false); for (const p of a.parts) p.removeFromParent(); for (const s of a.sk || []) s.dispose(); delete this.equipped[slot]; this._hide(); this._grip(); this.mats = null; }
+  unequip(slot) { (this._eqs ||= {})[slot] = 0; const a = this.equipped[slot]; if (!a) return; if (this._r) this._hold(false); for (const p of a.parts) p.removeFromParent(); if (a.sk?.length) { for (const s of a.sk) this.lib._late.add(s); this.lib._sweep(); } delete this.equipped[slot]; this._hide(); this._grip(); this.mats = null; }
+  // 人不要了：放掉他自己的骨架貼圖（每人複製一份，裝備另建的也算）。模型、貼圖、材質是大家共用的，不動。還在下載的裝備也作廢。萬一又被畫出來，three.js 會自己重建
+  // 只交出自己的（骨頭長在自己身上）；跟別人借的不動，那個人退場時會交
+  _free() { for (const k in this._eqs) this._eqs[k] = 0; const mine = s => { for (let p = s.bones[0]; p; p = p.parent) if (p === this.rig) return true; }, put = s => { if (mine(s)) this.lib._late.add(s); }; this.rig.traverse(o => { if (o.isSkinnedMesh) put(o.skeleton); }); for (const a of Object.values(this.equipped)) a.sk?.forEach(put); }
   // 左手拿東西、或右手是要兩手拿的（長兵器、弩）：左手握起來；空手就張開。想自己控制：c.gripL = 0～1（null＝自動）
   _grip() { const E = this.equipped, k = this.gripL ?? (E.offhand || E.main?.two ? 1 : 0); this.rig.traverse(o => { const i = o.morphTargetDictionary?.grip; if (i !== undefined) o.morphTargetInfluences[i] = k; }); }
   // 連弩平常提在左手；瞄準、射擊、裝填的動作是右手扣扳機，那時移到右手（同時把右手原本的兵器收起來），不然弩會朝旁邊
@@ -206,7 +212,7 @@ export class Char extends Emitter {
   _adv(p, dt, over) {
     const M = p.m, d = M.dur; let t = p.t + dt * p.speed; if (t > p.stopAt) t = Math.max(p.t, p.stopAt); p.t = t; const E = M.ev, live = () => (over ? this.over : this.base) === p;
     while (E.length) { const e = E[p.ei]; if (!e || p.cyc * d + e.t > t + 1e-9) break; p.ei++; if (p.ei >= E.length && p.loop) { p.ei = 0; p.cyc++; } const ev = { ...e, clip: p.name, play: p, char: this }; if (e.dir) { const s = Math.sin(this.yaw), c = Math.cos(this.yaw), [x, y, z] = e.dir; ev.dir = { x: c * x + s * z, y, z: c * z - s * x }; } this.emit(e.name, ev); this.emit('*', ev); if (!live() || !this.alive) return; if (!p.loop && p.ei >= E.length) break; }
-    if (!p.loop && !p.ended && t >= d - 1e-9) { p.ended = true; p.t = d; this.emit('end', { name: 'end', clip: p.name, play: p, char: this }); if (!live() || !this.alive) return; if (over) this.stopUpper(.14); else if (p.next) this.play(p.next, { fade: .16 }); }
+    if (!p.loop && !p.ended && t >= d - 1e-9) { p.ended = true; p.t = d; this.emit('end', { name: 'end', clip: p.name, play: p, char: this }); if (!live() || !this.alive) return; if (over) { if (!M.hold) this.stopUpper(.14); } else if (p.next) this.play(p.next, { fade: .16 }); }
   }
   _fade(L, dt) { const c = L.find(f => f.on); if (!c || L.length < 2) { if (c) c.w = 1; return; } const o = c.w; c.w = c.f > 0 ? Math.min(1, o + dt / c.f) : 1; const k = o < 1 ? (1 - c.w) / (1 - o) : 0; for (let i = L.length; i--;) { const f = L[i]; if (f === c) continue; f.w *= k; if (f.w < .004 || f.dead) { f.act?.stop(); L.splice(i, 1); } } let s = 0; for (const f of L) s += f.w; if (s > 0) for (const f of L) f.w /= s; }
   // ── 內部：畫面 ──
@@ -241,7 +247,7 @@ export class Char extends Emitter {
   }
   remove() { this.lib.remove(this); }
 }
-const MOODS = ['angry', 'shout', 'shock', 'pain', 'smile', 'blink'], MOOD = [[/^(hit|knockdown|death|blockHit)/, 'pain', 1], [/^(poleAtk4|poleHeavy|atk4|special|airSlam|hammer)/, 'shout', 1], [/^(cheer|laugh|pickup)/, 'smile', 1], [/^(fall|crawl)/, 'shock', .7], [/^(atk|poleAtk|airAtk|spin|heavy|block|parry|chop|kick|throw|push|aim|shoot|bow|boss)/, 'angry', .85]];
+const MOODS = ['angry', 'shout', 'shock', 'pain', 'smile', 'blink'], MOOD = [[/^(bow_salute|beckon|try_on)/, 'smile', .8], [/^(hit|knockdown|death|blockHit)/, 'pain', 1], [/^(poleAtk4|poleHeavy|atk4|special|airSlam|hammer)/, 'shout', 1], [/^(cheer|laugh|pickup)/, 'smile', 1], [/^(fall|crawl)/, 'shock', .7], [/^(atk|poleAtk|airAtk|spin|heavy|block|parry|chop|kick|throw|push|aim|shoot|bow|boss)/, 'angry', .85]];
 // SkeletonUtils.clone 會讓每個網格各有一副 Skeleton；同一副的併回來，骨頭貼圖只上傳一次
 function cloneShared(src) { const c = skClone(src), A = [], B = [], map = new Map(); src.traverse(o => { if (o.isSkinnedMesh) A.push(o); }); c.traverse(o => { if (o.isSkinnedMesh) B.push(o); }); A.forEach((a, i) => { const b = B[i]; if (!b) return; const s = map.get(a.skeleton); if (s) b.skeleton = s; else map.set(a.skeleton, b.skeleton); b.castShadow = a.castShadow; b.receiveShadow = a.receiveShadow; b.frustumCulled = false; }); return c; }
 

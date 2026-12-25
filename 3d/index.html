@@ -2,32 +2,47 @@
 <html lang="zh-Hant-TW"><head><meta charset="utf-8"><title>筆戰三國 試玩版</title>
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#15110e"><meta name="robots" content="noindex">
+<link rel="icon" type="image/svg+xml" href="home/icon.svg">
+<link rel="apple-touch-icon" href="home/icon-180.png"><meta name="apple-mobile-web-app-title" content="筆戰三國">
 <style>
-:root{--ink:#15110e;--paper:#f4e8cc;--red:#c8321f;--cap:#ffd23c;--kai:"BiauKaiTC","BiauKai","DFKai-SB","Kaiti TC","STKaiti","KaiTi","TW-Kai",serif}
+:root{--ink:#15110e;--paper:#f4e8cc;--red:#c8321f;--cap:#ffd23c;--kai:"BiauKaiTC","BiauKai","DFKai-SB","Kaiti TC","STKaiti","KaiTi","TW-Kai",serif;--en:"Arial Black","Helvetica Neue",Arial,system-ui,sans-serif;--l:max(14px,env(safe-area-inset-left));--r:max(14px,env(safe-area-inset-right));--b:max(8px,env(safe-area-inset-bottom))}
 *{box-sizing:border-box}html,body{margin:0}
-body{background:var(--paper);color:var(--ink);font:16px/1.4 system-ui,"Noto Sans TC","PingFang TC","Microsoft JhengHei",sans-serif;padding:max(12px,env(safe-area-inset-top)) max(14px,env(safe-area-inset-right)) max(10px,env(safe-area-inset-bottom)) max(14px,env(safe-area-inset-left));min-height:100vh;min-height:100dvh;display:flex;flex-direction:column;gap:10px}
-header{display:flex;align-items:flex-end;gap:4px 14px;flex-wrap:wrap}
-h1{font:900 38px/1 var(--kai);margin:0;letter-spacing:.04em}
-header p{margin:0 0 2px;font-weight:700;font-size:14px;line-height:1.25}header i{font-style:normal}header span{margin-left:auto;background:var(--red);color:#fff;font-weight:700;font-size:13px;padding:4px 10px;border:2px solid var(--ink)}
-main{flex:1 0 auto;display:grid;grid-template-columns:repeat(3,1fr);gap:10px;min-height:230px}
-main a{position:relative;display:flex;flex-direction:column;justify-content:flex-end;align-items:flex-start;min-height:190px;overflow:hidden;color:var(--ink);text-decoration:none;background:#2a231d var(--x,50%) 40%/cover no-repeat;border:4px solid var(--ink);padding:8px}
-main a:active{transform:translate(2px,2px)}main a:focus-visible{outline:4px solid var(--red);outline-offset:2px}
-main h2{display:flex;align-items:baseline;gap:8px;margin:0 0 -3px;background:var(--cap);border:3px solid var(--ink);padding:1px 12px 2px 9px;font:900 38px/1.05 var(--kai);position:relative}
-main h2 small{font:800 17px/1 system-ui,sans-serif}
-main p{margin:0;background:#fffdf5;border:3px solid var(--ink);padding:5px 9px;font-size:13.5px;line-height:1.35;font-weight:600}main p span{display:block;font-weight:500}
-footer{font-size:12px;line-height:1.35;opacity:.8}
-@media (max-width:640px){header{flex-wrap:nowrap;gap:10px}header p{font-size:12.5px}header i{display:none}h1{font-size:34px;white-space:nowrap}header span{white-space:nowrap;padding:3px 7px}main{grid-template-columns:1fr;grid-auto-rows:minmax(210px,1fr)}main a{background-position:50% 25%}}
-@media (max-height:420px) and (min-width:641px){h1{font-size:30px}main h2{font-size:30px}main p{font-size:12.5px;padding:4px 7px}body{gap:7px}}
+body{background:var(--paper);color:var(--ink);font:16px/1.35 system-ui,"Noto Sans TC","PingFang TC","Microsoft JhengHei",sans-serif;min-height:100vh;min-height:100dvh;display:grid;grid-template:"side pic" minmax(250px,1fr) "more more" auto "foot foot" auto/minmax(330px,42%) 1fr;overflow-x:hidden;-webkit-tap-highlight-color:transparent}
+.pic{grid-area:pic;position:relative;background:#2a231d 42% 22%/cover no-repeat url(home/a.jpg);clip-path:polygon(46px 0,100% 0,100% 100%,0 100%);margin-left:-46px}
+.pic::before{content:"";position:absolute;inset:0;background:var(--ink);clip-path:polygon(46px 0,54px 0,8px 100%,0 100%)}
+.side{grid-area:side;position:relative;z-index:1;display:flex;flex-direction:column;justify-content:center;align-items:flex-start;gap:clamp(8px,2.6vh,22px);padding:12px 30px 12px var(--l)}
+h1{font:900 clamp(54px,8.2vw,104px)/.95 var(--kai);margin:0;letter-spacing:.02em;white-space:nowrap}
+.side p{margin:0;font-weight:700;font-size:clamp(15px,1.7vw,20px);line-height:1.3}.side p small{display:block;font-weight:600;font-size:.88em}
+.go{display:flex;align-items:center;gap:14px;width:min(100%,460px);min-height:clamp(84px,24vh,132px);padding:8px 18px;background:var(--red);color:#fff;text-decoration:none;border:5px solid var(--ink);box-shadow:7px 7px 0 var(--ink);transform:rotate(-1.2deg)}
+.go:active{transform:rotate(-1.2deg) translate(5px,5px);box-shadow:2px 2px 0 var(--ink)}a:focus-visible{outline:4px solid var(--cap);outline-offset:3px}
+.go span{flex:1}.go b{display:block;font:900 clamp(34px,4.6vw,56px)/1.05 var(--kai);white-space:nowrap}.go i{display:block;font:900 clamp(17px,2vw,24px)/1.1 var(--en);color:var(--cap)}.go svg{flex:none;width:clamp(34px,4.4vw,54px);height:auto;fill:var(--cap);stroke:var(--ink);stroke-width:5;stroke-linejoin:round;paint-order:stroke}
+main{grid-area:more;position:relative;z-index:1;display:grid;grid-template-columns:auto repeat(3,1fr);gap:10px;align-items:stretch;padding:9px var(--r) 9px var(--l);background:var(--ink)}
+main h2{margin:0;align-self:center;color:var(--paper);font:800 15px/1.15 system-ui,"Noto Sans TC","PingFang TC","Microsoft JhengHei",sans-serif}main h2 small{display:block;font-size:12px;opacity:.85}
+main a{display:flex;align-items:center;gap:8px;min-height:56px;color:var(--ink);text-decoration:none;background:var(--paper);border:3px solid var(--paper);overflow:hidden}main a:active{background:var(--cap)}
+main a img{flex:none;width:72px;height:50px;object-fit:cover;object-position:var(--x,50%) 20%}main a b{font:900 28px/1 var(--kai)}main a small{font-weight:800;font-size:15px}
+footer{grid-area:foot;word-break:keep-all;overflow-wrap:anywhere;font-size:10.5px;line-height:1.35;color:#d9cbab;background:var(--ink);padding:0 var(--r) var(--b) var(--l)}
+@media (max-width:700px) and (orientation:portrait){
+ body{grid-template:"pic" minmax(196px,1fr) "side" auto "more" auto "foot" auto/100%}
+ .pic{margin:0;background-position:44% 30%;clip-path:polygon(0 0,100% 0,100% calc(100% - 34px),0 100%)}.pic::before{clip-path:polygon(0 calc(100% - 8px),100% calc(100% - 42px),100% calc(100% - 34px),0 100%)}
+ .side{gap:14px;padding:4px var(--r) 20px var(--l)}h1{font-size:min(21vw,96px)}.side p{font-size:17px}.go{width:calc(100% - 7px);min-height:108px}.go b{font-size:min(12vw,54px)}.go i{font-size:22px}.go svg{width:50px}
+ main{grid-template-columns:repeat(3,1fr);gap:6px 8px}main h2{grid-column:1/-1}main h2 small{display:inline;margin-left:6px}main a{flex-direction:column;gap:0;padding-bottom:5px;text-align:center}main a img{width:100%;height:46px}main a b{font-size:25px;margin-top:3px}main a small{font-size:13px;margin-left:4px}
+}
+@media (max-height:420px) and (orientation:landscape){h1{font-size:min(8.2vw,64px)}.side{padding-top:8px;padding-bottom:8px}main{padding-top:7px;padding-bottom:5px}}
 </style></head><body>
-<header><h1>筆戰三國</h1><p>字就是你的武器。<br>Words are your weapons.</p><span>試玩版<i> Playtest</i></span></header>
-<main>
-<a data-go="a-slash/index.html" style="background-image:url(home/a.jpg);--x:47%"><h2>砍<small>Slash</small></h2><p>四刀連成一句成語，打飛一整圈敵人。<span>Chain four strikes into an idiom.</span></p></a>
-<a data-go="b-survive/index.html" style="background-image:url(home/b.jpg);--x:52%"><h2>射<small>Shoot</small></h2><p>半夜守糧倉，聽張飛喊哪一邊有敵人。<span>Hold the granary. Listen for the side.</span></p></a>
-<a data-go="c-build/index.html" style="background-image:url(home/c.jpg);--x:51%"><h2>建<small>Build</small></h2><p>把字拼起來，變出柵欄和陷阱。<span>Join characters. Build traps.</span></p></a>
+<div class="pic" id="pic" role="img" aria-label="封面"></div>
+<div class="side"><h1>筆戰三國</h1><p>字就是你的武器。<small>Words are your weapons.</small></p>
+<a class="go" id="go" href="journey/index.html?art=comic"><span><b id="z">開始旅程</b><i id="e">START</i></span><svg viewBox="0 0 50 56" aria-hidden="true"><path d="M6 5 45 28 6 51z"/></svg></a></div>
+<main><h2>直接玩<small>Quick play</small></h2>
+<a data-go="a-slash/index.html" href="a-slash/index.html?art=comic" style="--x:38%"><img src="home/a.jpg" alt=""><span><b>砍</b> <small>Slash</small></span></a>
+<a data-go="b-survive/index.html" href="b-survive/index.html?art=comic" style="--x:35%"><img src="home/b.jpg" alt=""><span><b>射</b> <small>Shoot</small></span></a>
+<a data-go="c-build/index.html" href="c-build/index.html?art=comic" style="--x:70%"><img src="home/c.jpg" alt=""><span><b>建</b> <small>Build</small></span></a>
 </main>
-<footer>改編自《三國演義》，主角是虛構的，戰役順序與人物相遇經過改編。部分動作和樹石素材：Quaternius（CC0）。</footer>
+<footer>試玩版 Playtest．改編自《三國演義》，主角是虛構的，戰役順序<wbr>與人物<wbr>相遇<wbr>經過改編。部分動作<wbr>和樹石素材：Quaternius（CC0）。</footer>
 <script type="module">
 // 美術定案是美漫；測試時網址加 ?art=real、cel、paint 可以看舊的
-const q=new URLSearchParams(location.search).get('art'),art=['real','cel','paint'].includes(q)?q:'comic';
-for(const a of document.querySelectorAll('main a'))a.href=a.dataset.go+'?art='+art;
+const q=new URLSearchParams(location.search),art=['real','cel','paint'].includes(q.get('art'))?q.get('art'):'comic';
+for(const a of document.querySelectorAll('main a'))a.href=a.dataset.go+'?art='+art;document.getElementById('go').href='journey/index.html?art='+art;
+// 玩過的人（過了一關、取了名字、玩到一半、用過字、猜過小知識）：按鈕變成「繼續旅程」，封面換成現在這一章。沒玩過就明確寫回「開始旅程」。存檔讀不到，就維持上面寫好的樣子
+async function look(){try{const s=(await import('./core/save.js')).load(),K=['a','b','c'],won=k=>Math.floor(s.best?.[k]?.clears)>=1,n=K.findIndex(k=>!won(k)),i=n<0?2:n,on=K.some(won)||s.story.seen.length>0||!!s.mode.a?.cp||Object.values(s.words).some(w=>w?.use>0)||Object.keys(s.facts||{}).length>0;document.getElementById('z').textContent=on?'繼續旅程':'開始旅程';document.getElementById('e').textContent=on?'CONTINUE':'START';const p=document.getElementById('pic');p.style.backgroundImage=on?`url(home/${K[i]}.jpg)`:'';p.style.backgroundPosition=on?['','36% 12%','62% 12%'][i]:''}catch{}}
+look();addEventListener('pageshow',e=>{if(e.persisted)look()});
 </script></body></html>

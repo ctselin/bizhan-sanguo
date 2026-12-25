@@ -26,7 +26,7 @@ export class Build {
   // ── 能不能放。回傳字串＝不能放的原因 ──
   rule(x, z, k, rot) {
     const g = this.g, n = k.name, [w, d] = rot % 2 ? [k.d, k.w] : [k.w, k.d]; if (n === '明坑' || n === '舊柵') return null;
-    if (n === '板') return '要放在斷橋或破掉的坑上'; if (Math.abs(x) + w / 2 > 28 || Math.abs(z) + d / 2 > 28) return '太遠了'; if (Math.abs(z - RIVER.z) < RIVER.half + .6 + d / 2) return '河上不能放'; if (Math.hypot(x, z) < 2) return '離帥旗太近'; if (n === '坑' && Math.max(Math.abs(x), Math.abs(z)) < 10.5) return '柵圈裡不能挖坑';
+    if (n === '板') return '要放在斷橋或破掉的坑上'; if (Math.abs(x) + w / 2 > 28 || Math.abs(z) + d / 2 > 28) return '太遠了'; if (Math.abs(z - RIVER.z) < RIVER.half + .6 + d / 2) return '河上不能放'; if (Math.hypot(x, z) < 2) return '離帥旗太近'; if (n === '坑' && Math.max(Math.abs(x), Math.abs(z)) < 10.5) return '營寨裡不能挖坑';
     const y = height(x, z); if (Math.abs(height(x - w / 2, z - d / 2) - y) > .45 || Math.abs(height(x + w / 2, z + d / 2) - y) > .45) return '這裡太斜'; const hw = w / 2, hd = d / 2;
     for (const s of g.physics.solids) { if (s.y0 > 1.2 || s.owner?.k) continue; const c = Math.abs(s.c ?? 1), q = Math.abs(s.s ?? 0), ex = s.box ? c * s.hx + q * s.hz : s.r * .8, ez = s.box ? q * s.hx + c * s.hz : s.r * .8; if (Math.abs(s.x - x) < hw + ex - .05 && Math.abs(s.z - z) < hd + ez - .05) { if (s.box && q > .05 && c > .05) { const X = x - s.x, Z = z - s.z, C = s.c, T = s.s; if (Math.abs(X * C - Z * T) > s.hx + hw * c + hd * q - .05 || Math.abs(X * T + Z * C) > s.hz + hw * q + hd * c - .05) continue; } return '這裡有東西'; } } return null;      // 斜放的樹幹照真的斜框算，不是外接的方框
   }

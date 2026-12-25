@@ -7,7 +7,7 @@ const WORD = { east: '東邊', west: '西邊', south: '南邊', north: '北邊' 
 
 export class Director {
   constructor(S) { this.S = S; this.call = S.zh.Callout({ rng: () => S.engine.rng.next() }); }
-  reset(again = false) { Object.assign(this, { t: 0, wave: 0, next: 0, squads: [], lastCall: -99, waitUntil: 0, phase: 'w1', done: false, again, lines: [], showing: 0, said: {}, blockT: 0, praise: 0, m2: 0, asked: false, carted: false, nextAdd: T.boss.adds.first, addN: 0, first: again ? T.start.again : T.start.first, kicks: 0, blockAt: -9, cur: null, holds: 0, tests: 0 }); this.S.hud.say(null); for (const k in T.gates) this.S.hud.arrow(k, false); window.__t.log('phase', { phase: 'w1' }); }
+  reset(again = false) { Object.assign(this, { t: 0, wave: 0, next: 0, squads: [], lastCall: -99, waitUntil: 0, phase: 'w1', done: false, again, lines: [], showing: 0, said: {}, blockT: 0, praise: 0, m2: 0, asked: false, carted: false, nextAdd: T.boss.adds.first, addN: 0, knocks: 0, knockAt: undefined, first: again ? T.start.again : T.start.first, kicks: 0, blockAt: -9, cur: null, holds: 0, tests: 0 }); this.S.hud.say(null); for (const k in T.gates) this.S.hud.arrow(k, false); window.__t.log('phase', { phase: 'w1' }); }
   get reserved() { return this.squads.reduce((a, q) => a + q.todo.length, 0); }
   gates(list) { return [...new Set(list.map(q => q[0]))]; }
   // 這一波這種兵的血量
@@ -33,9 +33,11 @@ export class Director {
   // 中場二：先挑卡、再挑戰吼，然後車推進來、南門關上。拿到護臂（或等太久）敵將就踹門進來
   break2() {
     const S = this.S, M = T.mid2, t = this.t - this.m2, free = !S.cards.pending;
-    if (!this.asked) { if (t > 1.2 && free || t > 5) { this.asked = true; S.cry.ask(); } return; }
+    if (!this.asked) { if (t > M.wait && free || t > 5) { this.asked = true; S.cry.ask(); } return; }
     if (!this.carted) { if (S.cry.on) return; this.carted = true; this.m2 = this.t; S.mid.start(2); S.boss.shut(); S.camp.refill(4); S.hud.stage(4); return; }
-    if (t >= M.sec && (S.mid.taken || t >= M.ask) && !S.cry.busy && free) { this.phase = 'boss'; S.boss.start(); }
+    // 等你拿護臂的時候，敵將在外面撞南門：一下比一下重
+    if (S.mid.parked && t > (this.knockAt ??= t + .4)) { this.knockAt = t + M.knock; const n = this.knocks = (this.knocks || 0) + 1, p = { x: 0, y: 1.2, z: 13.4 }; S.sfx.play('hitWood', { vol: .8, pitch: -4 }); S.sfx.play('drum', { vol: .7, pitch: -2 }); S.rig.shakePx(Math.min(6, 2 + n), .22); S.fx.debris(p, { x: 0, y: .4, z: -1 }, 5, 4, 'wood', 1.2); S.fx.dust({ x: 0, y: 0, z: 13 }, { r: 1.4, n: 4 }); S.hud.arrow('south', true); }
+    if (t >= M.sec && (S.mid.taken || t >= M.ask) && !S.cry.busy && free) { this.phase = 'boss'; S.hud.arrow('south', false); S.boss.start(); }
   }
   // 敵將叫來的補兵：一樣先喊方位
   more() {
@@ -43,6 +45,7 @@ export class Director {
     const g = A.gates[this.addN++]; this.nextAdd = b.t + A.every; this.reserve(A.squad.map(([type, k]) => [g, type, k]), n);
   }
   reserve(list, n) {
+    if (this.phase === 'mid1') this.enter(this.wave);
     const gates = this.gates(list), q = { id: ++this.sid || (this.sid = 1), wave: this.wave, i: this.next++, list, gates, T: this.t + L.call, todo: [], live: [], called: false, icon: false, entered: false, fast: 0, heard: null };
     const lane = {}; for (const [g, type, k, goal] of list) for (let i = 0; i < k; i++) { lane[g] ??= 0; q.todo.push({ g, type, goal, lane: lane[g], at: q.T + lane[g] * T.stagger }); lane[g]++; }
     this.squads = this.squads.filter(o => !o.cleared || o === this.squads.at(-1)); this.squads.push(q); this.lastCall = this.t; window.__t.log('reserve', { squad: q.id, T: +q.T.toFixed(3), n }); this.shout(q);
@@ -51,7 +54,7 @@ export class Director {
     const S = this.S, t = this.t; if (q.fast > 0) q.fast -= dt; if (q.heard) this.listen(q);
     if (!q.icon && t >= q.T - L.icon - 1e-6) { q.icon = true; for (const g of q.gates) { S.camp.alert(g, true); S.hud.arrow(g, true); S.sfx.play(T.gates[g].drum, {}); } window.__t.log('icon', { squad: q.id, gates: q.gates.join() }); }
     while (S.foes.count < T.cap && q.todo.some(o => t >= o.at - PRE - 1e-6)) { const i = q.todo.findIndex(o => t >= o.at - PRE - 1e-6); if (i < 0) break; const o = q.todo.splice(i, 1)[0]; q.live.push(S.foes.spawn(o.type, o.g, o.lane, PRE, q, o.goal)); }
-    if (!q.entered && t >= q.T - 1e-6) { q.entered = true; if (q.bonus) q.fast = T.heard.bonusSec; q.heard = null; window.__t.log('spawn', { squad: q.id, gates: q.gates.join() }); S.sfx.play('crowd', { pos: { x: T.gates[q.gates[0]].x, y: 1, z: T.gates[q.gates[0]].z }, vol: .8 }); }
+    if (!q.entered && t >= q.T - 1e-6) { q.entered = true; if (q.bonus) q.fast = T.heard.bonusSec; q.heard = null; window.__t.log('spawn', { squad: q.id, gates: q.gates.join() }); S.sfx.play('crowd', { pos: { x: T.gates[q.gates[0]].x, y: 1, z: T.gates[q.gates[0]].z }, vol: .8 }); if (q.i === 0 && this.phase !== 'boss') S.sfx.play('hornEnemy', { vol: .8 }); }          // 每一波第一隊跨過門：號角。等方位鼓敲完才吹，不蓋掉方位
     if (q.entered && !q.dark && t > q.T + 2.6) { q.dark = true; for (const g of q.gates) { S.camp.alert(g, false); S.hud.arrow(g, false); } }
   }
   // ── 喊話 ──
@@ -88,17 +91,23 @@ export class Director {
     if (this.blockT > 1.5 && this.t - (this.said.W2 ?? -99) > 12) { this.said.W2 = this.t; this.blockT = 0; this.say(this.call.say({ type: 'W2' }), 2); S.sfx.play('hey', { vol: .8 }); window.__t.log('callout', { tip: 'W2' }); }
     if (this.t - (this.said.W3 ?? -99) > 9 && S.foes.list.some(f => (f.type === 'shield' || f.type === 'bomber') && f.st === 'run' && Math.hypot(f.c.pos.x - h.x, f.c.pos.z - h.z) < 3)) { this.said.W3 = this.t; this.say(this.call.say({ type: 'W3' }), 2); S.sfx.play('hey', { vol: .8 }); window.__t.log('callout', { tip: 'W3' }); S.after(S.zh.nozh() ? 0 : .5, () => { S.input.button('kick').set({ glow: true }); S.after(1.6, () => S.input.button('kick').set({ glow: false }), S.engine.time.real); }, S.engine.time.real); }
     if (this.said.W1 !== this.wave && S.hero.hasBow && S.foes.list.filter(f => f.type === 'shield' && !f.bare && f.st !== 'enter').length >= 2) { this.said.W1 = this.wave; this.say(this.call.say({ type: 'W1' }), 2); S.sfx.play('hey', { vol: .8 }); window.__t.log('callout', { tip: 'W1' }); }
-    const H = S.parts.hinted(dt); if (H && t0(this.said.H1, this.t) > 15) { const line = this.call.say({ type: 'H1', id: H[0] === H[1] ? 'b_hint' : 'b_hint2', char: H[2] }); if (line) { this.said.H1 = this.t; this.say(line, 1); window.__t.log('callout', { tip: 'H1', zh: line.zh }); } }
+    const H = S.parts.hinted(dt); if (H && S.parts.hints < T.parts.hints && t0(this.said.H1, this.t) > 15) {          // 喊三次就好，之後看地上的虛線
+      const line = this.call.say({ type: 'H1', id: H[0] === H[1] ? 'b_hint' : 'b_hint2', char: H[2] }); if (line) { S.parts.hints++; this.said.H1 = this.t; this.say(line, 1); window.__t.log('callout', { tip: 'H1', zh: line.zh }); } }
   }
   // 一罐炸倒五個以上
   cheer() { if (t0(this.said.P, this.t) < 8) return; this.said.P = this.t; this.say(this.S.zh.dialog(this.S.engine.rng.next() < .5 ? '好樣的！' : '漂亮！', { en: 'Nice one!', ink: false }), 1); this.S.sfx.play('hey', { vol: .8 }); }
   // 二十連殺：全寨跟著喊你的戰吼
   onCombo(n) { if (this.S.won) return; if (n % 20 === 0) return void this.S.cry.shout(false); if (n % 10 === 0) { this.say(this.call.say({ type: 'zhangMore', id: 's_zhang_more' }), 1, { portrait: true }); this.S.sfx.play('hey', { vol: .7 }); } }
   waveClear() {
-    const S = this.S, was = this.wave; S.parts.vacuum(); S.hero.heal(T.waveHeal); window.__t.log('waveClear', { wave: was }); S.sfx.music?.stinger?.('wave'); this.wave++; this.next = 0; this.waitUntil = this.t + L.rest; if (was === 2) S.mid.leave();
+    const S = this.S, was = this.wave; S.parts.vacuum(); S.hero.heal(T.waveHeal); window.__t.log('waveClear', { wave: was }); S.sfx.music?.stinger?.('wave'); this.wave++; this.next = 0; this.waitUntil = this.t + (T.waves[this.wave]?.rest ?? L.rest); if (was === 2) S.mid.leave();
     if (this.wave >= T.waves.length) { this.phase = 'mid2'; this.m2 = this.t; window.__t.log('phase', { phase: 'mid2' }); this.say(this.call.say({ type: 'waveClear' }), 2, { sec: 1.6 }); return; }
-    if (was === 1) { this.phase = 'mid1'; this.waitUntil = this.t + T.mid.sec - L.call; S.after(1, () => S.mid.start()); window.__t.log('phase', { phase: 'mid1' }); }          // 中場一：12 秒後第三波照樣開始
-    const w = this.wave; S.after(was === 1 ? T.mid.sec - 3 : .8, () => { S.camp.refill(w); S.hud.stage(w); this.phase = T.waves[w].id; window.__t.log('phase', { phase: this.phase }); if (w === 3) this.say(this.call.say({ type: 'wave4' }), 2, { sec: 1.8 }); });
+    if (was === 1) { this.phase = 'mid1'; this.waitUntil = this.t + T.mid.sec - L.call; S.after(.5, () => !S.over && S.mid.start()); window.__t.log('phase', { phase: 'mid1' }); S.after(T.mid.sec - 3, () => this.phase === 'mid1' && this.enter(2)); return; }          // 中場一：拿到弓就叫第三波；一直不拿，12 秒後照樣開始
+    const w = this.wave; if (w === 3) this.say(this.call.say({ type: 'wave4' }), 2, { sec: 1.8 }); S.after(.8, () => this.enter(w));
   }
+  // 換到第 w 波：補東西、亮燈號（只做一次）
+  enter(w) { const S = this.S; if (this.phase === T.waves[w].id || this.wave !== w || S.over || S.won || S.hero.dead) return;          /* 已經輸了、贏了就不再換波 */ S.camp.refill(w); S.hud.stage(w); this.phase = T.waves[w].id; window.__t.log('phase', { phase: this.phase }); }
+  // 中場一：wait 秒後喊第三波，不用乾等
+  hurry(wait = 0) { if (this.phase !== 'mid1') return; this.waitUntil = Math.min(this.waitUntil, this.t + wait); }
 }
+
 const t0 = (at, now) => now - (at ?? -99);

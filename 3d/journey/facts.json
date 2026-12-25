@@ -1,0 +1,242 @@
+[
+ {
+  "n": 1,
+  "id": "f1a",
+  "q": "三國時代，真的有羅馬商人來過？",
+  "qEn": "A Roman trader really visited China back then?",
+  "real": true,
+  "a": "真的！西元226年，大秦商人「秦論」到了南方，還見到孫權。",
+  "aEn": "True! In 226 a Roman trader called Qin Lun showed up down south and got to chat with King Sun Quan himself.",
+  "src": "《梁書》卷54〈諸夷傳〉",
+  "url": "https://zh.wikisource.org/wiki/梁書/卷54",
+  "words": [
+   "大秦",
+   "商人"
+  ]
+ },
+ {
+  "n": 1,
+  "id": "f1b",
+  "q": "關羽真的揮過青龍偃月刀？",
+  "qEn": "Did Guan Yu really wield the Green Dragon Crescent Blade?",
+  "real": false,
+  "a": "那是小說給他的。這種大刀要到宋朝的兵書才看得到，晚了八百多年。",
+  "aEn": "Nope, the novel gave it to him. That kind of blade first shows up in a war manual about 800 years later!",
+  "src": "《三國演義》第1回；Wikipedia: Guandao",
+  "url": "https://en.wikipedia.org/wiki/Guandao",
+  "words": [
+   "大刀",
+   "小說"
+  ]
+ },
+ {
+  "n": 2,
+  "id": "f2a",
+  "q": "大嗓門張飛，很敬重有學問的人？",
+  "qEn": "Loud Zhang Fei was polite to scholars?",
+  "real": true,
+  "a": "真的！史書說他敬重讀書人，可是對手下很兇，後來吃了大虧。",
+  "aEn": "True! History says he really respected educated people. Sadly he was rough on his own men, and that cost him.",
+  "src": "《三國志》卷36〈張飛傳〉",
+  "url": "https://zh.wikisource.org/wiki/三國志/卷36",
+  "words": [
+   "敬重",
+   "讀書人"
+  ]
+ },
+ {
+  "n": 2,
+  "id": "f2b",
+  "q": "史書裡的漢朝皇帝超愛吃包子？",
+  "qEn": "The Han emperor was crazy about buns?",
+  "real": false,
+  "a": "他迷的是「胡餅」！一種撒芝麻的餅，京城的人也跟著吃。",
+  "aEn": "Nope, he was hooked on hu bing, a flatbread with sesame on top. Soon the whole capital was munching it!",
+  "src": "《太平御覽》卷860引《續漢書》、《釋名》",
+  "url": "https://zh.wikisource.org/wiki/太平御覽/0860",
+  "words": [
+   "胡餅",
+   "芝麻"
+  ]
+ },
+ {
+  "n": 3,
+  "id": "f3a",
+  "q": "簡雍是劉備的天才軍師？",
+  "qEn": "Jian Yong was Liu Bei's genius strategist?",
+  "real": false,
+  "a": "他是劉備的老朋友，很會談判，不是軍師。不過他真的敢躺著跟人說話！",
+  "aEn": "Not a strategist! He was an old buddy who talked deals. But he really did chat with big officials lying down.",
+  "src": "《三國志》卷38〈簡雍傳〉",
+  "url": "https://zh.wikisource.org/wiki/三國志/卷38",
+  "words": [
+   "軍師",
+   "朋友"
+  ]
+ },
+ {
+  "n": 3,
+  "id": "f3b",
+  "q": "漢朝皇帝被自己的士兵擋在營外？",
+  "qEn": "Guards once stopped the emperor at the gate?",
+  "real": true,
+  "a": "真的！周亞夫的兵說：軍營裡只聽將軍的。皇帝聽了沒生氣，還大大稱讚周亞夫。",
+  "aEn": "True! The guards said, \"In camp we obey our general.\" The emperor was not mad. He was seriously impressed!",
+  "src": "《史記》卷57〈絳侯周勃世家〉",
+  "url": "https://zh.wikisource.org/wiki/史記/卷057",
+  "words": [
+   "將軍",
+   "軍營"
+  ]
+ },
+ {
+  "n": 4,
+  "id": "f4a",
+  "q": "打仗前，將軍先講老故事打氣？",
+  "qEn": "A general fired up his men with an old story?",
+  "real": true,
+  "a": "真的！皇甫嵩提到古人田單用火牛打贏，接著自己也用火攻。",
+  "aEn": "True! Huangfu Song told them how an old hero won with fire-tailed oxen. Then he tried fire too, and it worked!",
+  "src": "《後漢書》卷71〈皇甫嵩傳〉",
+  "url": "https://zh.wikisource.org/wiki/後漢書/卷71",
+  "words": [
+   "火攻",
+   "打氣"
+  ]
+ },
+ {
+  "n": 4,
+  "id": "f4b",
+  "q": "長社那一把大火是曹操放的？",
+  "qEn": "Did Cao Cao start the big fire at Changshe?",
+  "real": false,
+  "a": "放火的是皇甫嵩。曹操是後來帶兵趕到，一起打贏。",
+  "aEn": "Nope! Huangfu Song lit it. Cao Cao rode in afterward with more troops and helped finish the job.",
+  "src": "《後漢書》卷71〈皇甫嵩傳〉",
+  "url": "https://zh.wikisource.org/wiki/後漢書/卷71",
+  "words": [
+   "放火",
+   "趕到"
+  ]
+ },
+ {
+  "n": 5,
+  "id": "f5a",
+  "q": "黃巾軍在官府大門上寫暗號？",
+  "qEn": "Rebels tagged secret code on government gates?",
+  "real": true,
+  "a": "真的！他們用白土寫「甲子」，意思是大事就在那一年。",
+  "aEn": "True! They wrote \"jiazi\" in white clay on the gates. It was the name of the year their big uprising was set for.",
+  "src": "《後漢書》卷71〈皇甫嵩傳〉",
+  "url": "https://zh.wikisource.org/wiki/後漢書/卷71",
+  "words": [
+   "甲子",
+   "大門"
+  ]
+ },
+ {
+  "n": 5,
+  "id": "f5b",
+  "q": "黃巾軍真的會叫紙人打仗？",
+  "qEn": "Could the rebels really send paper soldiers?",
+  "real": false,
+  "a": "那是小說裡張寶的法術。史書上的張角，是用符水幫人治病。",
+  "aEn": "Nope, that magic comes from the novel. Real history says their leader Zhang Jue treated sick people with water and paper charms.",
+  "src": "《三國演義》第2回；《後漢書》卷71",
+  "url": "https://zh.wikisource.org/wiki/三國演義/第002回",
+  "words": [
+   "紙人",
+   "法術"
+  ]
+ },
+ {
+  "n": 6,
+  "id": "f6a",
+  "q": "綁起督郵打一頓的人是張飛？",
+  "qEn": "It was Zhang Fei who beat up the inspector?",
+  "real": false,
+  "a": "史書寫是劉備自己動手！打完把官印的帶子掛在他脖子上，不當官了。",
+  "aEn": "Nope, it was calm Liu Bei himself! Then he hung his badge of office on the guy and quit on the spot.",
+  "src": "《三國志》卷32〈先主傳〉",
+  "url": "https://zh.wikisource.org/wiki/三國志/卷32",
+  "words": [
+   "當官",
+   "動手"
+  ]
+ },
+ {
+  "n": 6,
+  "id": "f6b",
+  "q": "洛陽皇宮來過「羅馬」魔術師？",
+  "qEn": "Magicians from the Roman world hit the palace?",
+  "real": true,
+  "a": "真的！西元120年，外國送來會吐火的藝人，他說自己是海西人，也就是大秦人。",
+  "aEn": "True! In 120 a southern king sent over a fire-breathing performer. He said he came from west of the sea. That meant Rome!",
+  "src": "《後漢書》卷86；卷88說海西就是大秦",
+  "url": "https://zh.wikisource.org/wiki/後漢書/卷86",
+  "words": [
+   "魔術",
+   "皇宮"
+  ]
+ },
+ {
+  "n": 7,
+  "id": "f7a",
+  "q": "關羽在酒變涼前打敗了華雄？",
+  "qEn": "Guan Yu beat Hua Xiong before his wine cooled?",
+  "real": false,
+  "a": "超帥，可惜是小說編的。史書寫打敗華雄的是孫堅的軍隊。",
+  "aEn": "Super cool, but the novel made it up. In real history it was Sun Jian's army that took Hua Xiong down.",
+  "src": "《三國志》卷46〈孫堅傳〉；《三國演義》第5回",
+  "url": "https://zh.wikisource.org/wiki/三國志/卷46",
+  "words": [
+   "打敗",
+   "軍隊"
+  ]
+ },
+ {
+  "n": 7,
+  "id": "f7b",
+  "q": "董卓曾經拿兵器丟呂布？",
+  "qEn": "Dong Zhuo once threw a weapon at Lu Bu?",
+  "real": true,
+  "a": "真的！董卓發脾氣，丟出手戟。呂布閃開了，可是一直記在心裡。",
+  "aEn": "True! In a temper he hurled a short halberd. Lu Bu dodged it, said sorry, and never forgot it.",
+  "src": "《三國志》卷7〈呂布傳〉",
+  "url": "https://zh.wikisource.org/wiki/三國志/卷07",
+  "words": [
+   "脾氣",
+   "閃開"
+  ]
+ },
+ {
+  "n": 8,
+  "id": "f8a",
+  "q": "漢朝人叫羅馬「大秦」是在稱讚？",
+  "qEn": "Was \"Da Qin\" (Great Qin) a compliment for Rome?",
+  "real": true,
+  "a": "真的！史書說那裡的人高大端正，像中國人，所以叫大秦。",
+  "aEn": "True! The history says people there were tall and proper, a lot like folks at home, so they got the name Great Qin.",
+  "src": "《後漢書》卷88〈西域傳〉",
+  "url": "https://zh.wikisource.org/wiki/後漢書/卷88",
+  "words": [
+   "高大",
+   "稱讚"
+  ]
+ },
+ {
+  "n": 8,
+  "id": "f8b",
+  "q": "洛陽那場大火是意外？",
+  "qEn": "Was the great fire of Luoyang an accident?",
+  "real": false,
+  "a": "是董卓故意燒的！他還逼大家搬家，搬到長安去。",
+  "aEn": "No way. Dong Zhuo burned it on purpose, after forcing everyone to move west to Chang'an.",
+  "src": "《後漢書》卷9〈獻帝紀〉",
+  "url": "https://zh.wikisource.org/wiki/後漢書/卷9",
+  "words": [
+   "故意",
+   "搬家"
+  ]
+ }
+]

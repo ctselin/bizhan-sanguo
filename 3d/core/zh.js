@@ -21,6 +21,7 @@ const secs = () => performance.now() / 1000, cut = (s, n) => [...String(s ?? '')
 
 let D = null, loading = null, player = null;
 const IDX = new Map(), LEX = new Map(), SIMP = new Map(), NOTE = new Map();   // 索引、斷詞、繁簡、斷詞快取
+const READ = new Map(), SEG = new Map(); let APART = [];                      // 看前後文決定的讀音、只拿來斷詞的詞（弓箭手、心中）、不能照詞切開的地方
 const conf = { script: 'trad', reading: 'pinyin', nozh: false, rude: true, hold: 350, slowMax: 3, slowCooldown: 5, speakOnGloss: true };
 
 // ───────── 事件 ─────────
@@ -50,6 +51,10 @@ export function load(opt = {}) {
 export const data = () => D;
 function init(d) {
   D = d; IDX.clear(); LEX.clear(); SIMP.clear(); NOTE.clear(); RECIPE.clear(); LOOSE.clear(); player = null;
+  READ.clear(); SEG.clear(); const put = (m, k, x) => m.has(k) ? m.get(k).push(x) : m.set(k, [x]), rule = (k, v, pre) => put(READ, k[0], [k, v.split(' '), ...pre.split('~'), '']);
+  for (const [q, v] of Object.entries(d.read || {})) { const k = q.split('|').at(-1); rule(k, v, q.slice(0, -k.length - 1)); }
+  for (const x of (d.seg || '').split(',')) { const [w, v] = x.replace('~', '').split('|'); if (w) { put(SEG, w[0], [w, x[0] === '~' ? 0 : w.length]); if (v) rule(w, v, ''); } }
+  APART = (d.apart || []).map(x => x.split('|')).map(([a, b]) => b ? [b, a] : [a, '']);
   const [a, b] = d.simp.map(x => [...x]); a.forEach((c, i) => SIMP.set(c, b[i]));
   addWords([...d.words, ...d.idioms, ...d.cards, ...d.pairs.map(p => ({ ...p, id: 'pair_' + p.zh, en: brief(p.text) }))]);
   for (const r of d.recipes) index(r); for (const p of d.pairs) index(p);
@@ -86,9 +91,10 @@ export const getPlayer = () => player;
 export function fill(s, english = false) { const p = player, z = { en: p.en, name: p.zh, heard: p.heard, retort: p.retort, why: p.why, flag: p.flag, cry: p.cry }, e = { ...z, name: p.roman, heard: p.heardEn || p.heard, retort: p.retortEn || p.retort, why: p.whyEn, cry: p.cryEn || p.cry }; return String(s).replace(/\{(\w+)\}/g, (m, k) => (english ? e : z)[k] ?? m); }
 
 // ───────── 查詢 ─────────
-function charEntry(c) {
-  const t = D.chars[c]; if (!t) return null; const p = t[0].split('/'), z = t[1].split('/'), r = recipe(c);
-  return { id: c, zh: c, simp: toSimp(c), pinyin: p[0], zhuyin: z[0], en: t[2], note: r?.note || '', cat: 'char', lv: 1, alts: p.slice(1).map((x, i) => ({ pinyin: x, zhuyin: z[i + 1] })), look: t[3] || '', recipe: r };
+// 給了 py（這句話裡的讀音），而且不是平常的音，就只解釋那個音的意思：長在樹上的「長」是 zhǎng，to grow
+function charEntry(c, py) {
+  const t = D.chars[c]; if (!t) return null; const p = t[0].split('/'), z = t[1].split('/'), r = recipe(c), k = Math.max(0, p.indexOf(py));
+  return { id: c, zh: c, simp: toSimp(c), pinyin: p[k], zhuyin: z[k], en: k && sense(c, py) || t[2], note: k ? '' : r?.note || '', cat: 'char', lv: 1, alts: p.map((x, i) => ({ pinyin: x, zhuyin: z[i] })).filter((x, i) => i !== k), look: t[3] || '', recipe: k ? null : r };
 }
 /** 用 id、繁體或簡體查，回傳 {id,zh,simp,pinyin,zhuyin,en,note,todo:'待查' 整詞在教育部辭典查不到,…}；查不到是 null。拼音注音是本調。 */
 export function word(x) {
@@ -102,14 +108,31 @@ export function toSimp(s) {
   for (let i = 0; i < s.length; i++) { const k = keep.find(w => s.startsWith(w, i)); if (k) { for (const c of k) o += '著瞭乾'.includes(c) ? c : SIMP.get(c) || c; i += k.length - 1; } else o += SIMP.get(s[i]) || s[i]; }
   return o;
 }
-/** 斷詞：回傳 [{zh, entry, han, py:[…], zy:[…]}]，長詞優先。 */
+const apart = (text, i) => APART.some(([w, pre]) => text.startsWith(w, i) && (!pre || (i && pre.includes(text[i - 1]))));
+// 先把整句切成完整的詞（字卡的詞＋zh-data.json 的 seg），回傳每一塊從哪裡到哪裡。塊數最少的切法；一樣少就保住穩的詞（大｜將軍，不是 大將｜軍）；再一樣，前面的詞先（弓箭手｜中箭）
+function cuts(text) {
+  const n = text.length, cost = Array(n + 1).fill(0), to = [];
+  for (let i = n - 1; i >= 0; i--) {
+    const c = text[i], seg = SEG.get(c) || [], try1 = (w, v) => { const e = i + w.length, k = cost[e] + 1000 - v; if (text.startsWith(w, i) && (k < cost[i] || (k === cost[i] && e > to[i]))) { cost[i] = k; to[i] = e; } };
+    to[i] = Math.min(n, i + String.fromCodePoint(text.codePointAt(i)).length); cost[i] = cost[to[i]] + 1000; if (apart(text, i)) continue;
+    for (const w of LEX.get(c) || []) try1(w.zh, w === player ? 1e6 : seg.find(x => x[0] === w.zh)?.[1] ?? w.zh.length); for (const [w, v] of seg) try1(w, v);
+  }
+  return to;
+}
+// 每個位置的字在這句話裡唸什麼（zh-data.json 的 read；長的先，一樣長的前面先）。規則跨過詞的界線就不算（弓箭手｜中箭 沒有「手中」）。只有不在字卡詞裡的單字用得到
+function sounds(text, to) {
+  const l = [], m = [], at = new Set([text.length]); for (let i = 0; i < text.length; i = to[i]) at.add(i);
+  for (let i = 0; i < text.length; i++) for (const [k, p, one, end] of READ.get(text[i]) || []) if (text.startsWith(k, i) && (!(one || end) || (i && ((at.has(i - 1) && one.includes(text[i - 1])) || end.includes(text[i - 1])))) && at.has(i) && at.has(i + k.length)) l.push([k.length + (one || end ? .5 : 0), i, p]);
+  for (const [, i, p] of l.sort((a, b) => b[0] - a[0])) p.forEach((x, j) => m[i + j] ??= x); return m;
+}
+/** 斷詞：回傳 [{zh, entry, han, py:[…], zy:[…], alt}]，切法看 cuts()。alt 是看前後文決定的讀音（漂了兩天、長在樹上），字卡靠它顯示對的音和意思。 */
 export function annotate(text) {
   text = String(text); const hit = NOTE.get(text); if (hit) return hit;
-  const out = []; let i = 0;
+  const out = [], to = cuts(text), say = sounds(text, to); let i = 0, end = 0;
   while (i < text.length) {
-    const c = String.fromCodePoint(text.codePointAt(i)), e = D.apart?.some(w => text.startsWith(w, i)) ? null : LEX.get(c)?.find(w => text.startsWith(w.zh, i));
+    if (i >= end) end = to[i]; const c = String.fromCodePoint(text.codePointAt(i)), e = apart(text, i) ? null : LEX.get(c)?.find(w => i + w.zh.length <= end && text.startsWith(w.zh, i));
     if (e) { out.push({ zh: e.zh, entry: e, han: true, py: e.pinyin.split(' '), zy: e.zhuyin.split(' ') }); i += e.zh.length; continue; }
-    if (HAN.test(c)) { const t = charEntry(c); out.push({ zh: c, entry: t, han: true, py: [t?.pinyin || ''], zy: [t?.zhuyin || ''] }); }
+    if (HAN.test(c)) { const t = charEntry(c, say[i]); out.push({ zh: c, entry: t, han: true, py: [t?.pinyin || ''], zy: [t?.zhuyin || ''], ...(t && t.pinyin === say[i] ? { alt: say[i] } : {}) }); }
     else if (out.length && !out.at(-1).han) out.at(-1).zh += c; else out.push({ zh: c, entry: null, han: false, py: [], zy: [] });
     i += c.length;
   }
@@ -154,7 +177,7 @@ function tokHTML(t, o = {}) {
   if (!t.han) return esc(t.zh); const cs = [...tokText(t)], r = conf.nozh || t.ink ? 'none' : o.reading || conf.reading;
   const inner = t.ink ? cs.map(() => '<i></i>').join('') : r === 'none' || cs.length !== t.py.length ? esc(cs.join('')) : cs.map((c, i) => `<ruby>${esc(c)}<rt>${r === 'both' ? `<span class="zh-rb"><span>${esc(t.py[i])}</span><span>${esc(t.zy[i])}</span></span>` : esc(r === 'zhuyin' ? t.zy[i] : t.py[i])}</rt></ruby>`).join('');
   const cls = ['zh-w', t.box && 'zh-' + t.box, t.ink && 'zh-ink', t.fresh && 'zh-fresh', t.gold && 'zh-gold', t.box && t.known && 'zh-known'].filter(Boolean).join(' ');
-  return `<span class="${cls}" data-zh="${conf.nozh ? '' : esc(t.zh)}"${t.blur > .02 ? ` style="filter:blur(${(t.blur * .16).toFixed(3)}em)"` : ''}>${inner}</span>`;
+  return `<span class="${cls}" data-zh="${conf.nozh ? '' : esc(t.zh)}"${t.alt ? ` data-py="${esc(t.alt)}"` : ''}${t.blur > .02 ? ` style="filter:blur(${(t.blur * .16).toFixed(3)}em)"` : ''}>${inner}</span>`;
 }
 /** 帶拼音／注音的 HTML。ruby('東邊有弓手！',{reading:'both'}) */
 export const ruby = (text, o) => annotate(text).map(t => tokHTML(t, o)).join('');
@@ -285,7 +308,7 @@ class WordChain {
   _weight(e) { const m = mastery(e.zh), top = 1 + Math.floor(this.sk * 2.99); let w = m.level === 3 ? 1 : m.level === 2 ? 2 : m.level === 1 ? 3 : 2; if ((e.lv || 1) > top) w *= .08; if (this.recent.includes(e.zh)) w *= .1; if ([...e.zh].length > 2) w *= .5 + this.sk; return w; }
   _pick(a, n) { const out = []; a = a.slice(); while (out.length < n && a.length) { let s = 0; for (const x of a) s += x.w; let r = this.rng() * s, i = 0; while (i < a.length - 1 && (r -= a[i].w) > 0) i++; out.push(a.splice(i, 1)[0]); } return out; }
   _shuffle(a) { for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(this.rng() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; }
-  _opt(k, start, deep) { const e = this._lead(k.to), i = k.to.d - 1; return { char: k.c, label: show(k.c), simp: toSimp(k.c), pinyin: e.pinyin.split(' ')[i], zhuyin: e.zhuyin.split(' ')[i], en: brief(D.chars[k.c]?.[2]), good: true, start, link: !start && !deep, plain: false, hint: !start && (this.sk < .35 || !mastery(e.zh).level), lead: { id: e.id, zh: e.zh, label: show(e.zh), en: e.en, done: show(e.zh.slice(0, i)), left: [...e.zh].length - i - 1 } }; }
+  _opt(k, start, deep) { const e = this._lead(k.to), i = k.to.d - 1; return { char: k.c, label: show(k.c), simp: toSimp(k.c), pinyin: e.pinyin.split(' ')[i], zhuyin: e.zhuyin.split(' ')[i], en: sense(k.c, e.pinyin.split(' ')[i], e.zh) || brief(D.chars[k.c]?.[2]), good: true, start, link: !start && !deep, plain: false, hint: !start && (this.sk < .35 || !mastery(e.zh).level), lead: { id: e.id, zh: e.zh, label: show(e.zh), en: e.en, done: show(e.zh.slice(0, i)), left: [...e.zh].length - i - 1 } }; }
   _blank(c = '') { const e = c && charEntry(c); return { char: c, label: show(c), simp: e?.simp || '', pinyin: e?.pinyin || '', zhuyin: e?.zhuyin || '', en: brief(e?.en), good: false, start: false, link: false, plain: !c, hint: false, lead: null }; }
   /**
    * 目前每顆按鈕的字。next({slots:3}) 或 next({slots:['light','heavy','skill']})。
@@ -412,7 +435,7 @@ class Caller {
     return { id: p.id, type: p.type, who: p.who || '', act: p.act, lv: p.lv, zh, show: show(zh), simp: toSimp(zh), en, showEn, hint, ...reading(zh), tokens: toks, keys, ev, speak: () => speak(zh) };
   }
   _vars(ev) {
-    const S = D.slots, z = { name: player.zh, flag: player.flag, cry: player.cry, heard: player.heard }, e = { nameEn: player.roman, cryEn: player.cryEn || player.cry }, w = id => word(id)?.zh, dir = S.dir[ev.dir], d2 = S.dir[ev.dir2], foe = S.enemy[ev.enemy], wk = S.weak[ev.weak], it = S.item[ev.item], pl = S.place[ev.place], n = ev.n | 0;
+    const S = D.slots, z = { name: player.zh, flag: player.flag, cry: player.cry, heard: player.heard }, e = { nameEn: player.roman, flag: player.flag, cryEn: player.cryEn || player.cry }, w = id => word(id)?.zh, dir = S.dir[ev.dir], d2 = S.dir[ev.dir2], foe = S.enemy[ev.enemy], wk = S.weak[ev.weak], it = S.item[ev.item], pl = S.place[ev.place], n = ev.n | 0;
     if (dir) { z.dir = w(ev.dir); Object.assign(e, { at: dir.at, from: dir.from, to: dir.to, the: dir.the, Cry: dir.cry, dirCry: dir.cry?.toLowerCase() }); } if (d2) { z.dir2 = w(ev.dir2); e.Cry2 = d2.cry; }
     if (foe) { z.enemy = w(ev.enemy); e.enemy = foe.many; e.Enemy = cap(foe.many); if (n > 0) { z.n = num(n, true); z.mw = foe.mw; e.N = ['', 'One', 'Two', 'Three', 'Four', 'Five', 'Six', 'Seven', 'Eight', 'Nine', 'Ten'][n] || String(n); e.foe = n === 1 ? foe.one : foe.many; } }
     if (wk) { z.weak = w(ev.weak); e.his = e.hisThe = wk.his; } if (it) { z.item = w(ev.item); z.v = it.v; e.V = it.V; e.a = it.a; } if (pl) { z.place = w(ev.place); e.by = pl.by; e.the_place = pl.the; e.The_place = cap(pl.the); }
@@ -499,25 +522,25 @@ function css() {
 .zh-ink i{display:inline-block;width:.86em;height:.8em;margin:0 .07em;vertical-align:-.06em;background:#15110e;border-radius:47% 53% 60% 40%/55% 42% 58% 45%;box-shadow:0 0 .12em .04em #15110ecc,.3em .22em 0 -.3em #15110e}.zh-ink i:nth-child(2n){border-radius:58% 42% 45% 55%/44% 60% 40% 56%;transform:rotate(17deg)}
 .zh-gold{text-shadow:0 0 .06em #d9a520,0 0 .12em #d9a520}.zh-fresh{animation:zh-fresh 1.4s ease-out}@keyframes zh-fresh{0%{filter:blur(.28em);color:#ffd34d}30%{filter:none;color:#ffd34d;text-shadow:0 0 .5em #ffc400}100%{filter:none}}
 .zh-card{position:fixed;z-index:99999;left:0;top:0;pointer-events:none;max-width:min(320px,86vw);box-sizing:border-box;padding:10px 14px;border-radius:10px;background:#17130ff2;color:#f6efe0;border:1px solid #d9b46a;box-shadow:0 6px 24px #0008;font:15px/1.4 system-ui,"Noto Sans TC","PingFang TC","Microsoft JhengHei",sans-serif;text-align:left}
-.zh-card b{font:900 30px/1.2 ${FONT};letter-spacing:.06em}.zh-card i{font-style:normal;opacity:.65;margin-left:8px;font-size:17px}.zh-card p{margin:2px 0}.zh-card .r{color:#ffd98a}.zh-card .e{font-weight:700;font-size:17px}.zh-card .n{font-size:13px;opacity:.85}.zh-card .c{font-size:13px;opacity:.85;border-top:1px solid #ffffff26;margin-top:6px;padding-top:5px}`; document.head.append(s);
+.zh-card b{font:900 30px/1.2 ${FONT};letter-spacing:.06em}.zh-card i{font-style:normal;opacity:.65;margin-left:8px;font-size:17px}.zh-card p{margin:2px 0}.zh-card .r{color:#ffd98a}.zh-card .e{font-weight:700;font-size:17px}.zh-card .n{font-size:13px;opacity:.85}.zh-card .c{font-size:13px;opacity:.85;border-top:1px solid #ffffff26;margin-top:6px;padding-top:5px}.zh-card .c span{display:inline-block;margin-right:1em}`; document.head.append(s);
 }
 // 整句的字卡只列 6 個詞：先挑兩個字以上的，再補單字，照句子的順序
 function pick(toks, n = 6) { const u = toks.filter((t, i) => toks.findIndex(x => x.zh === t.zh) === i), top = [...u].sort((a, b) => (b.zh.length > 1) - (a.zh.length > 1) || !!tracked(b.entry) - !!tracked(a.entry)).slice(0, n); return u.filter(t => top.includes(t)); }
 // 詞裡這個字的意思。多音字照讀音拿（從天而降的「降」是 come down，不是 surrender）；不知道就空白，不亂教
-const sense = (c, py, w) => { const t = D.chars[c]; return !t ? '' : D.sense?.[w + '#' + c] ?? D.sense?.[c + '|' + py] ?? (!py || t[0].split('/')[0] === py ? brief(t[2]) : ''); };
-const PEOPLE = new Set(['關羽', '張飛', '劉備', '曹操', '鄧茂', '程遠志', '波才', '簡雍', '呂布']);      // 單姓的人名：第一個字是姓，不照字面解釋
-function cardHTML(text) {
-  let e = word(text); const toks = e ? null : annotate(text).filter(t => t.han && t.entry); if (toks?.length === 1) e = toks[0].entry; if (!e && !toks?.length) return '';
+const sense = (c, py, w) => { const t = D.chars[c]; return !t ? '' : D.sense?.[w + '#' + c] ?? D.sense?.[c + '|' + py] ?? (!py || t[0].split('/')[0] === py ? brief(t[2]) : t[2].split(`(${py}) `)[1]?.split(';')[0] || ''); };
+const PEOPLE = new Set(['關羽', '張飛', '劉備', '曹操', '鄧茂', '程遠志', '波才', '簡雍', '呂布', '張角', '張寶', '孫權', '孫堅', '董卓', '華雄', '周亞夫', '田單', '孫子', '秦論']);      // 單姓的人名：第一個字是姓，不照字面解釋
+export function cardHTML(text, py) {
+  let e = py && charEntry(text, py) || word(text); const toks = e ? null : annotate(text).filter(t => t.han && t.entry); if (toks?.length === 1) e = toks[0].entry; if (!e && !toks?.length) return '';
   if (e) {
     const r = e.cat === 'char' ? recipe(e.zh) : null, cs = [...e.zh], sp = spoken(e), other = conf.script === 'simp' ? e.zh : e.simp, me = e.cat === 'player';
     return `<div><b>${esc(show(e.zh))}</b>${other !== show(e.zh) ? `<i>${esc(other)}</i>` : ''}</div><p class="r">${esc(e.pinyin)}　${esc(e.zhuyin)}</p>${sp ? `<p class="n">say it: ${esc(sp.pinyin)}</p>` : ''}<p class="e">${esc(me ? `${e.roman} (${e.en})` : e.en)}</p>` + (e.lit ? `<p class="n">word by word: ${esc(e.lit)}</p>` : '') + (r?.mean ? `<p>${esc(show(r.mean))}</p>` : '') + (r ? `<p class="n">怎麼拼：${esc(show(how(r)))}　${esc(r.parts.map(show).join('＋'))}</p>` : '') + (me && e.whyEn ? `<p class="n">${esc(e.whyEn)}</p>` : '') + (e.note ? `<p class="n">${r ? '記法：' : ''}${esc(show(e.note))}</p>` : '')
-      + (cs.length > 1 && cs.length < 5 && !me ? `<div class="c">${cs.map((c, i) => `${esc(show(c))} ${esc(e.cat === 'name' && PEOPLE.has(e.zh) && !i ? 'family name' : e.cat === 'name' && cs.length > 2 && !PEOPLE.has(e.zh) ? '' : sense(c, e.pinyin.split(' ')[i], e.zh))}`.trim()).join('　')}</div>` : '');
+      + (cs.length > 1 && cs.length < 5 && !me ? `<div class="c">${cs.map((c, i) => `<span>${esc(show(c))} ${esc(e.cat === 'name' && PEOPLE.has(e.zh) && !i ? 'family name' : e.cat === 'name' && cs.length > 2 && !PEOPLE.has(e.zh) ? '' : sense(c, e.pinyin.split(' ')[i], e.zh))}</span>`).join('')}</div>` : '');
   }
   const en = D.cards.find(c => c.text === text)?.textEn || D.tips.find(x => x.zh === text)?.en || D.phrases.find(x => x.zh === text)?.en; return (en ? `<p class="e">${esc(en)}</p>` : '') + pick(toks).map(t => `<p><span class="r">${esc(show(t.zh))}</span> ${esc(t.py.join(' '))}　${esc(t.zy.join(' '))}　${esc(brief(t.entry.en))}</p>`).join('');
 }
 /** 自己開字卡（3D 場景裡的字牌用）：openGloss('破綻',{x,y})，放開時 closeGloss()。 */
 export function openGloss(x, at = {}) {
-  const text = typeof x === 'object' ? x?.zh : String(x ?? '').trim(); if (!inPage || !D || conf.nozh || !text) return false; const html = cardHTML(text); if (!html) return false;
+  const text = typeof x === 'object' ? x?.zh : String(x ?? '').trim(); if (!inPage || !D || conf.nozh || !text) return false; const html = cardHTML(text, at.el?.dataset?.zh === text ? at.el.dataset.py : ''); if (!html) return false;
   css(); closeGloss(); box ||= document.createElement('div'); box.className = 'zh-card'; box.innerHTML = html; document.body.append(box);
   const r = at.el?.getBoundingClientRect() || { left: at.x || 0, right: at.x || 0, top: at.y || 0, bottom: at.y || 0 }, w = box.offsetWidth, h = box.offsetHeight, W = innerWidth, H = innerHeight; let top = r.top - h - 14; if (top < 8) top = r.bottom + 14; if (top + h > H - 8) top = Math.max(8, H - h - 8);
   let left = (r.left + r.right) / 2 - w / 2; if (top < r.bottom && top + h > r.top) left = r.left > W / 2 ? r.left - w - 14 : r.right + 14; box.style.transform = `translate(${Math.round(clamp(left, 8, Math.max(8, W - w - 8)))}px,${Math.round(top)}px)`;       // 不蓋住手指

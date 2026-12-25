@@ -29,8 +29,8 @@ export class Mid {
   tick(dt) {
     if (this.guest && dt) return this.visit(dt); if (!this.on || !dt) return; const S = this.S, c = this.c, h = S.hero.pos, two = this.no === 2; this.t += dt;
     if (!this.parked) {
-      this.z = Math.min(M.cart[1], this.z + (two ? N.speed : 3.6) * dt); this.cart.position.z = this.z; this.cart.rotation.x = Math.sin(this.t * 11) * .012; c.warp(M.cart[0], 0, this.z - 2.4, 0); if (this.t * 4 % 1 < dt * 4) S.fx.step(v3(0, 0, this.z - 1), { power: 1.4 });
-      if (this.z >= M.cart[1]) { this.parked = true; this.pt = this.t; const [x, z] = M.cart; this.box = S.physics.box({ x, z, w: 2.2, d: 3.4, h: 1.5, walk: false, owner: { kind: 'cart', alive: true } }); S.foes.flow.terrain(x, z, 3, 4, Infinity); c.play('cheer', { fade: .15 }); S.fx.dustRing(v3(x, 0, z), 1.6); S.sfx.play('land', { pos: { x, y: 0, z } }); S.director.say(two ? S.director.call.say({ type: 'wear' }) : S.director.call.say({ type: 'takeBow' }), 3, { sec: 2, who: 'guan' }); S.sfx.play('shout', { vol: .9 }); this.prize.visible = this.rim.visible = true; log('mid', { ev: 'park', no: this.no }); }
+      this.z = Math.min(M.cart[1], this.z + (two ? N.speed : M.speed) * dt); this.cart.position.z = this.z; this.cart.rotation.x = Math.sin(this.t * 11) * .012; c.warp(M.cart[0], 0, this.z - 2.4, 0); if (this.t * 4 % 1 < dt * 4) S.fx.step(v3(0, 0, this.z - 1), { power: 1.4 });
+      if (this.z >= M.cart[1]) { this.parked = true; this.pt = this.t; const [x, z] = M.cart; this.box = S.physics.box({ x, z, w: 2.2, d: 3.4, h: 1.5, walk: false, owner: { kind: 'cart', alive: true } }); S.foes.flow.terrain(x, z, 3, 4, Infinity); c.play('cheer', { fade: .15 }); S.fx.dustRing(v3(x, 0, z), 1.6); S.sfx.play('land', { pos: { x, y: 0, z } }); S.director.say(two ? S.director.call.say({ type: 'wear' }) : S.director.call.say({ type: 'takeBow' }), 3, { sec: 2, who: 'guan' }); S.sfx.play('shout', { vol: .9 }); this.prize.visible = this.rim.visible = true; log('mid', { ev: 'park', no: this.no }); if (!two) S.director.hurry(M.next); }
       if (Math.abs(h.x) < 1.5 && Math.abs(h.z - this.z) < 2.2) h.x = Math.sign(h.x || 1) * 1.6; return;
     }
     if (c.root.visible) { const q = this.t - this.pt; if (q > 3.1 && !this.leaving) { this.leaving = 1; c.play('run', { fade: .15 }); } if (this.leaving) { c.warp(1.9, 0, c.pos.z - 5 * dt, Math.PI); if (c.pos.z < -21) this.see(false); } else c.warp(q > .7 ? Math.min(1.9, c.pos.x + dt * 2) : c.pos.x, 0, c.pos.z, 0); }
@@ -38,12 +38,12 @@ export class Mid {
   }
   take() {
     const { hero, fx, sfx, director, zh, input, engine: E, hud } = this.S, two = this.no === 2, p = hero.pos; this.taken = true; this.bare(); hero.heal(two ? N.heal : M.bun); hud.hurt(); sfx.play('newMove'); sfx.play('equip'); fx.dustRing(v3(p.x, 0, p.z), 1.8); if (this.S.flash('prize')) E.art.pulse?.(p.x, p.z, 5, 1.8, .3); log('mid', { ev: 'take', no: this.no });
-    if (two) { hero.wear('bracer', 'bracer_lishi'); hero.bracer = true; hero.addJar(N.jars); zh.use('力士護臂'); } else { hero.getBow(); zh.use('火箭弓'); }
+    if (two) { hero.wear('bracer', 'bracer_lishi'); hero.bracer = true; hero.addJar(N.jars); zh.use('力士護臂'); } else { hero.getBow(); if (hero.w !== 'bow') { hero.swapT = 0; hero.swap(); } director.hurry(); director.enter(2); zh.use('火箭弓'); }          // 直接換到手上，馬上有一排人可以射
     director.lane(two ? '力士護臂：踢得更痛、更遠！' : '火箭弓：拉滿再放，射穿一排！', two ? "Strongman's Bracers: kicks hit harder and farther!" : 'Fire bow: draw it full to shoot through a whole line!', 2.2);
     const b = input.button(two ? 'kick' : 'swap'); b.set({ glow: true }); this.S.after(4, () => b.set({ glow: false }), E.time.real);
   }
   // 打贏以後，關羽從北門跑進來
-  welcome() { const c = this.c; this.guest = 1; c.warp(1.9, 0, -19, 0); c.clock.clear(); c.stopUpper(0); c.play('run', { fade: 0 }); this.see(true); }
-  visit(dt) { const c = this.c, h = this.S.hero.pos, tx = h.x - 2.2, tz = h.z - 1.4, X = Math.abs(c.pos.x) < 4.2 && c.pos.z < 3 && tz > c.pos.z ? 4.4 * Math.sign(tx || 1) : tx, dx = X - c.pos.x, dz = tz - c.pos.z, d = Math.hypot(dx, dz) || 1; if (d > .5 && this.guest === 1) { const s = Math.min(6.4 * dt, d); let a = dx / d, b = dz / d; c.warp(c.pos.x + a * s, 0, c.pos.z + b * s, Math.atan2(a, b)); } else if (this.guest === 1) { this.guest = 2; c.play('cheer', { fade: .2 }); } if (this.guest === 2) c.faceTo?.(h, 6); }
+  welcome() { const c = this.c; this.guest = 1; c.spot = null; c.warp(1.9, 0, -19, 0); c.clock.clear(); c.stopUpper(0); c.play('run', { fade: 0 }); this.see(true); }
+  visit(dt) { const c = this.c; if (this.guest === 1 && !this.S.end.escort(c, -1, 6.4, 8.6, dt)) { this.guest = 2; c.play('cheer', { fade: .2 }); } if (this.guest === 2) c.faceTo?.(this.S.hero.pos, 6); }
   frame() { if (!this.on) return; const t = this.S.engine.time.real.t, P = this.prize; if (P.visible) { P.position.set(M.cart[0], 2.7 + Math.sin(t * 2.4) * .12, M.cart[1] + .6); P.rotation.y = Math.sin(t * 1.8) * .35; if (t - (this.sp || 0) > .09) { this.sp = t; const { fx } = this.S, a = t * 7; fx.p?.(fx.K.mote, M.cart[0] + Math.cos(a) * .9, 2.6, M.cart[1] + .6 + Math.sin(a) * .9, 0, 1.6, 0, 1.7, .8); } this.rim.scale.setScalar(1 + Math.sin(t * 5) * .03); } const k = Math.min(1, this.k / M.stand); this.fill.visible = k > .02 && !this.taken; if (this.fill.visible) this.fill.scale.setScalar(k); }
 }

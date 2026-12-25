@@ -29,6 +29,8 @@ S.after = (sec, fn, clock) => { const r = S.run; return E.after(sec, () => S.run
 S.tween = (sec, fn, o = {}) => { const r = S.run, off = E.tween(sec, k => { if (S.run === r) fn(k); else off?.(); }, { ...o, done: () => S.run === r && o.done?.() }); return off; };
 // 挑卡、挑戰吼的時候整個世界停住
 S.held = () => S.cards.isOpen || S.cry.on;
+// 走路要繞開的大東西：糧倉、停著的補給車。m 是離牆多遠
+S.walls = (m = .7) => { const G = T.camp.granary, L = [{ x: 0, z: 0, w: G.w / 2 + m, d: G.d / 2 + m }]; if (S.mid.box) L.push({ x: T.mid.cart[0], z: T.mid.cart[1], w: 1.1 + m, d: 1.7 + m }); return L; };
 S.far = () => (S.boss.on && !S.boss.dead ? T.boss.dist : T.view)[E.size.portrait ? 1 : 0];
 // 踢飛的傷害數字沿著被撞的方向飄開，不蓋住人
 S.drift = (f, d) => { const l = Math.hypot(d.x, d.z) || 1; for (const n of S.fx.nums) if (n.key === f.id && n.t < .06) { n.dr = { x: d.x / l, z: d.z / l }; n.p.x += d.x / l * .5; n.p.z += d.z / l * .5; } };
@@ -53,13 +55,12 @@ const stat = S.stat;
 S.onKill = (f, src) => {
   stat.kills++; if (f.type === 'bomber') stat.bombers++; S.hero.onKill(); stat.combo++; stat.comboT = T.combo; stat.best = Math.max(stat.best, stat.combo); S.hud.combo(stat.combo); S.director.onCombo(stat.combo); if (S.won) return; const p = f.c.pos; S.cards.drop(p.x, p.z, f.K.xp); if (T.parts.sure.includes(stat.kills)) S.parts.drop(p.x, p.z, '火', 'near'); else if (E.rng.next() < T.parts.rate) S.parts.drop(p.x, p.z);
 };
-S.onBlocked = () => S.director.onBlocked();
+S.onBlocked = f => { S.director.onBlocked(); S.foes.flank(f); if (f.tag) f.tag.h = .85; S.after(.18, () => { if (f.tag && f.type === 'shield') f.tag.h = .58; }); };
 // 自己爆掉的油罐兵：經驗照掉，不算你打倒的
 S.onGone = f => S.cards.drop(f.c.pos.x, f.c.pos.z, f.K.xp);
-S.onWeak = f => { const t = E.time.real.t; if (t - (S.weakAt || -9) < .5) return; S.weakAt = t; S.fx.word(zh.show('破') + '!', new THREE.Vector3(f.c.pos.x, f.c.pos.y + 2.5, f.c.pos.z), { size: .5, color: 'gold', minPx: 28 }); };
 // 爆炸框大字：只有油罐爆炸（轟）、一箭射倒三個（砰）、敵將破防（破）。約 0.25 秒就消失，出在準星的另一邊。真的有出才回傳 true，叫的人就不要再出小字
 const _bg = new THREE.Vector3(), sideOf = q => { _bg.copy(q); _bg.y += .9; _bg.project(E.camera); return _bg.y < -.1 ? 0 : _bg.x < -.1 ? -1 : _bg.x > .1 ? 1 : 0; };          // 大字那一帶（畫面上半）的左邊或右邊有沒有這個點
-S.big = (ch, p, gap = 1.4) => { const t = E.time.real.t, c = zh.show(ch), h = S.hero; if (t - (S.bigAt ?? -9) < gap || [...c].length !== 1 || S.held()) return false; const a = sideOf(h.pos), b = h.dot?.visible ? sideOf(h.dot.position) : 0; if (a && b && a !== b) return false; S.bigAt = t; S.fx.boom(c, a < 0 ? _bg.copy(h.pos).setY(h.pos.y + .9) : b < 0 ? _bg.copy(h.dot.position).setY(h.dot.position.y + .9) : null);          /* 主角和準星各佔一邊就不出，改出小字 */ window.__t.log('bigWord', { ch }); return true; };
+S.big = (ch, p, gap = 1.4) => { const t = E.time.real.t, c = zh.show(ch), h = S.hero; if (t - (S.bigAt ?? -9) < gap || [...c].length !== 1 || S.held() || S.fx.t - (S.fx._bm ?? -9) < .4) return false; const a = sideOf(h.pos), b = h.dot?.visible ? sideOf(h.dot.position) : 0; if (a && b && a !== b) return false; S.bigAt = t; S.fx.boom(c, a < 0 ? _bg.copy(h.pos).setY(h.pos.y + .9) : b < 0 ? _bg.copy(h.dot.position).setY(h.dot.position.y + .9) : null);          /* 主角和準星各佔一邊、或上一個大字才剛出（共用檔 0.4 秒內不會再出）就不出，改出小字 */ window.__t.log('bigWord', { ch }); return true; };
 S.onLost = by => {
   if (S.over || S.won) return; S.over = true; S.lostBy = by; if (by === 'granary') { S.hero.dead = true; S.hero.c.aimAt(null); S.hero.c.stopUpper(0); }
   S.cards.close(); S.cry.close(); S.boss.clear(); E.time.slow(.3, .6, { out: .1 }); E.root.classList.add('dead'); S.director.phase = 'lost'; S.director.cur = null; S.director.say(S.director.call.say({ id: 'b_downname' }), 3, { sec: 1.2 }); S.sfx.play('shout', { vol: 1 }); S.sfx.music?.stinger?.('lose'); __t.log('phase', { phase: 'lost' });
@@ -67,7 +68,7 @@ S.onLost = by => {
 };
 // 開局。again＝再來：不重新載入、不播開場
 function begin(again) {
-  S.run++; S.over = S.won = S.saved = S.posing = false; S.lostBy = null; S.keyCard = null; S.weakAt = -9; S.flashes.length = 0; S.toss.visible = false; E.time.reset(); E.time.world.scale = 1; S.end.reset(); S.cry.reset(); S.boss.reset(); if (E.paused) E.resume(); S.input.clear?.(); S.fx.clear(); S.physics.shots.clear(); Object.assign(stat, { kills: 0, bombers: 0, combo: 0, comboT: 0, best: 0, fast: 0, use: 0, t0: E.time.real.t }); E.rng.seed(+E.q.get('seed') || 20);
+  S.run++; S.over = S.won = S.saved = S.posing = false; S.lostBy = null; S.keyCard = null; S.flashes.length = 0; S.toss.visible = false; E.time.reset(); E.time.world.scale = 1; S.end.reset(); S.cry.reset(); S.boss.reset(); if (E.paused) E.resume(); S.input.clear?.(); S.fx.clear(); S.physics.shots.clear(); Object.assign(stat, { kills: 0, bombers: 0, combo: 0, comboT: 0, best: 0, fast: 0, use: 0, t0: E.time.real.t }); E.rng.seed(+E.q.get('seed') || 20);
   S.hero.reset(); S.camp.reset(); S.foes.reset(); S.jars.reset(); S.mid.reset(); S.ally.reset(); S.cards.reset(); S.parts.reset(); S.hud.reset(); S.director.reset(again); const far = S.far(); S.dist = far; zh.startSession?.();
   if (again) { S.rig.set({ dist: far }, 0); S.hero.arm(); return; }
   S.rig.set({ dist: T.start.dist }, 0); S.rig.set({ dist: far }, T.start.zoom);
@@ -88,10 +89,10 @@ function warmUp() {
 }
 E.define('battle', {
   async load() {
-    await S.chars.init(); await S.camp.load(); await S.hero.load(); await S.foes.load(); await S.jars.load(); await S.mid.load(); await S.ally.load(); await S.boss.load(); S.cards.load(); S.parts.load(); S.toss = repeater(); S.toss.traverse(o => { o.castShadow = false; }); mergeRigid(S.toss); E.art.apply?.(S.toss); S.toss.visible = false; E.stage.add(S.toss);
-    S.warm = ['inf', 'shield', 'bare', 'archer', 'bomber', 'flee'].map((k, i) => S.chars.spawn(k, { x: 2 + i, z: 5 })); S.fx.prewarm?.(E.renderer); await S.fx.preload?.('0123456789!?+轟砰妙卡破背爆升炎林休火木人箭弓突掃擲破綻落荒而逃力士護臂風起雲湧一鼓作氣百折不回燒連營旗開得勝同心協力勢如竹吃飽再戰我退萬夫莫敵雷霆鈞亻' + zh.getPlayer().cry + [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 14, 18, 19, 20, 24, 28].map(n => zh.card(n).zh).join(''));
+    await S.chars.init(); await S.camp.load(); await S.hero.load(); await S.foes.load(); await S.jars.load(); await S.mid.load(); await S.ally.load(); await S.boss.load(); await S.end.load(); S.cards.load(); S.parts.load(); S.toss = S.hero.gun.sc?.clone() || repeater(); S.toss.visible = true; S.toss.traverse(o => { o.castShadow = false; }); mergeRigid(S.toss); E.art.apply?.(S.toss); S.toss.visible = false; E.stage.add(S.toss);
+    S.warm = ['inf', 'shield', 'bare', 'archer', 'bomber', 'flee'].map((k, i) => S.chars.spawn(k, { x: 2 + i, z: 5 })); { const w = S.chars.spawn('hero', { x: 8, z: 5 }); await w.equip('bracer', 'gear/bracer_lishi.glb').catch(() => { }); w.root.removeFromParent(); E.prewarm(() => w.root); const off = E.on('scene', () => { off?.(); S.chars.remove(w); }); }          /* 中場二才拿到的護臂：第一次畫要編 0.2～0.5 秒。交給引擎在載入時跟正式畫面一起真的畫一次，畫完才拿走 */ S.fx.prewarm?.(E.renderer); await S.fx.preload?.('0123456789!！?+x%甲轟砰妙卡破連背爆升炎林休火木人箭弓突掃擲破綻落荒而逃力士護臂風起雲湧一鼓作氣百折不回燒連營旗開得勝同心協力勢如竹吃飽再戰我退萬夫莫敵雷霆鈞亻' + zh.getPlayer().cry + [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 14, 18, 19, 20, 24, 28].map(n => zh.card(n).zh).join(''));
   },
-  enter() { S.hero.reset(); S.mid.reset(); S.ally.reset(); S.boss.spawn(); warmUp(); for (const c of S.warm.splice(0)) c.remove(); E.onTick(() => S.boss.judge(), 90); begin(false); },
+  enter() { S.hero.reset(); S.mid.reset(); S.ally.reset(); S.boss.spawn(); S.end.spawn(); warmUp(); for (const c of S.warm.splice(0)) c.remove(); E.onTick(() => S.boss.judge(), 90); begin(false); },
   tick() {
     const dt = E.time.world.dt; if (S.input.take('pause')) { if (S.over) return; return E.pause(); } if (S.input.take('cards') && !S.over && !S.won && !S.cry.on) S.cards.toggle(); if (S.cry.on) S.keyCard = null; if (S.keyCard !== null) { const k = S.keyCard; S.keyCard = null; S.cards.pick(k); }
     if (S.held()) { S.hero.letGo(); S.director.speak(); S.input.clear(); return; }          // 停住的時候：按鍵不算，搖桿放著沒關係，選完接著走

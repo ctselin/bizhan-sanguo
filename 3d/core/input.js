@@ -17,7 +17,7 @@ const CSS = `.in-l{position:absolute;inset:0;z-index:20;touch-action:none;font-f
 .in-l.lk{box-shadow:inset 0 0 0 4px #7fc4e8aa}.in-l.lk .in-b{border-color:#7fc4e8;border-style:dashed}.in-l.lk .in-b.lkb{background:#2d6f96;border-style:solid}.in-b.lkb .t{transform:translateY(-1px)}
 .in-b .am{position:absolute;left:50%;top:50%;width:26px;height:26px;margin:-13px;border-radius:50%;background:#fffc;display:none}.in-b.aiming .am{display:block}`;
 
-const R = 60, DEAD = .12, D2R = Math.PI / 180;
+const R = 60, DEAD = .12, TAP = 10, D2R = Math.PI / 180;
 const KEYNAME = c => c ? c.replace(/^Key|^Digit/, '').replace('Space', '空白').replace(/^(Shift|Control|Alt)(Left|Right)/, '$1').replace('Escape', 'Esc') : '';
 
 export class Input extends Shared {
@@ -89,7 +89,7 @@ export class Input extends Shared {
     const L = this.layer, on = (el, t, f) => el.addEventListener(t, e => { this._et = e.timeStamp; f(e); this._et = 0; }, { passive: false }), stop = e => e.cancelable && e.preventDefault(); for (const t of ['touchstart', 'touchmove', 'contextmenu', 'dblclick']) on(L, t, stop); on(document, 'gesturestart', stop);
     on(L, 'pointerdown', e => { if (!this.enabled) return; if (e.pointerType === 'mouse') this._mouseDown(e); else { this._setDevice('touch'); this._touchDown(e.pointerId, e.clientX - this._ox, e.clientY - this._oy, e.timeStamp); } try { L.setPointerCapture(e.pointerId); } catch { } });
     on(L, 'pointermove', e => e.pointerType === 'mouse' ? this._mouseMove(e) : this._touchMove(e.pointerId, e.clientX - this._ox, e.clientY - this._oy, e.timeStamp));
-    const up = e => e.pointerType === 'mouse' ? (e.type === 'pointerup' ? this._mouseUp(e) : this._mouseOff()) : this._touchUp(e.pointerId, e.timeStamp, e.type !== 'pointerup'); on(L, 'pointerup', up); on(L, 'pointercancel', up); on(L, 'lostpointercapture', e => { if (e.pointerType !== 'mouse' && this.ptr.has(e.pointerId)) up(e); }); on(L, 'wheel', e => { stop(e); this.zoom += Math.sign(e.deltaY); });
+    const up = e => e.pointerType === 'mouse' ? (e.type === 'pointerup' ? this._mouseUp(e) : this._mouseOff()) : this._touchUp(e.pointerId, e.timeStamp, e.type !== 'pointerup', e.clientX - this._ox, e.clientY - this._oy); on(L, 'pointerup', up); on(L, 'pointercancel', up); on(L, 'lostpointercapture', e => { if (e.pointerType !== 'mouse' && this.ptr.has(e.pointerId)) up(e); }); on(L, 'wheel', e => { stop(e); this.zoom += Math.sign(e.deltaY); });
     this._kd = e => { if (!this.enabled || e.target?.matches?.('input,textarea')) return; if (/^(Arrow|Space|Tab)/.test(e.code)) stop(e); if (e.repeat) return; this._et = e.timeStamp; this._setDevice('kb'); if (e.code === 'Escape') { const E = this.engine; E.paused ? E.resume() : E.pause(); } this.keys.add(e.code); for (const b of this.btn.values()) if ([].concat(b.o.key || []).includes(e.code)) this._down(b, 'k' + e.code); this._et = 0; };
     this._ku = e => { this._et = e.timeStamp; this.keys.delete(e.code); for (const b of this.btn.values()) this._up(b, 'k' + e.code); this._et = 0; }; this._bl = () => this.releaseAll(); addEventListener('keydown', this._kd); addEventListener('keyup', this._ku); addEventListener('blur', this._bl);
     // 選單上的字（蓋在按鈕層上面、有 data-zh 的元素）：長按 350 毫秒查字，移動超過 10 像素取消；查到之後不觸發點擊（先送一個 pointercancel，底下的按鈕就當這一下取消了）；每根手指各算各的
@@ -111,7 +111,7 @@ export class Input extends Shared {
     if (this.looking) { this.ptr.set(id, { role: 'none' }); return this._lookTap(x, y); }
     const b = this._hit(x, y); if (b) { this.ptr.set(id, { role: 'btn', b, x0: x, y0: y }); b.aimX = b.aimY = b.aimLen = 0; b.aiming = false; return this._down(b, 'p' + id); }
     const el = this._text(x, y); if (el) { const p = { role: 'text', x0: x, y0: y }; p.tm = setTimeout(() => { if (this.ptr.get(id) === p) this._lookAt(el, x + this._ox, y + this._oy, id); }, this.tune.textHold); return this.ptr.set(id, p); }
-    const { w, h } = this.engine.size, S = this.safe, grab = (s, role, x0, x1) => { s.id = id; s.t0 = t; s.far = 0; s.el.classList.add('on'); this._stickAt(s, clamp(x, x0, x1), clamp(y, S.t + R * .6, h - S.b - R + 18)); this.ptr.set(id, { role }); s.gx = x - s.x; s.gy = y - s.y; this._stickMove(s, x, y); };
+    const { w, h } = this.engine.size, S = this.safe, grab = (s, role, x0, x1) => { s.id = id; s.t0 = t; s.far = 0; s.el.classList.add('on'); this._stickAt(s, clamp(x, x0, x1), clamp(y, S.t + R * .6, h - S.b - R + 18)); this.ptr.set(id, { role, x0: x, y0: y }); s.gx = x - s.x; s.gy = y - s.y; this._stickMove(s, x, y); };
     if (this.st && this.st.id === null && x < w * .45 && y > h * .2) return grab(this.st, 'stick', S.l + R - 12, w * .45);
     if (this.sr && this.sr.id === null && x > w * .5 && y > h * .2) return grab(this.sr, 'rstick', w * .5, w - S.r - R + 12);
     this.ptr.set(id, { role: 'look', x, y, x0: x, y0: y, t0: t, hx: 0, hy: 0, live: false }); this._pinch = 0;
@@ -132,8 +132,8 @@ export class Input extends Shared {
     this._addLook(dx, dy);
   }
   _addLook(dx, dy) { const s = this.engine.size, k = clamp(390 / Math.min(s.w, s.h), .5, 1.2) * this.lookSpeed; this.look.x += dx * .25 * D2R * k; this.look.y += dy * .15 * D2R * k; }   // 橫 0.25°/px、直 0.15°/px
-  _touchUp(id, t, cancel) {
-    const p = this.ptr.get(id); if (!p) return; this.ptr.delete(id); if (p.role === 'none') return; if (p.role === 'text') return clearTimeout(p.tm); if (p.role === 'btn') return this._up(p.b, 'p' + id, cancel); if (p.role === 'stick') return this._stickEnd(this.st);
+  _touchUp(id, t, cancel, x, y) {
+    const p = this.ptr.get(id); if (!p) return; this.ptr.delete(id); if (p.role === 'none') return; if (p.role === 'text') return clearTimeout(p.tm); if (p.role === 'btn') return this._up(p.b, 'p' + id, cancel); if (p.role === 'stick') { const s = this.st, tap = !cancel && Math.max(s.far, x === undefined ? 0 : Math.hypot(x - p.x0, y - p.y0)) < TAP && t - s.t0 < 220 && Math.hypot(p.x0 - s.home.x, p.y0 - s.home.y) > R + 12; this._stickEnd(s); if (tap) this.emit('tap', { x: p.x0, y: p.y0 }); return; }      // 左邊也收「點一下」（蓋東西時點哪裡放哪裡），點在搖桿圓圈上的不算
     if (p.role === 'rstick') { const s = this.sr, tap = !cancel && s.far < 12 && t - s.t0 < this.rs.tap * 1000; this._rightFire(false, 'rs'); this._stickEnd(s); if (cancel) this.emit('cancel', { id: this.rs.id }); if (tap) { this._push(this.rs.id, 'tap'); this.emit('tapfire'); } return; }
     if (cancel) return; const dx = p.x - p.x0, dy = p.y - p.y0, l = Math.hypot(dx, dy), dt = t - p.t0; if (this.swipeOn && !p.live && l > 40 && dt < 260) this._push('swipe', 'down', { x: dx / l, y: -dy / l }); else if (l < 10 && dt < 250) { this._push('tap', 'down', { x: p.x, y: p.y }); this.emit('tap', { x: p.x, y: p.y }); }
   }
@@ -153,7 +153,7 @@ export class Input extends Shared {
   _tick() {
     if (this._lkCd > 0) { this._lkCd -= STEP; if (this._lk && this._lk.left <= 0) { this._lk = null; } } if (this.looking && (this._lkT -= STEP) <= 0) this.endLookup();
     this.t += STEP; if (!this.bufferClock?.isFrozen) this.bt += STEP; const K = this.keys, k = (a, b) => (K.has(a) || K.has(b) ? 1 : 0), m = this.move, a = this.aimStick; let x = 0, y = 0;
-    if (this.st?.id != null && this.st.raw > DEAD) { const f = (this.st.raw - DEAD) / (1 - DEAD); x = this.st.dx * f; y = -this.st.dy * f; } const kx = k('KeyD', 'ArrowRight') - k('KeyA', 'ArrowLeft'), ky = k('KeyW', 'ArrowUp') - k('KeyS', 'ArrowDown'); if (kx || ky) { const l = Math.hypot(kx, ky); x = kx / l; y = ky / l; } else if (this._gx || this._gy) { x = this._gx; y = this._gy; } if (this._inj.on) { x = this._inj.x; y = this._inj.y; } if (!this.enabled) x = y = 0;
+    if (this.st?.id != null && this.st.raw > DEAD && this.st.far >= TAP) { const f = (this.st.raw - DEAD) / (1 - DEAD); x = this.st.dx * f; y = -this.st.dy * f; } const kx = k('KeyD', 'ArrowRight') - k('KeyA', 'ArrowLeft'), ky = k('KeyW', 'ArrowUp') - k('KeyS', 'ArrowDown'); if (kx || ky) { const l = Math.hypot(kx, ky); x = kx / l; y = ky / l; } else if (this._gx || this._gy) { x = this._gx; y = this._gy; } if (this._inj.on) { x = this._inj.x; y = this._inj.y; } if (!this.enabled) x = y = 0;
     let l = Math.hypot(x, y); if (l > 1) { x /= l; y /= l; l = 1; } m.x = x; m.y = y; m.len = l;
     if (this.rs) { const s = this.sr, j = this._injA, put = (dx, dy, len, min) => { a.len = len; a.active = len > min; if (a.active) { a.x = dx; a.y = dy; } }; if (j) { const n = Math.hypot(j.x, j.y) || 1; put(j.x / n, j.y / n, Math.min(1, n), this.rs.aim); this._rightFire(a.len > this.rs.fire, 'rs'); } else if (s.id !== null) put(s.dx, -s.dy, s.raw, this.rs.aim); else { const n = Math.hypot(this._rx, this._ry) || 1; put(this._rx / n, this._ry / n, Math.min(1, Math.hypot(this._rx, this._ry)), .1); } }
     for (const b of this.btn.values()) if (b.down && !b.longSent && this.t - b.t0 >= (b.o.hold ?? this.holdTime) - 1e-6) { b.longSent = true; this._push(b.id, 'hold'); this.emit('hold', b.id); }

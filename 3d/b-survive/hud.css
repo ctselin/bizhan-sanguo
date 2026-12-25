@@ -24,7 +24,7 @@
 .b-arrow{position:absolute;left:0;top:0;width:64px;height:64px;margin:-32px 0 0 -32px;display:none;filter:drop-shadow(0 0 8px #ff2a10)}.b-arrow.on{display:block;animation:barr .32s infinite alternate}@keyframes barr{to{opacity:.55}}.b-arrow b{position:absolute;inset:0;display:grid;place-items:center;font-weight:900;font-size:23px;color:#fff;text-shadow:0 0 3px #7a0a00,0 0 3px #7a0a00}
 .b-arrow.edge{animation-name:bedge}@keyframes bedge{to{opacity:.78}}.b-arrow.edge svg{width:46px;height:46px;margin:9px}.b-arrow.edge b{font-size:18px}.b-arrow.edge.hot{animation-duration:.16s}.b-arrow.edge.hot svg{width:60px;height:60px;margin:2px}.b-arrow.edge.hot b{font-size:22px}.b-arrow.edge.dup{visibility:hidden}
 /* 裝填環 */
-.b-ring{position:absolute;left:50%;top:50%;width:132%;height:132%;transform:translate(-50%,-50%);pointer-events:none}.b-mini{position:absolute;left:0;top:0;width:76px;height:76px;margin:-38px 0 0 -38px;display:none}
+.b-ring{position:absolute;left:50%;top:50%;width:132%;height:132%;transform:translate(-50%,-50%);pointer-events:none}
 .in-b.gold{animation:bgold .35s}.in-b.bad{animation:bbad .3s}@keyframes bgold{0%{filter:brightness(3);transform:translate(-50%,-50%) scale(1.3)}}@keyframes bbad{25%{transform:translate(-60%,-50%)}50%{transform:translate(-40%,-50%)}75%{transform:translate(-57%,-50%)}}
 /* 開場白圈 */
 .b-hint{position:absolute;width:124px;height:124px;margin:-62px 0 0 -62px;border:5px solid #fff;border-radius:50%;opacity:0;animation:bhint .9s ease-out}@keyframes bhint{0%{transform:scale(.5);opacity:0}25%{opacity:1}100%{transform:scale(1.45);opacity:0}}
@@ -32,7 +32,7 @@
 /* 三選一：戰場蓋黑、戰鬥鍵退暗，三張卡在畫面中段 */
 .b-shade{position:absolute;inset:0;z-index:19;background:#0a0705;opacity:0;pointer-events:none;transition:opacity .14s}.cards .b-shade,.picking .b-shade{opacity:.55}
 .in-b,.in-st{transition:transform .07s,opacity .14s}.cards .in-b,.picking .in-b{opacity:.15!important}.cards .in-st,.picking .in-st{opacity:.1!important}.cards .in-b[data-id=pause],.picking .in-b[data-id=pause],.cards .in-b[data-id=cards]{opacity:.85!important}
-.cards .b-arrow,.picking .b-arrow,.picking .b-say,.cards .b-mini{visibility:hidden}
+.cards .b-arrow,.picking .b-arrow,.picking .b-say{visibility:hidden}
 .eg-root{--cw:min(214px,calc((100vw - 120px)/3))}
 .b-cards{--w:var(--cw);position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);display:flex;gap:14px;z-index:32;pointer-events:none;visibility:hidden}.b-cards.on{visibility:visible}.b-cards.on .b-card{pointer-events:auto}
 .b-card{position:relative;width:var(--w);min-height:132px;box-sizing:border-box;padding:12px 10px 10px;border-radius:14px;border:3px solid #17110c;border-top:9px solid var(--c);background:#fbf3dd;color:#17110c;box-shadow:0 5px 0 #17110c,0 12px 26px #000a;touch-action:none;cursor:pointer;text-align:center;animation:bcard .22s backwards cubic-bezier(.2,1.5,.4,1)}@keyframes bcard{0%{transform:translateY(26px) scale(.8);opacity:0}}
@@ -58,7 +58,7 @@
 .b-over h1{margin:0;font-size:clamp(28px,8.4vmin,44px);font-weight:900;line-height:1.15;text-shadow:0 3px 0 #7a1408,0 6px 20px #000}.b-over h1 small,.b-over .zh-en{display:block;font:600 14px/1.3 system-ui,sans-serif;color:#d8c8a8;text-shadow:none}.b-over .zh-foe{color:#ff7a5c}
 .b-over p{margin:0;max-width:640px;font-size:clamp(17px,4.9vmin,22px);font-weight:700;line-height:1.4;color:#ffeec4}.b-over p small{display:block;font:500 13px/1.35 system-ui,sans-serif;color:#bfae90}
 .b-num{display:flex;flex-wrap:wrap;justify-content:center;gap:6px 20px;font-size:16px;font-weight:700;color:#e6d6b4}.b-num b{font:900 24px/1 system-ui,sans-serif;color:#ffd65c;margin-left:6px}
-.b-btns{display:flex;gap:14px;margin-top:4px}.b-btns button{min-width:120px;min-height:58px;border-radius:12px;border:3px solid #17110c;background:#c8321e;color:#fff4d8;font-family:inherit;font-weight:900;font-size:26px;line-height:1;box-shadow:0 5px 0 #6c1409;padding:0 26px}.b-btns button.s{background:#4a4036;box-shadow:0 5px 0 #221b14;font-size:20px}.b-btns button:active{transform:translateY(4px);box-shadow:none}
+.b-btns{display:flex;gap:14px;margin-top:4px}.b-btns button{min-width:120px;min-height:58px;border-radius:12px;border:3px solid #17110c;background:#c8321e;color:#fff4d8;font-family:inherit;font-weight:900;font-size:26px;line-height:1;box-shadow:0 5px 0 #6c1409;padding:0 26px}.b-btns button.s{background:#4a4036;box-shadow:0 5px 0 #221b14;font-size:20px}.b-btns button small{display:block;margin-top:4px;font:700 12px/1 system-ui,sans-serif;opacity:.85}.b-btns button:active{transform:translateY(4px);box-shadow:none}
 .b-over .fine{position:absolute;bottom:calc(env(safe-area-inset-bottom) + 10px);left:16px;right:16px;font:500 12px/1.4 system-ui,sans-serif;color:#a89a80;max-width:none}
 .panel .b-hud,.panel .b-cards,.panel .b-pick,.panel .in-l{opacity:0;pointer-events:none}
 .dead .eg-c{filter:saturate(.2) brightness(.72);transition:filter .5s}
@@ -67,6 +67,8 @@
 @media (orientation:portrait){.b-cards{--w:calc((100vw - 36px)/3);gap:8px;top:46%}.b-card{padding:9px 5px 8px;min-height:168px}.b-card .f{min-height:144px}.b-card p{font-size:20px}.b-card b{font-size:15px;gap:4px}.b-card b i{width:20px;height:20px;line-height:20px;font-size:12px}.b-pick{gap:16px}.b-pick .r{flex-direction:column;gap:10px}.b-pick .r button{min-width:250px;min-height:66px}.b-pick .zi button{width:290px;max-width:none}.b-pick input{width:54vw}.b-boss{top:calc(env(safe-area-inset-top) + 94px);width:min(86vw,360px)}.boss .b-say{top:calc(env(safe-area-inset-top) + 120px)}.b-say{top:calc(env(safe-area-inset-top) + 92px);gap:4px}.holding:not(.boss) .b-say{top:calc(env(safe-area-inset-top) + 108px)}.b-say .w{padding:.08em .3em .12em}.b-stage{right:var(--r);top:calc(var(--t) + 62px);display:none}.b-combo{left:calc(var(--l) + 2px);top:calc(var(--t) + 63px);font-size:19px}}
 
 .in-l,.in-b,.b-say{--ink2:#f0b45a}
+/* 天亮以後不用打了：按鈕收起來，看三兄弟；暫停和「字」留著 */
+.dawn .in-st,.dawn .in-b:not([data-id=pause]):not(.lkb){opacity:0!important}
 .in-b .t:empty{display:none!important}
 
 /* 糧倉挨炸、快沒了 */
@@ -95,3 +97,15 @@
 @media (orientation:landscape) and (max-height:360px){.res .took{display:none}}
 /* 直式拿著字：左上的圓鈕會蓋住敵將名字，血條往右讓開 */
 @media (orientation:portrait){.holding .b-boss{left:calc(var(--l) + 62px);right:12px;width:auto;transform:none}}
+/* 敵將血條：鐵灰＝甲擋住了，金色＝破綻，快打 */
+.b-boss.dull i{background:linear-gradient(#d5dde6,#8995a3 55%,#5f6a77)}.b-boss.open i{background:linear-gradient(#fff3b0,#ffc93c 55%,#e09a12)}.b-boss.open div{box-shadow:0 0 16px 4px #ffc93cc0}
+/* 油罐兵往糧倉衝 */
+.b-arrow.bomb{filter:drop-shadow(0 0 8px #ff9a20)}.b-arrow.bomb b{inset:0 0 2px 0}.b-arrow.bomb.edge svg{width:60px;height:60px;margin:2px}.b-arrow.bomb.edge b svg,.b-arrow.bomb.edge.hot b svg{width:24px;height:24px;margin:0;filter:drop-shadow(0 0 2px #5a2000)}
+.b-bar.g.risk{animation:brisk .36s infinite alternate}@keyframes brisk{to{box-shadow:0 0 12px 4px #ff9a20;transform:scale(1.06)}}
+/* 拼字效果的倒數 */
+.b-buffs{position:absolute;left:calc(var(--l) + min(178px,42vw)*var(--z,1) + 8px);top:var(--t);display:flex;flex-direction:column;gap:5px;zoom:1}
+.b-buff{position:relative;width:32px;height:32px;border-radius:50%;background:conic-gradient(var(--c) var(--k,360deg),#1b1512c0 0);box-shadow:0 0 0 2px #17110c,0 2px 6px #0008;display:grid;place-items:center;animation:bbuff .25s cubic-bezier(.2,1.7,.4,1)}@keyframes bbuff{0%{transform:scale(2.2)}}
+.b-buff b{width:23px;height:23px;border-radius:50%;background:#17110c;color:#fff;font-size:15px;line-height:22px;text-align:center}.b-buff u{position:absolute;right:-9px;bottom:-5px;font:800 11px/14px system-ui,sans-serif;padding:0 3px;border-radius:6px;background:#ffc93c;color:#17110c;text-decoration:none}
+/* 兩張湊齊就變十支箭：卡片上緣的小布條 */
+.b-card em{position:absolute;left:50%;top:-22px;transform:translateX(-50%);font:900 13px/19px "Noto Serif TC","PMingLiU",system-ui,serif;white-space:nowrap;padding:0 8px;border-radius:9px;border:2px solid #17110c;background:#f4ead0;color:#5a4632}
+.b-card.duo{border-color:#f0b020;box-shadow:0 0 0 2px #fff3b0,0 0 18px 5px #ffc93c90,0 5px 0 #17110c}.b-card.duo em{background:#ffc93c;color:#17110c}

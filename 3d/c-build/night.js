@@ -11,7 +11,7 @@ const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z), q = new URLSearch
 export class Night {
   constructor(g) { this.g = g; const s = +q.get('seed') || (SAVE.load().best.c ? 1 + Math.floor(Math.random() * 6) : 1); this.layout(s); this.reset(); this.tries = 0; g.on('done', o => this._built(o)); }
   layout(s) { this.seed = s; const L = SEEDS[(s - 1 + 600) % 6]; this.at = { A: L[0], B: L[1], C: L[2] }; }
-  reset() { this.on = this.started = false; this.t = 0; this.i = 0; this.q = []; this.base ||= {}; this.squads = []; this.W = WAVES.map(w => ({ S: w.t, w })); this.told = {}; this.know = {}; this.lit = {}; this.boss = null; this.won = false; this.news = null; this.said = 0; this.done = false; }
+  reset() { this.on = this.started = false; this.t = 0; this.i = 0; this.q = []; this.base ||= {}; this.squads = []; this.W = WAVES.map(w => ({ S: w.t, w })); this.told = {}; this.know = {}; this.lit = {}; this.boss = null; this.won = false; this.wonT = null; this.news = null; this.said = 0; this.done = false; }
   gate(k) { return GATES[this.at[k]]; }
   // 左上那一行：現在最該管的是哪一隊（離帥旗最近的；波才在場就是他）。沒有敵人時叫你補洞
   line(force) {

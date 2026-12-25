@@ -29,7 +29,7 @@ import { GATES } from './data/waves.js';
 import { loadBoss } from './boss.js';
 import { warmHorses, freeBones } from './horse.js';
 import * as SAVE from '../core/save.js';
-import { wantsOpen, loadOpen, playOpen, flagOf } from './open.js';
+import { wantsJy, loadJy, lieJy, playJy, wantsOpen, loadOpen, playOpen, flagOf } from './open.js';
 
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
 const engine = await createEngine({ title: '一夜築城', art: 'comic', time: 'day', shadowHalf: 16 }); await zh.load();
@@ -48,13 +48,15 @@ class Game extends Emitter {
   log(e, d) { window.__t.log(e, d); }
   // 這一局自己建的貼圖和材質（文字、旗面、墨線）；離開時丟掉，重開很多次也不會越積越多
   own(...o) { (this.owned ||= []).push(...o); return o[0]; }
+  // 不用等整局結束，現在就丟
+  disown(o) { const i = this.owned?.indexOf(o) ?? -1; if (i >= 0) this.owned.splice(i, 1); o.dispose(); }
   dispose() { for (const f of this._offs || []) f(); this.paths.dispose(); this.night.clear(); for (const f of this.torches || []) engine.art.untrackFire?.(f); for (const o of this.owned || []) o.dispose(); this.owned = [];
     engine.stage.traverse(o => { if (!o.isMesh) return; if (o.userData.text) { o.material.map?.dispose(); o.material.dispose(); } if (o.isSkinnedMesh) o.skeleton?.dispose(); }); for (const r of this.warm || []) freeBones(r); }
   // 爆炸框大字（約 0.25 秒）。只有三種時候：陷阱或滾石一次打倒三個以上（轟）、柵門石牆被撞破（砰）、波才破防（破）。
   // 直式也會出：fx.boom 會照畫面寬縮小。
   // 合字特效還在就不出；看不到出事的地方也不出；沒中文測試改用原本的英文字。真的有出才回傳 true
   boom(ch, p, gap = .5) {
-    const t = engine.time.real.t, I = fx.items; if (zh.nozh() || this.opening || t - (this.boomT ?? -9) < gap || I.some(i => i.st === 'fuse')) return false; const s = rig.toScreen(p, 0); if (!s.on) return false; const n = I.length; fx.boom(ch, p); if (fx.items.length === n) return false;
+    const t = engine.time.real.t, I = fx.items; if (zh.nozh() || this.opening || t - (this.boomT ?? -9) < gap || I.some(i => i.st === 'fuse')) return false; const s = rig.toScreen(p, 0); if (!s.on) return false; if (!fx.boom(ch, p)) return false;
     this.boomT = t; fx.items = fx.items.filter(i => i.st !== 'word'); ui.sayEl.classList.add('wait'); this.later(.27, () => ui.sayEl.classList.remove('wait')); this.log('boom', { ch }); return true;
   }
   // 只在「這一輪」有效的計時：重試、重開以後，上一輪排好的事不會再發生
@@ -108,7 +110,7 @@ class Game extends Emitter {
     const p = this.hero.h.root.position, q = this.hero.mode === 'place' && this.build.pv, L = this.eye, port = engine.size.portrait; const F = this.focus; let ox = 0, oz = 0, slow = false; if (F && (F.t -= dt) > 0 && !q && !ui.open) { ox = (F.x - p.x) * F.k; oz = (F.z - p.z) * F.k; const n = Math.hypot(ox, oz), m = F.far || 3.6, c = m / Math.max(m, n); ox *= c; oz *= c; } else if (q) { ox = (q.x - p.x) * .5; oz = (q.z - p.z) * .5; } else if (ui.open) { const r = rig.dir({ x: 1, y: 0 }), f = rig.dir({ x: 0, y: 1 }), a = port ? 0 : 4, b = port ? -2.6 : .6; ox = r.x * a + f.x * b; oz = r.z * a + f.z * b; } else if (this.guard && !this.view) { const q = this._pair(p); ox = q.x; oz = q.z; slow = true; } else if (this.night.started) { let n = 0, x = 0, z = 0; for (const c of this.foes.list) { const dx = c.pos.x - p.x, dz = c.pos.z - p.z, d = Math.hypot(dx, dz); if (c.data.hp > 0 && d < 17) { const w = 1 / (3 + d); n += w; x += dx * w; z += dz * w; } } if (n) { ox = x / n * .5; oz = z / n * .5; const l = Math.hypot(ox, oz), c = 2.5 / Math.max(2.5, l); ox *= c; oz *= c; slow = true; } }
     if (this.view) { const k = 1 - Math.exp(-5 * dt); L.pos.x += (this.view.x - L.pos.x) * k; L.pos.y += -L.pos.y * k; L.pos.z += (this.view.z - L.pos.z) * k; return; } const k = 1 - Math.exp(-(F?.t > 0 ? 4 : this.guard ? 3.4 : slow || this.night.started ? 2.5 : 9) * dt); L.x += (ox - L.x) * k; L.z += (oz - L.z) * k; L.pos.set(p.x + L.x, p.y, p.z + L.z);
   }
-  _goal() { const G = { chop: ['砍倒大樹，砸扁他們！', 'Chop the tree down on them!'], book: ['撿起竹簡「冊」', 'Grab the bamboo scroll'], craft: ['按「合」，拼出 木＋冊', 'Tap Craft: 木 + 冊'], lay: ['按住「放」，往缺口跑', 'Hold Place and run along the gap'], watch: ['看墨線：敵人改路了！', 'Ink line: they changed course!'], free: ['天黑前把洞補好！', 'Plug the gaps before dark!'] }[this.step]; if (G) ui.goal(...G); else this.night.line(true); }
+  _goal() { const G = { chop: ['砍倒大樹，砸扁他們！', 'Chop the tree down on them!'], book: ['撿起竹簡「冊」', 'Grab the bamboo scroll'], craft: ['按「合」，合成 木＋冊', 'Tap Craft: 木 + 冊'], lay: ['按住「放」，往缺口跑', 'Hold Place and run along the gap'], watch: ['看墨線：敵人改路了！', 'Ink line: they changed course!'], free: ['天黑前把洞補好！', 'Plug the gaps before dark!'] }[this.step]; if (G) ui.goal(...G); else this.night.line(true); }
   _to(s) { if (this.step === 'night') return; this.step = s; this.stepT = 0; this._goal(); this.log('step', { s }); }
   // ── 開場 30 秒 ──（入夜以後全部交給 night.js，白天的腳本不能再跑）
   _script(dt) {
@@ -131,20 +133,22 @@ class Game extends Emitter {
   }
 }
 const CARTX = 4.2; let game = null;
+// 載入中、等他按「好了」、開場的時候，Esc 不能切換暫停：引擎會被叫醒，關卡就在載入畫面後面先跑了
+addEventListener('keydown', e => { if (e.code === 'Escape' && (engine._busy || engine.holding || game?.opening)) { e.preventDefault(); e.stopPropagation(); } }, true);
 engine.define('camp', {
   async load() {
     const g = game = new Game(); window.camp = g; await chars.init(); await Promise.all([g.hero.load(), g.foes.load(), chars.define('jy', { url: 'jianyong.glb', outline: false, dummy: { gear: 'none', detail: 1, color: 0x3e6a52 } })]);
     g.flow = new Flow(engine, { size: 60 }); g.rings = new Rings(engine, { ground: height, max: 60 }); g.shade = new Shade(g); g.marks = new Marks(g); g.cull = new Cull(g); g.SLOTS = SLOTS; await g.world.load(); g.build.load(); g.gap = new Gap(g); g.flags = new Flags(g); g.paths.load(); g.flow.type('foot', { goal: { x: .5, z: .5 }, speed: TUNE.foot.speed, dps: 5, rule: o => o.name === '尖' ? { slow: .5 } : null }); g.flow.type('horse', { goal: { x: .5, z: .5 }, speed: TUNE.horse.speed, dps: 0, rule: o => o.name === '尖' ? (g.foes.known.has(o.id) ? { block: true } : { free: true }) : null }); g.flow.update(); g.night.load(); ui.faces ||= new Faces(g); ui.faces.g = g; ui.faces.want.length = 0;
     const shaft = new THREE.CylinderGeometry(.018, .018, .8, 5).rotateX(Math.PI / 2), arrow = physics.view('arrow', shaft, engine.mat('wood', { color: '#2c2018' }), 24); arrow.castShadow = true; await fx.preload((zh.nozh() ? '' : '破') + CRY_CHARS() + (zh.nozh() ? '' : '冊小大口土亢由反尖柵油炎磊板斧墨+25')); fx.prewarm(engine.renderer);
-    await loadBoss(g); if (wantsOpen()) { await loadOpen(g); g.friends = true; } engine.prewarm(() => g.world.W.mesh('xing', 'xing_fruit')); engine.prewarm(() => { const L = warmHorses(); (g.warm ||= []).push(...L); return L; });      // 半路才出現的東西先畫一次，第一次出現不會卡
+    await loadBoss(g); if (wantsOpen()) { await loadOpen(g); g.friends = true; } if (g.lazy = wantsJy(g)) loadJy(g); engine.prewarm(() => g.world.W.mesh('xing', 'xing_fruit')); engine.prewarm(() => { const L = warmHorses(); (g.warm ||= []).push(...L); return L; });      // 半路才出現的東西先畫一次，第一次出現不會卡
   },
   enter() {
     const g = game; g.hero.spawn(...START.hero); const jy = g.jy = chars.spawn('jy', { x: 3.1, z: 2.9, yaw: Math.PI * .95 }); jy.play('talk'); joinSkin(jy.root, ['jianyong', 'jianyong_hair'], g, true); g.shade.off(jy.root); if (SAVE.load().gear.owned.includes('main_axe')) g.world.chest.known = true; ui.bind(g); rig.yaw = Math.PI; rig.set({ ...CAM0 }, 0); g.eye.pos.copy(g.hero.h.pos); rig.look(g.eye, true); g.hero.h.yaw = Math.atan2(START.tree[0] - START.hero[0], START.tree[1] - START.hero[1]); const go = () => { ui.faces.ask('簡雍', jy); g.start(); engine.after(5, () => { if (game === g && g.hero.mode === 'act' && !g.night.on) rig.set({ ...CAM }, 1.2); }); }; engine.setTime(.3); if (engine.gestured) sfx.music.start(.25); g.hero.wear();
-    // 還沒有名字的人先取名（同一個存檔只問一次），取完旗子換字、直接開打
-    if (engine._manual || !g.friends) return go();
-    g.opening = true; ui.hudOff(true); playOpen(g).then(() => { if (game !== g) return; g.opening = false; g.friends = false; ui.hudOff(false); go(); });
+    // 還沒有名字的人先取名（同一個存檔只問一次），取完旗子換字；接著簡雍躺在糧車上吃梨那一段（也只播一次），然後直接開打
+    if (engine._manual || !g.friends && !g.lazy) return go(); if (g.lazy) lieJy(g);
+    g.opening = true; ui.hudOff(true); (async () => { if (g.friends) await playOpen(g); if (game === g && g.lazy && await playJy(g).catch(e => console.warn('[open]', e)) === 'cancel' || game !== g) return; g.opening = g.friends = g.lazy = false; ui.hudOff(false); go(); })();
   },
-  tick(dt) { if (!game.opening) game.tick(dt); }, frame(dt) { game.frame(dt); }, exit() { fx.clear(); game.round++; game.dispose(); },
+  tick(dt) { if (!game.opening) game.tick(dt); }, frame(dt) { game.frame(dt); }, exit() { game.quitOpen?.(); fx.clear(); game.round++; game.dispose(); },
 });
 // 開音樂要算一下，晚一點才開，免得卡到玩家的第一斧
 engine.on('gesture', () => setTimeout(() => sfx.music.start(.25), 1500)); input.on('tap', e => { const g = game; if (!g || g.hero.mode !== 'place') return; const s = engine.size, p = rig.groundAt(e.x / s.w * 2 - 1, 1 - e.y / s.h * 2); if (p && Math.hypot(p.x - g.hero.h.pos.x, p.z - g.hero.h.pos.z) < 6.5) { g.hero.P.at = { x: p.x, z: p.z }; sfx.play('uiTap'); } });

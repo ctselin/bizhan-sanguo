@@ -8,8 +8,8 @@ const DECK = [[1, 2], [2, 1], [3, 1], [4, 1], [6, 1], [7, 2], [8, 1], [9, 1], [1
 // 卡片第一行：拿了會怎樣，一眼看完。第二個是再拿一次時的說法
 const DO = {
   1: [['每5發|多射2箭', 'Every 5th shot: +2 arrows'], ['每3發|多射2箭', 'Every 3rd shot: +2 arrows']], 2: [['按越久，|射越快', 'Hold fire: faster and faster']], 3: [['裝填|快一倍', 'Reload twice as fast']], 4: [['打弱點|不花箭', 'Weak-point hits cost no ammo']], 5: [['一次射|10支箭！', '10 arrows at once!']],
-  6: [['著火的人|痛2倍', '2x damage to burning enemies']], 7: [['火會跳到|旁邊2人', 'Fire jumps to 2 more enemies'], ['火會跳到|旁邊3人', 'Fire jumps to 3 more enemies']], 8: [['每支箭|都點火', 'Every arrow sets fire']], 9: [['火罐多燒|4秒，更大', 'Jar fire: +4 sec, bigger']], 10: [['站在火裡|不會痛', "Fire can't hurt you"]], 11: [['站在火裡|攻擊2倍', 'Stand in fire: 2x damage']],
-  14: [['一直踢，|不用等', 'Kick nonstop. No cooldown']], 18: [['翻滾|就裝滿', 'Roll = full reload']], 19: [['滾完1秒|射速2倍', 'After a roll: 2x fire rate, 1 sec']], 20: [['打倒10人|補5血', '+5 health every 10 KOs']], 24: [['拼字效果|2倍久', 'Word powers last twice as long']], 28: [['補20血', '+20 health']],
+  6: [['箭射火敵|傷害2倍', 'Arrows do 2x damage to burning enemies']], 7: [['火敵倒下|火跳2人', 'When a burning enemy falls, fire jumps to 2 more'], ['火敵倒下|火跳3人', 'When a burning enemy falls, fire jumps to 3 more']], 8: [['每支箭|都點火', 'Every arrow sets fire']], 9: [['火油罐多燒|4秒，更大', 'Jar fire: +4 sec, bigger']], 10: [['站在火裡|不會痛', "Fire can't hurt you"]], 11: [['站在火裡|攻擊2倍', 'Stand in fire: 2x damage']],
+  14: [['一直踢，|不用等', 'Kick nonstop. No cooldown']], 18: [['翻滾|就裝滿', 'Roll = full reload']], 19: [['滾完1秒|射速2倍', 'After a roll: 2x fire rate, 1 sec']], 20: [['打倒10人|補5血', '+5 health every 10 KOs']], 24: [['合字效果|2倍久', 'Characters you make last twice as long']], 28: [['補20血', '+20 health']],
 };
 const STYLE = { bow: ['#3f8fe0', '弩'], fire: ['#e0482c', '火'], move: ['#3fae62', '身'], zi: ['#d9a52e', '字'], kick: ['#c07a34', '踢'], food: ['#c9a36a', '食'] };
 const _m = new THREE.Matrix4(), _q = new THREE.Quaternion(), _s = new THREE.Vector3(), _p = new THREE.Vector3(), UP = new THREE.Vector3(0, 1, 0);
@@ -55,9 +55,9 @@ export class Cards {
     if (this.picked >= 1 && !s.some(n => n < 3 && !hero.cards[n])) { const n = left.find(n => n < 3 && !hero.cards[n]); if (n) s[2] = n; } while (s.length < 3) s.push(BUN); if (hero.cards[1] && hero.cards[2] && !hero.cards[EVO]) s = [s[0], EVO, s[1]]; this.set = s; this.show();
   }
   show() {
-    const { zh, sfx } = this.S; this.row.replaceChildren(...this.set.map((no, i) => {
-      const c = zh.card(no), [col, tag] = STYLE[c.style], el = document.createElement('div'), nz = zh.nozh(), [act, actEn] = DO[no][Math.min(DO[no].length - 1, this.S.hero.cards[no] || 0)]; el.className = 'b-card' + (no === EVO ? ' evo' : ''); el.dataset.zh = c.zh; el.dataset.i = i; el.style.setProperty('--c', col); el.style.animationDelay = i * 50 + 'ms'; el._zhKey = () => '';
-      el.innerHTML = `<div class="f"><p>${nz ? actEn : act.split('|').map(t => zh.show(t)).join('<wbr>')}</p>${nz ? '' : `<small>${actEn}</small>`}<b><i>${zh.show(tag)}</i>${nz ? c.en : zh.show(c.zh)}</b></div><div class="k"><b>${c.en}</b><small>${c.pinyin}　${c.zhuyin || ''}</small><p>${c.textEn}</p></div><u>${i + 1}</u>`; this.press(el, i); return el;
+    const { zh, sfx, hero } = this.S; this.row.replaceChildren(...this.set.map((no, i) => {
+      const c = zh.card(no), [col, tag] = STYLE[c.style], el = document.createElement('div'), nz = zh.nozh(), [act, actEn] = DO[no][Math.min(DO[no].length - 1, this.S.hero.cards[no] || 0)]; const duo = no < 3 && !hero.cards[EVO] ? hero.cards[3 - no] ? 2 : hero.cards[no] ? 0 : 1 : 0; el.className = 'b-card' + (no === EVO ? ' evo' : duo > 1 ? ' duo' : '');          /* 1 和 2 湊齊就變十支箭：卡上寫還差幾張 */ el.dataset.zh = c.zh; el.dataset.i = i; el.style.setProperty('--c', col); el.style.animationDelay = i * 50 + 'ms'; el._zhKey = () => '';
+      el.innerHTML = `<div class="f"><p>${nz ? actEn : act.split('|').map(t => zh.show(t)).join('<wbr>')}</p>${nz ? '' : `<small>${actEn}</small>`}<b><i>${zh.show(tag)}</i>${nz ? c.en : zh.show(c.zh)}</b></div><div class="k"><b>${c.en}</b><small>${c.pinyin}　${c.zhuyin || ''}</small><p>${c.textEn}</p></div><u>${i + 1}</u>${duo ? `<em>${duo}/2 → ${nz ? '10 arrows!' : zh.show('十矢') + ' x10'}</em>` : ''}`; this.press(el, i); return el;
     })); this.shownAt = performance.now(); sfx.play('uiCard', { vol: .7 });
   }
   // 選卡：按下放開才算；長按是查字（翻面），滑開就取消

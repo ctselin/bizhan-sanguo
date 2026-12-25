@@ -21,6 +21,7 @@ const presets = {
 const HAIR = {
   _: { ink: '#0c0c10', dark: '#2b2b3a', base: '#3e3e50', hi: '#4c4c62', n: 3, len: 1.1, gap: .34 },
   guanyu: { long: true },
+  jianyong: { ink: '#0c0c0e', dark: '#30303e', base: '#424253', hi: '#4e4e62', n: 3, len: 1.1, gap: .36 },
   zhangfei: { ink: '#0c0c0e', dark: '#30303e', base: '#424253', hi: '#4e4e62', n: 3, len: 1.1, gap: .36 },
   chengyuanzhi: { ink: '#0a0a0c', dark: '#26262b', base: '#36363c', hi: '#46464e', n: 4, len: 1.1, gap: .36 },
   dengmao: { ink: '#0c0b0b', dark: '#2c2928', base: '#3d3836', hi: '#4d4744', n: 4, len: 1.0, gap: .36 },
@@ -68,7 +69,7 @@ const FIRE_W = k => `float fq=fl.w*(${k.wrap || 'smoothstep(-.25,.5,dot(Nw,fl.xy
 // 火光：地面和東西換成「被火照亮的土色」（畫面上 #B4602E → #CF7E38 → #E9A24A），不跟夜晚的藍色混（混了會變粉紅）
 const FIRE = k => `vec4 fl=artFire();if(fl.w*1.32>mix(.32,.14,uSil)){${FIRE_W(k)}float bl=dot(base,vec3(.3,.59,.11));vec3 hot=mix(mix(vec3(.388,.142,.058),vec3(.529,.225,.078),w2),vec3(.714,.355,.117),w3);${k.ct ? 'hot*=clamp(.80+bl*.9,.86,1.12);' : 'hot=mix(hot,base/(bl+.02)*dot(hot,vec3(.3,.59,.11)),.30)*clamp(bl*3.4,.30,1.35);'}float ns=smoothstep(.05,.5,uSil);artOut=mix(artOut,mix(max(artOut,hot),hot,ns),w1*mix(.45,1.,ns)${k.fk || ''});}`;
 // 人站在火光裡：受光面是原色再加亮加暖，一定比旁邊的地亮
-const FIRE_C = k => `vec4 fl=artFire();if(fl.w*1.32>mix(.32,.14,uSil)){${FIRE_W({ wrap: 'smoothstep(-.45,.25,dot(Nw,fl.xyz))' })}fw=w1;artOut=mix(artOut,max(artOut,(base+.02)*${k.skin ? 'mix(vec3(1.22,1.08,.92),vec3(1.38,1.18,.95),w2)' : 'mix(vec3(1.62,1.30,.92),vec3(2.0,1.55,1.0),w2)'}),w1*mix(.45,1.,uSil));}`;
+const FIRE_C = k => `vec4 fl=artFire();if(fl.w*1.32>mix(.32,.14,uSil)){${FIRE_W({ wrap: 'smoothstep(-.45,.25,dot(Nw,fl.xyz))' })}fw=w1;artOut=mix(artOut,max(artOut,(base+${k.face ? '0.' : '.02'})*${k.face ? 'mix(vec3(1.),mix(vec3(1.08,1.,.90),vec3(1.16,1.04,.90),w2),ls(.05,.35,dot(base,vec3(.3,.59,.11))))' : k.skin ? 'mix(vec3(1.22,1.08,.92),vec3(1.38,1.18,.95),w2)' : 'mix(vec3(1.62,1.30,.92),vec3(2.0,1.55,1.0),w2)'}),w1*mix(.45,1.,uSil));}`;
 const SHADOW = `
 #if NUM_DIR_LIGHT_SHADOWS>0 && defined(USE_SHADOWMAP)
 if(receiveShadow){DirectionalLightShadow S=directionalLightShadows[0];getShadow(directionalShadowMap[0],S.shadowMapSize,S.shadowIntensity,S.shadowBias,S.shadowRadius,vDirectionalShadowCoord[0]);}
@@ -129,7 +130,7 @@ vec3 gr=vec3(.19,.27,.09),gr2=vec3(.27,.36,.13);diffuseColor.rgb=mix(diffuseColo
     f.albedo = (o.rim && o.map && !clean ? `diffuseColor.rgb=mix(diffuseColor.rgb,sqrt(max(diffuseColor.rgb,0.)),${o.crowd ? '.42' : '.22'})*1.16;` : '') + VIV + (line ? 'aD=artDetail(uDetail,uScale);' + line : '');
     if (o.rim && o.map && kind !== 'skin' && !clean) f.mapBias = o.crowd ? 0 : 1.3;                                  // 平塗：貼圖的小花紋先糊掉，線和黑塊由光影來畫
     if (fold) { f.vary = 'varying vec2 vCu;'; f.vert = 'vCu=uv;'; k.pre = 'float fo=sin(vCu.x*20.+sin(vCu.y*2.6+vCu.x*3.)*1.1)*(1.05-vCu.y*.8);jj=fo*.44;'; k.t2 = '.10'; }  // 沒有貼圖的披風：順著布料畫直摺，上面收、下面開
-    if (kind === 'skin') { k.t1 = '-.02'; k.t2 = '.06'; k.tb = '-.62'; k.mid = '.88'; k.tint = SKIN_L('*uSkL', 'uSkD'); k.skin = true; f.albedo = SKIN; f.pars += 'uniform vec3 uSkL,uSkD;'; }
+    if (kind === 'skin') { k.t1 = '-.02'; k.t2 = '.06'; k.tb = '-.62'; k.mid = '.88'; k.tint = SKIN_L('*uSkL', 'uSkD'); k.skin = k.face = true; f.albedo = SKIN; f.pars += 'uniform vec3 uSkL,uSkD;'; }
     if (o.rim && (o.face || kind === 'skin' || o.crowd)) {   // 頭：法線換成整顆頭的大弧面，陰影一大塊，不被鼻子眼窩切碎。所有角色骨架相同，頭心在離地 1.61 公尺
       f.nrmV = `{float hw=smoothstep(1.45,1.50,position.y)*smoothstep(.24,.16,abs(position.x))*${o.face ? '.92' : o.crowd ? '.7' : '.85'};objectNormal=normalize(mix(objectNormal,normalize((position-vec3(0.,1.61,-.01))*vec3(1.15,.62,1.)),hw));}`;
       if (o.face) { k.nm = '0.'; k.t2 = '.22'; k.tb = '-.66'; k.hw = '.24'; f.mapBias = -.7; if (!clean) f.albedo += 'float fe=dot(diffuseColor.rgb,vec3(.34));diffuseColor.rgb=mix(' + INK + ',diffuseColor.rgb,smoothstep(.015,.075,fe));'; }    // 眉眼嘴：深色線條壓成墨色

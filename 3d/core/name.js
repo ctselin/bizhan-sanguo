@@ -199,6 +199,24 @@ function cares(raw, which) {
 const TALK = new Set('i im ive ill id you youre your u ur he hes she shes we they theyre it its this that thats these those there what whats why how who whos when where wheres want wanna need like likes loves hate hates have has had got gonna dont doesnt didnt cant wont isnt arent aint is are was were does did not know think because cuz please tell say said should would could just very really too hungry bored tired lol lmao if then but someone something everyone nothing anything'.split(' '));
 const START = new Set('i im ive ill you youre your u ur he hes she shes we they its this that thats there what whats why how who whos when where want wanna need dont doesnt didnt cant wont is are was were am not please just very really hungry bored tired shut let lets stop give leave get'.split(' '));
 const talk = (w, raw) => w.length > 1 && (START.has(w[0]) || (w.length > 2 && w.some(x => TALK.has(x))) || /^(no (way|thanks|thank)|go (away|home|to)|thank you|good (morning|night|bye|job)|je (ne|suis)|no se|yo no)\b/.test(w.join(' ')) || /[?？]\s*$/.test(raw) || (w.length > 4 && !w.some(x => KEYS.has(x))));
+// 打招呼的詞、招呼後面叫人的詞、開口前的語助詞。hiiii、heyyy 也算
+const HI = /^(h+i+|h+e+y+|h+[ea]l+o+|h+o+l+a+|hiya|yo+|sup|wass?up|howdy|greetings|bonjour|ciao)$/, PAL = new Set('there everyone everybody guys all yall friend friends buddy bro bruh dude man sir maam mate pal world folks team gang again you'.split(' ')), UM = /^(o+h+|u+m+|u+h+|e+r+m*|w+e+l+|so|ok|okay|yo+)$/;
+// 小孩隨口打的常用字，不是名字。名字庫裡有的（Hope、Star、Bro…）先查到，不受影響；真的有人叫的（May、Guy、Joy、Sunny、Rich…）不要放進來
+const COMMON = new Set(('there here where friend friends guys everyone everybody anybody somebody people man men dude world sir maam mom mommy mum dad daddy teacher boy girl kid player user guest admin computer phone ' +
+  'yes yeah yea yep yup ya nope nah no ok okay kk sure maybe good nice cool great fine bad awesome amazing perfect epic easy hard boring same sorry thanks thank thx please pls plz welcome bye goodbye goodnight morning afternoon evening night today tomorrow ' +
+  'lol lmao rofl omg omfg haha hahaha hehe wow wut wat huh hmm hm um umm uh er eh oh ah well so gg ez noob sus sussy baka bet tbh btw brb afk nvm ikr idc wtv ' +
+  'start play begin next enter continue go stop wait skip quit exit back game games level test testing word name names nickname and or but the not very ready done help look see again hello hi hey hola wassup sup howdy').split(' '));
+const sq = w => plainEn(w).replace(/(.)\1{2,}/g, '$1');
+/** 去掉開頭的招呼：「hey guys, its sam」→「its sam」。hi＝有打招呼。去掉以後什麼都不剩就是只打了招呼 */
+function greeted(s) {
+  let r = s, hi = false; for (; ;) {
+    const g = r.match(/^\W*good\s*(morning|afternoon|evening|night|day)\b\W*/i); if (g) { hi = true; r = r.slice(g[0].length); if (r) continue; break; }
+    const m = r.match(/^[^\p{L}\p{N}]*([\p{L}'’]+)(?=[^\p{L}'’-]|$)[^\p{L}\p{N}]*/u); if (!m) break; const w = plainEn(m[1]), rest = r.slice(m[0].length);
+    if (HI.test(w) && w !== 'yo') hi = true; else if (hi && (PAL.has(w) || w === 'my' && /^(friends?|man|bro|dude|guys?|homies)\b/i.test(rest))) ;
+    else if (UM.test(w) && rest) { const n = rest.match(/^[\p{L}'’]+/u)?.[0] || '', y = w === 'yo'; if (!(HI.test(plainEn(n)) && !(y && /^yo/i.test(n)) || find(n) && !/^(oh|so|ok)$/.test(w) || y && PAL.has(plainEn(n)) || /^(i am|i['’]?m|it['’]?s|my name|call me|this is)\b/i.test(rest))) break; if (y) hi = true; } else break;
+    r = rest; if (!r) break;
+  } return { hi, r };
+}
 /** 任何拼法的 Muhammad 都歸到同一條 */
 const STATE = new Set('hungry bored tired fine good ok okay happy mad angry sick here ready new back done dead cool great sure sorry not playing trying going just so very really from in at your you no nobody boy girl kid human person student player gamer years old best bad scared hot cold lost confused me him her yours mine maybe later whatever anything something important secret surprise joke test game that this'.split(' ')), ID = /^(gay|queer|trans|lesbian|bisexual|transgender)$/;
 const MUH = /^m[aou]h+a?m+[aeou]+[dt]{1,2}[uo]?$/;
@@ -230,10 +248,14 @@ export function classify(input) {
     if (/\p{L}/u.test(s)) return R('script'); if (/\p{Extended_Pictographic}/u.test(s)) { const e = Object.keys(D.sp.emo).find(e => s.includes(e)); return e ? R('emoji', { key: D.sp.emo[e], en: D.sp.emo[e] }) : R('emoji'); } return R('symbol');
   }
   // 字母：先看整串，再拆字
-  let w = s, m = w.match(/^(?:(?:hi|hey|hello|yo)[\s,!.]*)?(?:(?:my|the) name(?:['’]?s| is)?|name\s*[:=]|(?:you can |just |they |please )*call me|i go by|me llamo|mi nombre es|soy)\s+(.+)$/i); const told = !!m;
-  if (!m) m = w.match(/^(?:(?:hi|hey|hello|yo)[\s,!.]*)?(?:i am|i['’]?m|it['’]?s|this is|hi|hey|hello)[\s,!]+(.+)$/i) || w.match(/^(.{1,30}?),? (?:is my name|here)[.!]*$/i);
-  if (m) { w = m[1].split(/\s+(?:and|but|because|so|from|what|whats|who|how|nice|i|im|i['’]m)\b|[,;!?。，]|\.(?=\s|$)/i)[0].trim(); const x = norm(w).split(' ').filter(y => y && !/^(a|an|the)$/.test(y)); if (!x.length) return R('sentence'); if (!find(w) && !x.some(y => find(y)) && (STATE.has(x[0]) || !told && x.length > 2)) return R('sentence'); }
-  const say = norm(w).split(' ').filter(Boolean); if (BAD.holy.has(say.join(''))) return R('holy'); if (m && !told && (BAD.soft.has(say.join('')) || ID.test(say.join(''))) || say.length > 1 && say.some(x => ID.test(x)) && !/^Gay\s+\p{Lu}/u.test(w)) return R('flag');
+  const G = greeted(s); if (G.hi && (!G.r || /^(how|hows|what['’]?s up|whats up|sup|wass?up|nice to (meet|see)|good to see|glad to|pleased to)\b/i.test(G.r) || ['guan', 'zhang', 'liu'].some(h => BAD.hero[h].has(plainEn(G.r))))) return R('greet');
+  let w = G.r || s, m = w.match(/^(?:(?:hi|hey|hello|yo)[\s,!.]*)?(?:(?:my|the) name(?:['’]?s| is)?|name\s*[:=]|(?:you can |just |they |please )*call me|i go by|me llamo|mi nombre es|soy)\s+(.+)$/i); const told = !!m;
+  if (!m) m = w.match(/^(?:(?:hi|hey|hello|yo)[\s,!.]*)?(?:i am|i['’]?m|it['’]?s\s+(?:me|ya boy|your boy)|it['’]?s|this is|hi|hey|hello)[\s,!]+(.+)$/i) || w.match(/^(.{1,30}?),? (?:is my name|here)(?:[\s.!]|lol|haha|btw|bro|dude)*$/i);
+  let mid = false; if (!m || !find(m[1].split(/[\s,;.!?]+/)[0])) {                       // 名字夾在句子中間：「im 12 and my name is Leo」「its me, mario」。只有「我叫」後面才收沒聽過的名字
+    const it = [...w.matchAll(/(?:\b(my (?:nick)?name(?:['’]?s| is)|(?:you can |just |please )call me)|\b(?:i am|i['’]?m|it['’]?s|this is))\s+(?:(?:me|just|actually|really|called)[\s,]+)*([\p{L}'’-]+)/giu)].find(x => { const y = plainEn(x[2]); return find(x[2]) && !STATE.has(y) || x[1] && x.index > 0 && y.length > 1 && !STATE.has(y) && !COMMON.has(y) && !TALK.has(y) && !TITLE.has(y); }); if (it) { m = [it[0], it[2]]; mid = true; }
+  }
+  if (m) { w = m[1].split(/\s+(?:and|but|because|so|from|what|whats|who|how|nice|i|im|i['’]m)\b|[,;!?。，]|\.(?=\s|$)/i)[0].trim(); const x = norm(w).split(' ').filter(y => y && !/^(a|an|the)$/.test(y)); if (!x.length) return R('sentence'); if (!find(w) && !x.some(y => find(y)) && (STATE.has(x[0]) || !told && !mid && x.length > 2)) return R('sentence'); }
+  const say = norm(w).split(' ').filter(Boolean); if (BAD.holy.has(say.join(''))) return R('holy'); if ((m && !told || G.hi) && (BAD.soft.has(say.join('')) || ID.test(say.join(''))) || say.length > 1 && say.some(x => ID.test(x)) && !/^Gay\s+\p{Lu}/u.test(w)) return R('flag');
   if (talk(say, w)) return R('sentence');
   const whole = find(w); if (whole && !/\d|_/.test(w) && w.length <= CAP.en) return R('lib', { key: whole, en: keep(w, whole) });
   if (/^[xX]{1,3}[_\W]|[_\W][xX]{1,3}$|_{1,}/.test(w)) { notes.push('deco'); w = w.replace(/^[xX]{1,3}(?=[_\W])|(?<=[_\W])[xX]{1,3}$/g, ' '); }
@@ -242,16 +264,17 @@ export function classify(input) {
   const un = w.replace(/([a-z])([A-Z])/g, '$1 $2').replace(/([A-Z]+)([A-Z][a-z])/g, '$1 $2').split(/[^\p{L}'’-]+/u).map(x => x.replace(/^['’-]+|['’-]+$/g, '')).filter(x => plainEn(x)), tag = notes.length > 0;
   if (!un.length) return R('mash');
   const long = [...s].length > CAP.en; if (long) notes.push('long');
-  const list = un.filter(x => !TITLE.has(plainEn(x))), use = list.length ? list : un, hit = tag || use.length > 1 ? use.find(x => find(x)) : null;
+  const lone = un.filter(x => find(x) || !COMMON.has(sq(x))); if (!lone.length) return R('sentence');      // 全是常用字：再問一次
+  const list = lone.filter(x => !TITLE.has(plainEn(x))), use = list.length ? list : lone, hit = tag || use.length > 1 ? use.find(x => find(x)) : null;
   const spaced = /\p{L}\s+\p{L}/u.test(w) && un.length > 1; if (spaced && !tag && !long && use.length > 1) notes.push('two');
   const pick = tag ? hit || use[0] : use[0], key = find(pick); if (!(key && key !== 'Dick') && use.length > 1 && use.some((x, i) => BAD.soft2.has(plainEn(x)) && !(i === 0 && plainEn(x) === 'dick'))) return R('flag'); if (key) return R('lib', { key, en: keep(pick, key) });
-  const lt = !tag ? null : KEYS.get(plainEn(unleet(w.replace(/_/g, '')))); if (lt) return R('lib', { key: lt, en: lt });
+  const lt = !tag && !/\p{L}[@$]\p{L}/u.test(w) ? null : KEYS.get(plainEn(unleet(w.replace(/_/g, '')))); if (lt) return R('lib', { key: lt, en: lt });
   const solo = plainEn(pick); if (BAD.holy.has(solo)) return R('holy'); if (BAD.soft.has(solo) && use.length === 1) return R('flag');
   let p = pick; if ([...p].length > CAP.en) { p = [...p].slice(0, CAP.en).join(''); if (!notes.includes('long')) notes.push('long'); }
   if (plainEn(p).length < 2 && !sounds(p).some(x => x.v) && plainEn(p).length < 1) return R('mash');
   return mashed(plainEn(p)) ? R('mash') : R('near', { en: nice(p), awe: BAD.awe.has(plainEn(p)) });
 }
-const keep = (s, key) => { s = [...s.trim()].slice(0, CAP.en).join(''); return /(.)\1{2,}/i.test(s) ? key : nice(s); };
+const keep = (s, key) => { s = [...s.replace(/[^\p{L}\p{M}'’. -]+/gu, ' ').replace(/\s+/g, ' ').replace(/^[^\p{L}]+|[^\p{L}\p{M}.]+$/gu, '')].slice(0, CAP.en).join('').trim(); return !s || /(.)\1{2,}/i.test(s) || s.length > 4 && /^(\p{L}[ .]+)+\p{L}$/u.test(s) ? key : nice(s); };      // 只留字母：Jake 😎 → Jake、J A K E → Jake
 function han(zh, R) {
   const cs = [...zh]; if (!cleanZh(zh) || cs.some(c => !PY.has(c))) return R('rude'); if (cs.length > 4) return R('han', { han: cs.slice(-2).join(''), notes: ['long'] });
   const sur = D.sp.surnames.includes(cs[0]); return R('han', { han: cs.length >= 3 ? cs.slice(-2).join('') : cs.length === 2 && sur ? cs[1] : zh, full: zh });
@@ -359,6 +382,8 @@ export function loadPlayer() {
   const g = [...String(p.name)].slice(1).join(''), n = nameCard(D.g[g] ? g : g || '默', { why: '你本來的名字，加上大秦的姓。', whyEn: 'your own name, with a Da Qin family name' }), k = KEYS.get(plainEn(p.en)), h = (k && D.e[k].h.find(x => x[0] === p.heard)) || LEXI.find(x => x.h[0] === p.heard)?.h, re = !h && resolve(p.en), nr = re && re.heard === p.heard && re.src === 'preset' ? re : null, sp = !h && Object.values(D.sp.kinds).flatMap(x => x.h || []).find(x => x[0] === p.heard), nu = !h && !sp && Object.values(D.sp.nums).find(x => x[0] === p.heard), x = h || sp ? step(h || sp) : null;
   return { ...fallback(), en: p.en, name: p.name, pinyin: n.pinyin, zhuyin: n.zhuyin, why: n.why, whyEn: n.whyEn, heard: p.heard, heardPinyin: pinyinOf(p.heard), heardZhuyin: zhuyinOf(p.heard), heardEn: x?.en || nu?.[1] || nr?.heardEn || '', retort: x?.retort || nu?.[2] || nr?.retort || '管他叫什麼，會打就好！', retortEn: x?.retortEn || nu?.[3] || nr?.retortEn || "Who cares what he's called? Can he fight?", flag: p.flag, cry: p.cry, cryEn: Object.values(D.cry).find(c => c[0] === p.cry)?.[1] || '', src: p.src, kind: 'saved' };
 }
+/** 字庫沒載入時用：存檔裡有什麼就給什麼，不查字庫 */
+export const saved = () => ({ ...fallback(), heardEn: '', retort: '', retortEn: '', cryEn: '', why: '', whyEn: '', pinyin: '', zhuyin: '', ...SAVE.load().player, kind: 'saved' });
 export const named = () => SAVE.load().story.seen.includes('naming') || SAVE.load().player?.src !== 'default';
 /** 忘掉名字（改名前或清除時用） */
 export function forget() { SAVE.update(o => { o.player = { en: '', name: '秦默', heard: '他洗兔子', flag: '默', cry: '我不退！', src: 'default' }; o.story.seen = o.story.seen.filter(x => x !== 'naming'); }); if (ZH.data()) ZH.setPlayer(fallback()); }

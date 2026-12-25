@@ -9,6 +9,10 @@ import { GATES } from './data/waves.js';
 const el = (c, p, t = '') => { const d = document.createElement('div'); d.className = c; if (t) d.textContent = t; p?.append(d); return d; };
 // 一個字：平常顯示中文，?nozh=1 換成圖示
 const Z = (c, size = '1em') => zh.nozh() ? zi(c, { size }) || icon('tag', { size }) : zh.show(c), elh = (c, p, h) => { const d = el(c, p); d.innerHTML = h; return d; };
+// 按鈕上的字：中文大、英文小。?nozh=1 只有英文
+const two = (b, t, en) => { b.textContent = zh.nozh() ? en : zh.show(t); if (!zh.nozh()) b.append(Object.assign(document.createElement('small'), { textContent: en })); };
+// 從旅程頁進來的（網址有 from=journey），離開就回地圖；直接開這一關的回首頁。重開不換網址，所以一直記得
+const Q = new URLSearchParams(location.search), OUT = Q.get('from') === 'journey' ? ['回地圖', 'Map', '../journey/index.html?art=comic' + (Q.get('nozh') === '1' ? '&nozh=1' : '')] : ['首頁', 'Home', '../index.html'];
 const LAY = { lr: [[-20, 0], [20, 0]], tb: [[0, -19], [0, 19]], pin: [[0, -19], [-20, 17], [20, 17]] };
 export const BUTTONS = [
   { id: 'main', text: '打', icon: icon('sword', { size: '1em' }), size: 88, x: 56, y: 56, key: 'KeyJ', mouse: 0, color: '#c8432f', hold: .5 }, { id: 'dodge', text: '閃', sub: 'Dodge', size: 64, x: 156, y: 40, key: 'Space', color: '#3f7fc1' },
@@ -69,10 +73,12 @@ export class UI {
   // 結算：等級大印、各項分數、裝備牌（點一下穿上／脫下）
   result(S, G, onGear, onAgain) {
     const z = zh.nozh(), O = this.ov, E = zh.show; O.classList.add('on', 'win'); O.classList.remove('thin'); O.innerHTML = ''; const D = el('c-rs' + (z ? ' en' : ''), O), top = elh('c-rtop', D, `<div class="c-seal r${S.rank}">${z ? 'CBAS'[S.rank - 1] : E('丙乙甲神'[S.rank - 1])}</div><div><h1>${z ? 'YOU HELD!' : E('守住了！')}</h1><b>${S.score}</b><small>${z ? '/ 100' : E('分') + ' / 100'}</small></div>`);
-    elh('c-rows', D, S.rows.map(([t, en, v, m]) => `<span>${z ? en : E(t)}${z ? '' : `<small>${en}</small>`}<em>${v}<u>/${m}</u></em></span>`).join('')); if (S.words.length && !z) elh('c-book', D, `${E('這一局拼出的字')}：${S.words.map(w => `<b data-zh="${w}">${E(w)}</b>`).join('')}`);
-    const L = el('c-gear', D), all = []; this.gearPaint = () => all.forEach(f => f()); for (const g of G) { const b = document.createElement('button'); b.dataset.id = g.id; const paint = () => { b.className = (g.own ? '' : 'lock ') + (g.fresh ? 'fresh ' : '') + (g.on ? 'on' : ''); b.innerHTML = `<b>${z ? g.en : E(g.zh)}</b><i>${g.own ? (g.on ? (z ? 'ON' : E('穿著') + ' ✓') : g.fresh ? (z ? 'NEW! Tap' : E('新的！點我穿')) : (z ? 'Tap' : E('點我穿'))) : z ? 'Rank ' + 'CBAS'[g.need - 1] : E('要拿到「' + '丙乙甲神'[g.need - 1] + '」')}</i>`; }; paint(); all.push(paint); b.onclick = () => { if (!g.own) return; g.on = !g.on; g.fresh = false; onGear(g); paint(); }; L.append(b); }
-    const A = document.createElement('button'); A.className = 'c-again'; A.textContent = z ? 'Play again' : E('再守一夜'); A.onclick = onAgain; const H = el('c-ends', top); H.append(A, this._home());
+    elh('c-rows', D, S.rows.map(([t, en, v, m]) => `<span>${z ? en : E(t)}${z ? '' : `<small>${en}</small>`}<em>${v}<u>/${m}</u></em></span>`).join('')); if (S.words.length && !z) elh('c-book', D, `${E('這一局合成的字')}：${S.words.map(w => `<b data-zh="${w}">${E(w)}</b>`).join('')}`);
+    const L = el('c-gear', D), all = []; this.gearPaint = () => all.forEach(f => f()); for (const g of G) { const b = document.createElement('button'); b.dataset.id = g.id; const paint = () => { b.className = (g.own ? '' : 'lock ') + (g.fresh ? 'fresh ' : '') + (g.on ? 'on ' : '') + (g.busy ? 'busy' : ''); b.innerHTML = `<b>${z ? g.en : E(g.zh)}</b><i>${g.own ? (g.on ? (z ? 'ON' : E('穿著') + ' ✓') : g.fresh ? (z ? 'NEW! Tap' : E('新的！點我穿')) : (z ? 'Tap' : E('點我穿'))) : z ? 'Rank ' + 'CBAS'[g.need - 1] : E('要拿到「' + '丙乙甲神'[g.need - 1] + '」')}</i>${z ? '' : `<small>${g.own ? g.on ? 'Wearing' : g.fresh ? 'New! Tap' : 'Tap to wear' : 'Needs ' + E('丙乙甲神'[g.need - 1])}</small>`}`; }; paint(); all.push(paint); b.onclick = () => { if (g.own) onGear(g); }; L.append(b); } this.gearEl = L;
+    const A = document.createElement('button'); A.className = 'c-again'; two(A, '再守一夜', 'Play again'); A.onclick = onAgain; const H = el('c-ends', top); H.append(A, this._home());
   }
+  // 換裝沒成功：在裝備牌上面浮一行字，不推動版面
+  gearNote(t, en) { this.gearN?.remove(); const e = this.gearN = elh('c-gnote', this.gearEl, zh.nozh() ? en : `${zh.show(t)}<small>${en}</small>`); e.setAttribute('role', 'status'); this._in('gnote', 2.8, () => e.remove()); }
   wipe(on) { this.wipeB.classList.toggle('on', on); }
   hudOff(on) { this.hud.style.opacity = this.top.style.opacity = on ? 0 : 1; this.input.layer.style.visibility = on ? 'hidden' : ''; }
   goal(t, en = '') { const e = this.goalEl; e.classList.remove('one'); e.style.opacity = t ? 1 : 0; if (!t) return; e.dataset.zh = ''; if (zh.nozh()) { e.innerHTML = ''; el('', e, en); return; } e.innerHTML = ''; el('', e, zh.show(t)).dataset.zh = t; const s = document.createElement('small'); s.textContent = en; e.append(s); }
@@ -114,10 +120,10 @@ export class UI {
   remember(c) { this.recent = [c, ...this.recent.filter(x => x !== c)].slice(0, 3); this.quick(); }
   // ── 暫停、輸了 ──
   // 暫停是自己一層：結算、輸了的畫面不會被它蓋掉
-  _over(R) { this.ov = el('c c-ov', R); this.pz = el('c c-ov c-pz', R); this.engine.on('pause', () => { if (this.engine._busy) return; this.over({ t: '暫停', en: 'Paused', p: zh.data().notice.zh, pe: zh.data().notice.en, b: [['繼續', 'Resume', () => this.engine.resume()], ['重來', 'Restart', () => { this.engine.resume(); this.over(null); this.engine.go('camp'); }]] }, this.pz); }); this.engine.on('resume', () => this.over(null, this.pz)); }
-  over(o, O = this.ov) { O.classList.toggle('on', !!o); O.classList.remove('win'); if (!o) return; O.classList.toggle('thin', !!o.thin); O.innerHTML = ''; const D = el('', O), z = zh.nozh(), h = document.createElement('h1'), p = document.createElement('p'); h.textContent = z ? o.en : zh.show(o.t); p.textContent = z ? o.pe : zh.show(o.p); D.append(h, p); if (!z) { h.dataset.zh = o.t; const q = document.createElement('p'); q.style.opacity = .7; q.style.marginTop = '-10px'; q.textContent = o.pe; D.append(q); } for (const [t, en, fn] of o.b) { const b = document.createElement('button'); b.textContent = z ? en : zh.show(t); b.onclick = fn; D.append(b); } D.append(this._home()); }
-  // 回首頁（次要按鈕）
-  _home() { const a = document.createElement('a'); a.className = 'c-home'; a.href = '../index.html'; a.innerHTML = zh.nozh() ? 'Home' : zh.show('首頁') + '<small>Home</small>'; return a; }
+  _over(R) { this.ov = el('c c-ov', R); this.pz = el('c c-ov c-pz', R); this.engine.on('pause', () => { if (this.engine._busy) return; this.over({ t: '暫停', en: 'Paused', p: zh.data().notice.zh, pe: zh.data().notice.en, b: [['繼續', 'Resume', () => this.engine.resume()], ['從頭', 'Start over', () => { this.engine.resume(); this.over(null); this.engine.go('camp'); }]] }, this.pz); }); this.engine.on('resume', () => this.over(null, this.pz)); }
+  over(o, O = this.ov) { O.classList.toggle('on', !!o); O.classList.remove('win'); if (!o) return; O.classList.toggle('thin', !!o.thin); O.innerHTML = ''; const D = el('', O), z = zh.nozh(), h = document.createElement('h1'), p = document.createElement('p'); h.textContent = z ? o.en : zh.show(o.t); p.textContent = z ? o.pe : zh.show(o.p); D.append(h, p); if (!z) { h.dataset.zh = o.t; const q = document.createElement('p'); q.style.opacity = .7; q.style.marginTop = '-10px'; q.textContent = o.pe; D.append(q); } for (const [t, en, fn] of o.b) { const b = document.createElement('button'); two(b, t, en); b.onclick = fn; D.append(b); } D.append(this._home()); }
+  // 回首頁／回地圖（次要按鈕）
+  _home() { const a = document.createElement('a'); a.className = 'c-home'; a.href = OUT[2]; a.innerHTML = zh.nozh() ? OUT[1] : zh.show(OUT[0]) + `<small>${OUT[1]}</small>`; return a; }
   // ── 每格 ──
   frame(dt) {
     const g = this.g, h = g.hero; const bar = (k, v) => { if (this.last[k] !== v) { if (v < (this.last[k] ?? 1) - .005 && k !== 'ink') { const b = this.bars[k]; b.classList.remove('hit'); void b.offsetWidth; b.classList.add('hit'); } this.last[k] = v; this.bars[k].firstChild.style.transform = `scaleX(${clamp(v)})`; } }; bar('flag', g.flagHp / FLAG); bar('hp', h.hp / 100); bar('ink', h.ink / 100);
