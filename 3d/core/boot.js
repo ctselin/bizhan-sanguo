@@ -40,7 +40,9 @@
 
   // ── 模型和資料：自己先抓完放著，遊戲之後 fetch 同一個網址時直接給它，不再上網。失敗就讓遊戲照原本的方式抓 ──
   // 等程式檔抓完才開始（同時抓會搶網路，程式反而慢好幾秒），照遊戲要用的順序一次全部送出，由瀏覽器排隊（分批送的話，主程式一忙，下一批就沒人送，網路白白空等）
-  const net = G.fetch, have = new Map(), files = [...L.data, ...(L.arts[art]?.data || [])], todo = []; let sum = 0; for (const [, n] of files) sum += n;
+  // 伺服器一時忙線（5xx、429）或網路斷一下：等 0.4、1.2、3.6 秒再試，最多 3 次；開打以後才抓的檔案也有
+  const raw = G.fetch, net = async function (u, o) { const get = (!o?.method || o.method === 'GET') && (!u?.method || u.method === 'GET'); for (let i = 0; ; i++) { try { const r = await raw.call(G, u?.clone ? u.clone() : u, o); if (!get || i >= 3 || (r.status < 500 && r.status !== 429)) return r; } catch (e) { if (!get || i >= 3 || (o?.signal || u?.signal)?.aborted) throw e; } await new Promise(k => setTimeout(k, 400 * 3 ** i)); } };
+  B.net = net; const have = new Map(), files = [...L.data, ...(L.arts[art]?.data || [])], todo = []; let sum = 0; for (const [, n] of files) sum += n;
   if (net) {
     for (const [f, n] of files) { let p; const url = ROOT + f, get = () => p ||= net.call(G, url, { priority: /\.json$/.test(f) ? 'auto' : 'low' }).then(r => { if (!r.ok) throw r.status; return r.blob(); }).then(b => { up(.75 * n / sum); return b; }).catch(() => null); have.set(url, get); todo.push(get); }
     Promise.race([jsDone, new Promise(f => setTimeout(f, 4000))]).then(() => { for (const get of todo) get(); });
